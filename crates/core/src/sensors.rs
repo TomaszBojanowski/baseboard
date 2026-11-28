@@ -157,7 +157,16 @@ pub fn find<'a>(chips: &'a [Chip], name: &str) -> Option<&'a Chip> {
 #[derive(Debug, Clone)]
 pub struct SysfsSource {
     root: PathBuf,
+    duties: Duties,
     layout: OnceCell<Vec<ChipLayout>>,
+}
+
+/// The devices whose duty cycles (`pwmN`) are read.
+#[derive(Debug, Clone)]
+enum Duties {
+    All,
+    /// Only those of the devices with this name; of none without one.
+    Board(Option<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -180,10 +189,30 @@ struct ChannelLayout {
 impl SysfsSource {
     /// `root` is `/sys`, or the root of a fake tree.
     pub fn new(root: &Path) -> Self {
+        Self::with(root, Duties::All)
+    }
+
+    /// Without the duty cycles of devices other than the board's, whose
+    /// hwmon name the profile gives: only the board's fans show duty
+    /// cycles ([`readings`](crate::readings)), and reading another device's
+    /// can be expensive (a graphics card refreshes its sensors for it).
+    pub fn for_board(root: &Path, board: Option<&str>) -> Self {
+        Self::with(root, Duties::Board(board.map(str::to_owned)))
+    }
+
+    fn with(root: &Path, duties: Duties) -> Self {
         let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
         Self {
             root,
+            duties,
             layout: OnceCell::new(),
+        }
+    }
+
+    fn reads_duties(&self, chip: &str) -> bool {
+        match &self.duties {
+            Duties::All => true,
+            Duties::Board(board) => board.as_deref() == Some(chip),
         }
     }
 
@@ -266,6 +295,9 @@ impl SysfsSource {
             .collect();
         let mut channels = Vec::new();
         for kind in Kind::ALL {
+            if kind == Kind::Pwm && !self.reads_duties(&name) {
+                continue;
+            }
             let mut indices: Vec<u8> = names
                 .iter()
                 .filter_map(|attr| channel_index(attr, kind))

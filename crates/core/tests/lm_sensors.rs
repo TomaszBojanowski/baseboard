@@ -302,6 +302,31 @@ fn every_sensor_read_once() {
     assert_eq!(volts(board(&once), "vcore"), (1.344, false));
 }
 
+/// The same with the duty cycles of the board only: those of the graphics
+/// card are neither read with the rest nor filled in afterwards, and
+/// nothing else changes.
+#[test]
+fn duty_cycles_of_other_devices_are_not_read() {
+    let plain = sysfs();
+    let lm = configured(&plain);
+    let mut expected = sensors::merge(sysfs(), std::slice::from_ref(&lm), &computed());
+    for chip in expected.iter_mut().filter(|c| c.name != "nct6687") {
+        chip.readings.retain(|r| r.kind != Kind::Pwm);
+    }
+    assert_ne!(
+        expected,
+        sensors::merge(sysfs(), std::slice::from_ref(&lm), &computed()),
+        "the tree has duty cycles of another device"
+    );
+
+    let source = SysfsSource::for_board(Path::new(TREE), Some("nct6687"));
+    let nct = board_path();
+    let raw = source.read(|path, kind| kind == Kind::Pwm || path != nct);
+    let mut once = sensors::merge(raw, &[lm], &computed());
+    source.fill(&mut once);
+    assert_eq!(once, expected);
+}
+
 #[test]
 fn unreadable_value_keeps_the_sysfs_value() {
     let plain = sysfs();

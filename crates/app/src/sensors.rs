@@ -34,7 +34,7 @@ struct LibsensorsSource {
 
 impl LibsensorsSource {
     fn new(lib: Libsensors, profile: Option<&Profile>) -> Self {
-        let sysfs = SysfsSource::new(Path::new("/sys"));
+        let sysfs = sysfs_source(Path::new("/sys"), profile);
         let rails = profile
             .map(|profile| sensors::profile_rails(&sysfs.chips(), profile))
             .unwrap_or_default();
@@ -79,9 +79,9 @@ impl LibsensorsSource {
 }
 
 impl SensorSource for LibsensorsSource {
-    /// Each sensor is read once: by libsensors, or from sysfs for duty
-    /// cycles, for chips libsensors does not report and for values it could
-    /// not read.
+    /// Each sensor is read once: by libsensors, or from sysfs for the
+    /// board's duty cycles, for chips libsensors does not report and for
+    /// values it could not read.
     fn chips(&self) -> Vec<Chip> {
         let lm = self.lib.chips();
         let raw = self
@@ -106,7 +106,7 @@ pub enum Choice {
 /// board profile names the voltage rails that may have a `compute`
 /// statement (§5.1).
 pub fn source(root: &Path, profile: Option<&Profile>) -> (Box<dyn SensorSource>, Choice) {
-    let (source, choice) = choose(root, || {
+    let (source, choice) = choose(root, profile, || {
         let lib = Libsensors::load(None).map_err(|e| e.to_string())?;
         let version = lib.version().to_owned();
         glib::g_debug!("baseboard", "libsensors {version} loaded");
@@ -125,16 +125,26 @@ type Loaded = (Box<dyn SensorSource>, String);
 
 fn choose(
     root: &Path,
+    profile: Option<&Profile>,
     libsensors: impl FnOnce() -> Result<Loaded, String>,
 ) -> (Box<dyn SensorSource>, Choice) {
     if root != Path::new("/sys") {
         let reason = format!("{} is not /sys, which libsensors reads", root.display());
-        return (Box::new(SysfsSource::new(root)), Choice::Sysfs { reason });
+        let source = Box::new(sysfs_source(root, profile));
+        return (source, Choice::Sysfs { reason });
     }
     match libsensors() {
         Ok((source, version)) => (source, Choice::Libsensors { version }),
-        Err(reason) => (Box::new(SysfsSource::new(root)), Choice::Sysfs { reason }),
+        Err(reason) => (
+            Box::new(sysfs_source(root, profile)),
+            Choice::Sysfs { reason },
+        ),
     }
+}
+
+/// Raw sysfs for the sensor thread: of the duty cycles only the board's.
+fn sysfs_source(root: &Path, profile: Option<&Profile>) -> SysfsSource {
+    SysfsSource::for_board(root, profile.map(|profile| profile.hwmon.name.as_str()))
 }
 
 #[cfg(test)]
@@ -151,7 +161,9 @@ mod tests {
 
     #[test]
     fn libsensors_when_it_loads() {
-        let (_, choice) = choose(Path::new("/sys"), || Ok((Box::new(Fake), "3.6.0".into())));
+        let (_, choice) = choose(Path::new("/sys"), None, || {
+            Ok((Box::new(Fake), "3.6.0".into()))
+        });
         assert_eq!(
             choice,
             Choice::Libsensors {
@@ -163,7 +175,7 @@ mod tests {
     /// No libsensors: raw sysfs, with the reason for the System page.
     #[test]
     fn raw_sysfs_when_libsensors_fails() {
-        let (_, choice) = choose(Path::new("/sys"), || {
+        let (_, choice) = choose(Path::new("/sys"), None, || {
             Err("libsensors not loaded: libsensors.so.4: cannot open".into())
         });
         assert_eq!(
@@ -174,9 +186,38 @@ mod tests {
         );
     }
 
+    /// Duty cycles only of the board's device: no other is shown, and
+    /// reading one costs (a graphics card refreshes its sensors for it).
+    #[test]
+    fn duty_cycles_of_the_board_only() {
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+        let root = Path::new(fixtures).join("tests/fixtures/sysfs-ms7e61-fedora-7.3.3");
+        let profile =
+            baseboard_core::profile::load(&Path::new(fixtures).join("data/boards/ms-7e61.toml"))
+                .unwrap();
+        let duties = |profile: Option<&Profile>| -> Vec<(String, u8)> {
+            let (source, _) = source(&root, profile);
+            source
+                .chips()
+                .iter()
+                .flat_map(|chip| {
+                    chip.readings
+                        .iter()
+                        .filter(|r| r.kind == Kind::Pwm)
+                        .map(|r| (chip.name.clone(), r.index))
+                })
+                .collect()
+        };
+        assert_eq!(
+            duties(Some(&profile)),
+            [1, 2, 3, 4].map(|n| ("nct6687".to_owned(), n))
+        );
+        assert_eq!(duties(None), [], "no profile, nothing to show them for");
+    }
+
     #[test]
     fn raw_sysfs_for_a_fake_tree() {
-        let (_, choice) = choose(Path::new("/tmp/fake-sysfs"), || {
+        let (_, choice) = choose(Path::new("/tmp/fake-sysfs"), None, || {
             panic!("libsensors must not be loaded for a fake tree")
         });
         assert!(matches!(choice, Choice::Sysfs { .. }));
