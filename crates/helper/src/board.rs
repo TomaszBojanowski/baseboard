@@ -10,7 +10,7 @@ use baseboard_core::fans::driver::{
     self, Capabilities, Capability, DriverLevel, FanDriver, Mode, SysfsDriver,
 };
 use baseboard_core::profile::{Fan, Profile, TestedWrite};
-use baseboard_core::system::hwmon_by_name;
+use baseboard_core::system::board_hwmon;
 
 /// Where the helper reads from. The service always uses
 /// [`Roots::system`]; no option or variable changes it, and only the tests
@@ -120,6 +120,15 @@ impl Board {
             }
             Detection::Generic => "no board profile".to_owned(),
         });
+        if let Some(profile) = self.profile()
+            && self.hwmon().is_none()
+        {
+            let device = profile.hwmon.device.as_deref().unwrap_or("?");
+            lines.push(format!(
+                "no hwmon device {} at {device}: read only",
+                profile.hwmon.name
+            ));
+        }
         lines.push(format!("driver level {}", self.level().as_str()));
         lines.join("\n")
     }
@@ -212,8 +221,11 @@ impl Board {
         self.profile().map_or(&[], |profile| &profile.fans)
     }
 
-    /// The folder of the hwmon device the profile names.
+    /// The folder of the hwmon device of the profile, which has to say not
+    /// only its name but which device it is (B9).
     fn hwmon(&self) -> Option<PathBuf> {
-        hwmon_by_name(&self.sysfs, &self.profile()?.hwmon.name)
+        let hwmon = &self.profile()?.hwmon;
+        hwmon.device.as_ref()?;
+        board_hwmon(&self.sysfs, hwmon)
     }
 }

@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
-use crate::board::{Board, Roots};
+use crate::board::{Board, ReadOnly, Roots};
 use crate::calls::Calls;
 use crate::hardware::Hardware;
 use crate::life::End;
@@ -179,8 +179,11 @@ fn by_key<'a>(all: &'a [Fields], key: &str) -> BTreeMap<&'a str, String> {
         .unwrap_or_else(|| panic!("no channel {key}"))
 }
 
+/// The device of the board in the trees, relative to the root.
+const DEVICE: &str = "devices/platform/nct6683.2592";
+
 fn hwmon(tree: &Tree) -> PathBuf {
-    baseboard_core::system::hwmon_by_name(&tree.root, "nct6687").unwrap()
+    tree.root.join(DEVICE).join("hwmon/hwmon7")
 }
 
 /// Replaces a file of the tree, which is read-only.
@@ -336,6 +339,59 @@ fn channels() {
     assert_eq!(ezconn["read-only"], "s driver");
     assert_eq!(ezconn["capabilities"], "a[s duty-read]");
     assert_eq!(ezconn["curve-points"], "u 0");
+}
+
+/// Another driver whose device has the same name, with everything the right
+/// one has, is neither controlled nor read (B9); it is not the profile's
+/// device. The same for a profile that does not say which device it is.
+#[test]
+fn another_device_of_the_same_name() {
+    let untouched = |board: &Board| {
+        assert_eq!(board.id(), "ms-7e61");
+        assert_eq!(board.level().as_str(), "read-only");
+        for channel in board.channels() {
+            assert_eq!(channel.read_only, Some(ReadOnly::Driver));
+            assert!(!channel.controllable);
+            assert_eq!(channel.capabilities.iter().count(), 0);
+        }
+        for state in board.state() {
+            assert!(state.mode.is_none() && state.duty.is_none());
+        }
+    };
+    let tree = Tree::new(V1, &[]);
+    let right = board(&tree);
+    assert_eq!(right.level().as_str(), "curves");
+    assert!(!right.summary().contains("no hwmon device"));
+
+    let other = tree.root.join("devices/platform/nct6687.2592");
+    std::fs::rename(tree.root.join(DEVICE), &other).unwrap();
+    let entry = tree.root.join("class/hwmon/hwmon7");
+    std::fs::remove_file(&entry).unwrap();
+    std::os::unix::fs::symlink(other.join("hwmon/hwmon7"), &entry).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(entry.join("name")).unwrap(),
+        "nct6687\n"
+    );
+    // Found while it was the right one, or not.
+    untouched(&right);
+    untouched(&board(&tree));
+    let line = format!("no hwmon device nct6687 at {DEVICE}: read only");
+    assert!(board(&tree).summary().contains(&line));
+    // Also when the right place is there, for a device of another name.
+    std::fs::create_dir(tree.root.join(DEVICE)).unwrap();
+    untouched(&right);
+
+    let tree = Tree::new(V1, &[]);
+    let dir = tree.root.join("boards");
+    std::fs::create_dir(&dir).unwrap();
+    let text = std::fs::read_to_string(shipped_profiles().join("ms-7e61.toml")).unwrap();
+    let without = text.replace(&format!("device = \"{DEVICE}\"\n"), "");
+    assert_ne!(without, text);
+    std::fs::write(dir.join("ms-7e61.toml"), without).unwrap();
+    untouched(&Board::load(&Roots {
+        sysfs: tree.root.clone(),
+        boards: vec![dir],
+    }));
 }
 
 /// Why a channel is read-only, in the order the reasons count.

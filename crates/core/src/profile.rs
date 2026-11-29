@@ -95,6 +95,10 @@ fn normalized_name(name: &str) -> String {
 pub struct Hwmon {
     /// The `name` attribute of the hwmon device.
     pub name: String,
+    /// The device it belongs to, relative to `/sys`, e.g.
+    /// `devices/platform/nct6683.2592`: another driver can have the same
+    /// name. Without it nothing is controlled (B9).
+    pub device: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -366,6 +370,15 @@ impl Profile {
         non_empty("hwmon.name", &self.hwmon.name)?;
         if self.hwmon.name.contains('/') {
             return Err(invalid("hwmon.name must not contain '/'"));
+        }
+        if let Some(device) = &self.hwmon.device {
+            let mut parts = device.split('/');
+            let first = parts.next() == Some("devices");
+            if !first || parts.clone().count() == 0 || parts.any(|p| ["", ".", ".."].contains(&p)) {
+                return Err(invalid(format!(
+                    "hwmon.device {device:?}: a path relative to /sys, devices/…"
+                )));
+            }
         }
         self.validate_fans()?;
         self.validate_temps()?;
@@ -725,6 +738,8 @@ tolerance_pct = 5.0
         assert_eq!(profile.board_match.pcb_revisions, [1]);
         assert_eq!(profile.board_match.board_names, ["MAG B850M MORTAR WIFI"]);
         assert_eq!(profile.hwmon.name, "nct6687");
+        let device = profile.hwmon.device.as_deref();
+        assert_eq!(device, Some("devices/platform/nct6683.2592"));
 
         let keys: Vec<&str> = profile.fans.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(
@@ -825,6 +840,36 @@ tolerance_pct = 5.0
         assert!(reason(&with("pcb_revisions = [1]", "pcb_revisions = [1, 1]")).contains("twice"));
         assert!(reason(&with("pcb_revisions = [1]", "pcb_revisions = [10]")).contains("digit"));
         assert!(reason(&with("name = \"nct6687\"", "name = \"a/b\"")).contains("hwmon.name"));
+    }
+
+    /// The device in `[hwmon]`: optional, so older profiles load as they
+    /// did, and always a path below `/sys/devices`.
+    #[test]
+    fn hwmon_device() {
+        let device = |path: &str| {
+            let name = "name = \"nct6687\"";
+            with(name, &format!("{name}\ndevice = \"{path}\""))
+        };
+        assert_eq!(parse(MINIMAL).unwrap().hwmon.device, None);
+        let profile = parse(&device("devices/platform/x.1")).unwrap();
+        assert_eq!(
+            profile.hwmon.device.as_deref(),
+            Some("devices/platform/x.1")
+        );
+        for path in [
+            "",
+            "devices",
+            "devices/",
+            "/devices/platform/x.1",
+            "/sys/devices/platform/x.1",
+            "platform/x.1",
+            "devices/platform/../x.1",
+            "devices//x.1",
+            "devices/./x.1",
+            "devices/platform/x.1/",
+        ] {
+            assert!(reason(&device(path)).contains("hwmon.device"), "{path}");
+        }
     }
 
     /// Model names in `[match]` (D28): optional, so older profiles load as

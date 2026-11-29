@@ -137,6 +137,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D128 | 2026-11-29 | `WATCHDOG=1` wysyła sama pętla nadzoru, czyli wątek, który ma sprzęt (D127), a nie wątek czekający na koniec procesu. Zawieszenie pętli daje restart przez systemd: `Restart=on-watchdog`. Sygnał nie blokuje pętli, gdy systemd go nie odbiera | §3.5.5, §4 (B13) |
 | D129 | 2026-11-29 | Decyzja o wyjściu z bezczynności i wywołania są pod jedną blokadą: wywołanie, które trwa (także czekając na hasło polkit), wstrzymuje decyzję, a po niej każde kolejne dostaje błąd `Stopping` i nic nie jest wykonane. Odmowa zamiast wykonania, bo po zwolnieniu nazwy systemd kończy usługę, więc zmiana zostałaby bez nadzoru. Aplikacja powtarza wtedy wywołanie raz | §3.5.3, §3.5.5 |
 | D130 | 2026-11-29 | Pomocnik obsługuje SIGTERM i zniknięcie magistrali tą samą drogą co wyjście z bezczynności: koniec wywołań, właściciel sprzętu kończy przyjęte zadania i oddaje kanały (miejsce na B3 a), potem magistrala, najwyżej 2 s na ostatnie odpowiedzi. Sygnał odbiera `zruntime` (bez `unsafe` i bez nowej paczki) | §3.5.5, §4 (B3 a) |
+| D131 | 2026-11-29 | Urządzenie hwmon płyty rozpoznajemy po nazwie i ścieżce (nowe, opcjonalne pole `device` w `[hwmon]` profilu; `schema` zostaje 1). Urządzenie o tej samej nazwie w innym miejscu, np. zewnętrznego modułu, dwa takie naraz albo profil bez `device` to brak sterowania (`read-only` = `driver`), a „Diagnostyka” aplikacji mówi wtedy, że sterownika albo urządzenia płyty nie ma | §3.3, §3.5.3, §4 (B9), §5.4, §6.2 |
 
 ## Szczegóły decyzji
 

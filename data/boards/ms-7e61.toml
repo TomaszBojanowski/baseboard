@@ -17,8 +17,11 @@ pcb_revisions = [1]
 # with different fan headers (D28).
 board_names = ["MAG B850M MORTAR WIFI"]
 
+# The device of the nct6683 driver. Another driver with the same name is not
+# controlled: its channels can mean something else.
 [hwmon]
 name = "nct6687"
+device = "devices/platform/nct6683.2592"
 
 # Fans in the order of the headers on the board. The EC numbers the SYS
 # headers in reverse (SYS_FAN1 = fan16/pwm16). `min_duty` is in percent;

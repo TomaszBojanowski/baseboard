@@ -11,14 +11,14 @@ use super::{
     FAN_DRIVER_MODULE, FAN_PROGRAMS, FanDriver, ModuleOrigin, canonical, entries, read_text,
 };
 use crate::fans::driver;
-use crate::profile::Profile;
+use crate::profile::{Hwmon, Profile};
 
 /// Whether the EC driver is loaded and what it allows on the profile's
 /// channels. Reads only `name` files, the modes of the `pwm` files and
 /// `<proc>/modules`.
 pub fn fan_driver(sys: &Path, proc: &Path, profile: Option<&Profile>) -> FanDriver {
     let sys = canonical(sys);
-    let hwmon = profile.and_then(|p| hwmon_by_name(&sys, &p.hwmon.name));
+    let hwmon = profile.and_then(|p| board_hwmon(&sys, &p.hwmon));
     let level = profile
         .zip(hwmon.as_deref())
         .map(|(profile, hwmon)| driver::driver_level(&driver::channels(profile, hwmon)));
@@ -87,16 +87,22 @@ pub fn hwmon_names(sys: &Path) -> Vec<String> {
     names
 }
 
-/// The only hwmon folder with the given `name`, as in
-/// [`crate::sensors::find`], looked for each time: a driver loaded again
-/// has a new one.
-pub fn hwmon_by_name(sys: &Path, name: &str) -> Option<PathBuf> {
+/// The folder of the board's hwmon device: the only one with its `name`, as
+/// in [`crate::sensors::find`], and of its `device`, if the profile says
+/// which. Another driver with the same name is not it (B9). Looked for each
+/// time: a driver loaded again has a new folder.
+pub fn board_hwmon(sys: &Path, hwmon: &Hwmon) -> Option<PathBuf> {
     let mut found = entries(&sys.join("class/hwmon"))
         .into_iter()
-        .filter(|(_, path)| read_text(&path.join("name")).as_deref() == Some(name))
+        .filter(|(_, path)| read_text(&path.join("name")).as_deref() == Some(&hwmon.name))
         .filter_map(|(_, path)| std::fs::canonicalize(path).ok());
-    let first = found.next()?;
-    found.next().is_none().then_some(first)
+    let only = found.next().filter(|_| found.next().is_none())?;
+    let its_device = || std::fs::canonicalize(only.join("device")).ok();
+    let is_it = match &hwmon.device {
+        Some(device) => its_device()? == std::fs::canonicalize(sys.join(device)).ok()?,
+        None => true,
+    };
+    is_it.then_some(only)
 }
 
 /// The lm-sensors files with a `chip` statement for `chip` (the hwmon name,

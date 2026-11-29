@@ -215,6 +215,10 @@ impl System {
             "nct6687\n",
         );
         s.link(
+            "sys/devices/platform/nct6683.2592/hwmon/hwmon0/device",
+            "sys/devices/platform/nct6683.2592",
+        );
+        s.link(
             "sys/class/hwmon/hwmon0",
             "sys/devices/platform/nct6683.2592/hwmon/hwmon0",
         );
@@ -666,10 +670,42 @@ fn spd_slot_names() {
     assert!(system::spd_slot_names(&[a, Path::new("devices/spd")], &slots).is_empty());
 }
 
+/// Another driver whose device has the name of the board's: it is not the
+/// board's device, and what it allows is not said of the board (B9). A
+/// profile without the device goes by the name alone.
+#[test]
+fn another_driver_of_the_same_name() {
+    let system = System::ms7e61("other-driver");
+    let sys = system.0.join("sys");
+    let driver =
+        |profile: &Profile| system::fan_driver(&sys, &system.0.join("proc"), Some(profile));
+    let mut by_name = profile();
+    by_name.hwmon.device = None;
+    assert!(driver(&profile()).device && driver(&by_name).device);
+
+    let other = "sys/devices/platform/nct6687.2592";
+    std::fs::remove_file(sys.join("class/hwmon/hwmon0")).unwrap();
+    system.file(&format!("{other}/hwmon/hwmon1/name"), "nct6687\n");
+    system.link(&format!("{other}/hwmon/hwmon1/device"), other);
+    system.link("sys/class/hwmon/hwmon1", &format!("{other}/hwmon/hwmon1"));
+    system.file("proc/modules", "nct6687 61440 0 - Live 0x0 (OE)\n");
+    assert_eq!(driver(&profile()), FanDriver::default());
+    assert!(driver(&by_name).device);
+    let report = report(&system, &NoUdev, &[profile()]);
+    assert!(report.contains("  nct6683: not loaded\n"), "{report}");
+
+    // Both at once: which one answers the controller is anybody's guess.
+    system.link(
+        "sys/class/hwmon/hwmon0",
+        "sys/devices/platform/nct6683.2592/hwmon/hwmon0",
+    );
+    assert!(!driver(&profile()).device && !driver(&by_name).device);
+}
+
 /// The fan driver on the fake trees of the three drivers (§5.5.2): the
-/// device is found by its name and Fedora's driver has no `mode`. There is
-/// no /proc/modules, as in a kernel without loadable modules: the driver is
-/// built in.
+/// device is found by its name and path, and Fedora's driver has no `mode`.
+/// There is no /proc/modules, as in a kernel without loadable modules: the
+/// driver is built in.
 #[test]
 fn fan_driver_on_the_fake_trees() {
     let tree = Path::new(FIXTURES).join("sysfs-ms7e61-fedora-7.3.3");
