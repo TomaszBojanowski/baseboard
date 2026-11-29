@@ -12,6 +12,7 @@
 //! reader, which reads the fan channels only while this page is shown.
 
 mod curve_page;
+mod helper_bar;
 mod row;
 mod spark;
 
@@ -23,6 +24,7 @@ use adw::subclass::prelude::*;
 use baseboard_core::fans::driver::DriverLevel;
 use baseboard_core::fans::driver::{Mode, Source};
 use baseboard_core::fans::page::{self, Fan, FanKind, Page, SourceRow};
+use baseboard_core::helper;
 use baseboard_core::history::Histories;
 use baseboard_core::profile::{FanRole, Profile};
 use baseboard_core::readings::{Name, Row, RowId, Subtitle, Visibility};
@@ -40,6 +42,7 @@ use crate::overview;
 use crate::part_card::PartCard;
 use crate::sampler::Sample;
 use curve_page::{CurvePage, fan_mode};
+use helper_bar::HelperBar;
 use row::{FanLine, FanRow};
 
 /// What a row and the curve page need besides their fan.
@@ -372,8 +375,14 @@ mod imp {
         pub(super) histories: OnceCell<Rc<RefCell<Histories>>>,
         /// The warning about a stopped CPU fan (D65).
         pub(super) alert: OnceCell<Alert>,
+        /// What to do about the system helper, when it cannot be used.
+        pub(super) helper_bar: OnceCell<HelperBar>,
+        /// The last answer of the system helper.
+        pub(super) helper: RefCell<Option<helper::State>>,
         /// The board profile; `None` without one.
         pub(super) profile: RefCell<Option<Profile>>,
+        /// The profile allows fan control on this PCB revision.
+        pub(super) control: Cell<bool>,
         pub(super) visibility: RefCell<Visibility>,
         pub(super) numbers: OnceCell<Numbers>,
         pub(super) width: Cell<Option<Width>>,
@@ -450,6 +459,9 @@ mod imp {
                 glib::Propagation::Stop
             });
             self.footer.set_label(&footer_text());
+            let bar = HelperBar::new();
+            self.content.prepend(&bar.widget);
+            let _ = self.helper_bar.set(bar);
             let alert = Alert::new();
             self.content.prepend(&alert.widget);
             let _ = self.alert.set(alert);
@@ -471,9 +483,17 @@ glib::wrapper! {
 }
 
 impl FansPage {
-    /// The board's profile, if there is one.
-    pub fn set_board(&self, profile: Option<Profile>) {
+    /// The board's profile, if there is one, and whether it allows fan
+    /// control here.
+    pub fn set_board(&self, profile: Option<Profile>, control: bool) {
         self.imp().profile.replace(profile);
+        self.imp().control.set(control);
+        self.display();
+    }
+
+    /// The state of the system helper (§3.5.8), for the bar above the list.
+    pub fn set_helper(&self, state: helper::State) {
+        self.imp().helper.replace(Some(state));
         self.display();
     }
 
@@ -573,6 +593,9 @@ impl FansPage {
         }
         if let Some(card) = imp.card.get() {
             card.set_width(width);
+        }
+        if let Some(bar) = imp.helper_bar.get() {
+            bar.set_narrow(width == Width::Narrow);
         }
         let numbers = self.numbers();
         for row in &imp.state.borrow().rows {
@@ -690,10 +713,18 @@ impl FansPage {
 
         // A stopped CPU fan: the warning on top, as on the Overview and the
         // System page.
+        let alerted = model.fans.iter().any(|f| stopped.contains(&f.row.id));
         if let Some(alert) = imp.alert.get() {
-            let shown = model.fans.iter().any(|f| stopped.contains(&f.row.id));
             let (title, why) = (alert::cpu_fan_stopped(), alert::cpu_fan_stopped_why());
-            alert.set(shown.then_some((title.as_str(), why.as_str())));
+            alert.set(alerted.then_some((title.as_str(), why.as_str())));
+        }
+        if let Some(bar) = imp.helper_bar.get() {
+            bar.set(helper_bar::bar(
+                imp.helper.borrow().as_ref(),
+                model.level,
+                imp.control.get(),
+                alerted,
+            ));
         }
 
         // The rows; a fan in manual mode has its point at the temperature

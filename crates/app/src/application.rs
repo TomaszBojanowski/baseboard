@@ -207,8 +207,8 @@ mod debug {
 
     /// `BASEBOARD_DEBUG_DIALOG` opens a dialog a second after the window is
     /// shown, when the Overview has its first sample: `preferences`,
-    /// `readings` (the subpage "Visible Readings"), `about` or
-    /// `shortcuts`.
+    /// `readings` (the subpage "Visible Readings"), `helper` (how to install
+    /// the system helper), `about` or `shortcuts`.
     pub fn dialog(app: &adw::Application, window: &BaseboardWindow) {
         let Some(name) = var("BASEBOARD_DEBUG_DIALOG") else {
             return;
@@ -224,6 +224,7 @@ mod debug {
                     "preferences" => {
                         let _ = window.show_preferences();
                     }
+                    "helper" => window.show_install_helper(),
                     "readings" => {
                         let dialog = window.show_preferences();
                         let row = crate::preferences::row_titled(

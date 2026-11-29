@@ -8,6 +8,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use baseboard_core::board::{self, Detection, Dmi};
+use baseboard_core::helper::State;
 use baseboard_core::history::{Histories, Moment};
 use baseboard_core::readings::RowId;
 use gettextrs::{gettext, ngettext};
@@ -16,6 +17,7 @@ use gtk::{gio, glib};
 use crate::config;
 use crate::fans::FansPage;
 use crate::helper;
+use crate::helper_dialog;
 use crate::layout;
 use crate::overview::OverviewPage;
 use crate::preferences::{self, DialogSetup};
@@ -110,6 +112,8 @@ mod imp {
         pub worker: RefCell<Option<Worker>>,
         /// Asks the system helper what it is.
         pub helper: RefCell<Option<helper::Client>>,
+        /// The last answer was that it is not installed.
+        pub helper_missing: Cell<bool>,
         /// What the reader was last told to read of the fan channels.
         pub fan_reads: Cell<Option<FanReads>>,
         /// What the reader was last told to read while the window is not
@@ -218,6 +222,23 @@ mod imp {
                 }
             ));
             obj.add_action(&show_system_view);
+
+            // The buttons of the bar about the system helper on the Fans
+            // page.
+            let install_helper = gio::SimpleAction::new("install-helper", None);
+            install_helper.connect_activate(glib::clone!(
+                #[weak]
+                obj,
+                move |_, _| obj.show_install_helper()
+            ));
+            obj.add_action(&install_helper);
+            let ask_helper = gio::SimpleAction::new("ask-helper", None);
+            ask_helper.connect_activate(glib::clone!(
+                #[weak]
+                obj,
+                move |_, _| obj.ask_helper()
+            ));
+            obj.add_action(&ask_helper);
 
             // The fans row of the Overview: the Fans page.
             let show_fans = gio::SimpleAction::new("show-fans", None);
@@ -438,12 +459,26 @@ impl BaseboardWindow {
             let window = window.clone();
             glib::idle_add_once(move || {
                 if let Some(window) = window.upgrade() {
-                    window.imp().system.set_helper(state);
+                    let imp = window.imp();
+                    imp.helper_missing.set(state == State::NotInstalled);
+                    imp.fans.set_helper(state.clone());
+                    imp.system.set_helper(state);
                 }
             });
         });
         self.imp().helper.replace(Some(client));
         self.ask_helper();
+        // Installed in a terminal meanwhile: noticed on the way back (D93).
+        self.connect_is_active_notify(|window| {
+            if window.is_active() && window.imp().helper_missing.get() {
+                window.ask_helper();
+            }
+        });
+    }
+
+    /// Opens how to install the system helper.
+    pub fn show_install_helper(&self) {
+        helper_dialog::dialog().present(Some(self));
     }
 
     /// Asks the system helper when its state is shown: on the Fans page and
@@ -648,7 +683,8 @@ impl BaseboardWindow {
         let imp = self.imp();
         let model =
             board::board_name(dmi, detection.profile()).unwrap_or_else(|| gettext("Unknown board"));
-        imp.fans.set_board(detection.profile().cloned());
+        imp.fans
+            .set_board(detection.profile().cloned(), detection.allows_control());
         imp.overview.set_profile(detection.profile().is_some());
         imp.board_model.set_label(&model);
         imp.board_model.set_tooltip_text(Some(&model));

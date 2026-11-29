@@ -321,12 +321,22 @@ impl Tour {
 
     /// Every clickable row of the Fans page opens the curve page named as
     /// the row; as many rows as the tree has fans with curves
-    /// (`BASEBOARD_TOUR_CURVES`; none with the driver of the kernel).
+    /// (`BASEBOARD_TOUR_CURVES`; none with the driver of the kernel). The
+    /// bar about the system helper opens how to install it.
     async fn fans(&self) {
         let clickables = self.open(Page::Fans).await;
         self.whole_texts("the Fans page");
         let mut opened = 0;
+        let mut installs = 0;
         for widget in clickables {
+            let action = widget
+                .dynamic_cast_ref::<gtk::Actionable>()
+                .and_then(|actionable| actionable.action_name());
+            if action.as_deref() == Some("win.install-helper") {
+                installs += 1;
+                self.install_helper(&widget).await;
+                continue;
+            }
             let texts = texts(&widget);
             let what = format!("Fans {:?}", texts.first().cloned().unwrap_or_default());
             let shown = || self.subpage().is_some_and(|title| texts.contains(&title));
@@ -348,6 +358,66 @@ impl Tour {
         self.check(
             expected == Some(opened),
             &format!("{opened} fans open their curve, {expected:?} expected"),
+        );
+        // The bus of the tour has no helper (`tests/tour.sh`): a driver
+        // that controls fans says how to install it, the one of the kernel
+        // says nothing of it.
+        let bars = expected.map(|curves| usize::from(curves > 0));
+        self.check(
+            bars == Some(installs),
+            &format!("{installs} bars about the system helper, {bars:?} expected"),
+        );
+    }
+
+    /// "How to Install" opens its dialog, whose sections unfold and whose
+    /// buttons copy their commands.
+    async fn install_helper(&self, button: &gtk::Widget) {
+        let title = gettext("Install the System Helper");
+        let dialog = || {
+            self.window
+                .visible_dialog()
+                .filter(|dialog| dialog.title() == title)
+        };
+        let Some(ok) = self
+            .click(button, "Fans \"How to Install\"", || dialog().is_some())
+            .await
+        else {
+            return;
+        };
+        self.check(ok, "Fans \"How to Install\" opens its dialog");
+        let Some(dialog) = dialog() else {
+            return;
+        };
+        self.whole_texts(&title);
+        let sections = find_all::<adw::ExpanderRow>(dialog.upcast_ref());
+        for section in &sections {
+            section.set_expanded(true);
+        }
+        pause(300).await;
+        self.whole_texts(&title);
+        let mut copied = Vec::new();
+        for button in find_all::<gtk::Button>(dialog.upcast_ref()) {
+            if button.is_mapped() && button.icon_name().as_deref() == Some("edit-copy-symbolic") {
+                button.emit_clicked();
+                pause(300).await;
+                let text = self.window.clipboard().read_text_future().await;
+                copied.extend(text.ok().flatten().map(|text| text.to_string()));
+            }
+        }
+        let begins = |start: &str| copied.iter().any(|command| command.starts_with(start));
+        self.check(
+            sections.len() == 2
+                && copied.len() == 3
+                && begins("sudo dnf copr enable ")
+                && begins("sudo dnf remove ")
+                && begins("sudo /usr/libexec/baseboard-helper "),
+            &format!("{title:?} copies its commands: {copied:?}"),
+        );
+        dialog.close();
+        pause(500).await;
+        self.check(
+            self.window.visible_dialog().is_none(),
+            &format!("{title:?} closes"),
         );
     }
 

@@ -159,8 +159,21 @@ row.monospace-value .subtitle {
   background-color: color-mix(in srgb, var(--warning-bg-color) 18%, transparent);
 }
 
-.alert-bar > image {
+/* What to do about the system helper: a card with the same room. */
+.helper-bar {
+  padding: 12px 14px;
+}
+
+.alert-bar > image,
+.helper-bar > image {
   margin-top: 1px;
+}
+
+/* A command for a terminal and its button. */
+.command-block {
+  padding: 6px 6px 6px 12px;
+  border-radius: 8px;
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
 }
 
 /* The link "Kernel status" as in the mockup: bold (in the markup), in the

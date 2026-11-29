@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! How to install the system helper (D93): the command on top, removing it
+//! and an installation from source in folded sections. What a removal
+//! leaves behind is said only once it has been checked (docs/PROJEKT.md §7,
+//! M2.3, steps 7 and 9).
+
+use adw::prelude::*;
+use gettextrs::gettext;
+
+use crate::widgets::command_block;
+
+const INSTALL: &str =
+    "sudo dnf copr enable tbojanowski/baseboard\nsudo dnf install baseboard-helper";
+const REMOVE: &str = "sudo dnf remove baseboard-helper\nsudo dnf copr remove tbojanowski/baseboard";
+const REMOVE_SOURCE: &str =
+    "sudo /usr/libexec/baseboard-helper --restore-all\nsudo ninja -C build uninstall";
+
+pub fn dialog() -> adw::Dialog {
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .margin_top(6)
+        .margin_bottom(24)
+        .margin_start(18)
+        .margin_end(18)
+        .build();
+    content.append(&text(&gettext(
+        "The helper is a small system service that changes fan speeds for Baseboard. It asks for \
+         your password, and puts the fans back to Automatic BIOS when it stops.",
+    )));
+    content.append(
+        &gtk::Label::builder()
+            .label("Fedora")
+            .xalign(0.0)
+            .margin_top(6)
+            .css_classes(["heading"])
+            .build(),
+    );
+    content.append(&command_block(INSTALL));
+    content.append(&text(&gettext("Baseboard notices the helper by itself.")));
+
+    let sections = adw::PreferencesGroup::builder().margin_top(6).build();
+    let remove = section(&gettext("Remove it completely"), REMOVE);
+    remove.add_row(&text_row(&gettext(
+        "The fans go back to Automatic BIOS first.",
+    )));
+    sections.add(&remove);
+    sections.add(&section(&gettext("Installed from source"), REMOVE_SOURCE));
+    content.append(&sections);
+
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(true)
+        .child(&content)
+        .build();
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&scrolled));
+    // The toasts of the copied commands are above the dialog.
+    let toasts = adw::ToastOverlay::new();
+    toasts.set_child(Some(&view));
+    adw::Dialog::builder()
+        .title(gettext("Install the System Helper"))
+        .content_width(520)
+        .child(&toasts)
+        .build()
+}
+
+fn text(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .wrap(true)
+        .natural_wrap_mode(gtk::NaturalWrapMode::Word)
+        .build()
+}
+
+/// A folded section with a command.
+fn section(title: &str, command: &str) -> adw::ExpanderRow {
+    let row = adw::ExpanderRow::builder().title(title).build();
+    let block = command_block(command);
+    block.set_margin_top(12);
+    block.set_margin_bottom(12);
+    block.set_margin_start(12);
+    block.set_margin_end(12);
+    row.add_row(&plain_row(&block));
+    row
+}
+
+fn text_row(words: &str) -> adw::PreferencesRow {
+    let label = text(words);
+    label.set_margin_top(12);
+    label.set_margin_bottom(12);
+    label.set_margin_start(12);
+    label.set_margin_end(12);
+    plain_row(&label)
+}
+
+/// A row that holds `child` and opens nothing.
+fn plain_row(child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
+    adw::PreferencesRow::builder()
+        .activatable(false)
+        .focusable(false)
+        .child(child)
+        .build()
+}
