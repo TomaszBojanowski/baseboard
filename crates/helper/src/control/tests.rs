@@ -3,6 +3,7 @@
 //! Manual mode on a model of the driver, with a time of its own: every
 //! second is one step of the supervision.
 
+mod emergency;
 mod manual;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -87,19 +88,27 @@ impl FanWriter for Shared {
             model.assert_claimed(pwm);
         }
         let value = if mode == Mode::Manual { 1 } else { 2 };
-        model.writes.push(format!("pwm{pwm}_enable={value}"));
+        model.wrote(format!("pwm{pwm}_enable={value}"));
         model.driver.set_mode(pwm, mode)
     }
 
     fn set_duty(&mut self, pwm: u8, duty: u8) -> Result<(), WriteError> {
         let mut model = self.lock();
         model.assert_claimed(pwm);
-        model.writes.push(format!("pwm{pwm}={duty}"));
+        model.wrote(format!("pwm{pwm}={duty}"));
         model.driver.set_duty(pwm, duty)
     }
 }
 
 impl Model {
+    /// Also tells whether the emergency was in its file by then.
+    fn wrote(&mut self, what: String) {
+        self.writes.push(match self.run.emergency() {
+            Stored::Nothing => what,
+            _ => format!("{what}!"),
+        });
+    }
+
     fn assert_claimed(&self, pwm: u8) {
         let Stored::Is(claimed) = self.run.claimed() else {
             panic!("pwm{pwm} is written without a file");
@@ -117,6 +126,7 @@ struct Bench {
     model: Shared,
     run: Folder,
     now: Instant,
+    roots: Roots,
     _tree: Tree,
 }
 
@@ -172,8 +182,25 @@ impl Bench {
             model,
             run,
             now: Instant::now(),
+            roots,
             _tree: tree,
         }
+    }
+
+    /// The helper ends without a word and starts again; systemd has given
+    /// the fans back in between.
+    fn start_again(&mut self) {
+        for pwm in [13, 14, SYS2, SYS1] {
+            self.channel(pwm, |c| c.mode = Some(Mode::Auto));
+        }
+        Run::at(self.files()).remove_claimed().unwrap();
+        self.load_again();
+    }
+
+    fn load_again(&mut self) {
+        let board = Board::load(&self.roots);
+        let run = Run::at(self.files());
+        self.control = Control::new(board, Box::new(self.model.clone()), run);
     }
 
     /// With a profile that lets every system fan be set.
@@ -216,8 +243,32 @@ impl Bench {
             .map(|event| match event {
                 Event::Changed(key) => format!("{key} changed"),
                 Event::Lost(key, lost) => format!("{key} lost: {}", lost.as_str()),
+                Event::EmergencyEntered {
+                    sensor,
+                    value,
+                    threshold,
+                } => format!("emergency: {sensor} {value} of {threshold}"),
+                Event::EmergencyCleared => "emergency cleared".to_owned(),
+                Event::EmergencyReason => "emergency reason".to_owned(),
             })
             .collect()
+    }
+
+    fn temp(&self, input: u8, celsius: f64) {
+        self.model.lock().driver.temps.insert(input, celsius);
+    }
+
+    /// The sensor cannot be read.
+    fn no_temp(&self, input: u8) {
+        self.model.lock().driver.temps.remove(&input);
+    }
+
+    fn speed(&self, fan: u8, rpm: Option<u32>) {
+        let speeds = &mut self.model.lock().driver.speeds;
+        match rpm {
+            Some(rpm) => speeds.insert(fan, rpm),
+            None => speeds.remove(&fan),
+        };
     }
 
     fn channel(&self, pwm: u8, change: impl FnOnce(&mut ModelChannel)) {

@@ -401,6 +401,10 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - **Okno odczytu kontrolnego (B10, D106):** od 1,1 s do 5 s po ostatnim zapisie. Zgodny odczyt w dowolnym kroku tego okna potwierdza zapis; dopiero brak zgodności po 5 s to `read-back-failed`. Granica górna jest z ostrożności: B10 mówi, że zmiana w trybie ręcznym jest natychmiastowa, ale pomiaru po samym zapisie co sekundę jeszcze nie ma (zmierzy go próba z M2.5). Cudza zmiana samego `pwmN` (D107) liczy się od potwierdzenia.
 - **Odczyt trybu albo wypełnienia kanału sterowanego, nieudany trzy kroki z rzędu:** automat i `driver-error`, tak jak D116 dla temperatur i obrotów. Specyfikacja mówiła o nim tylko przy przejęciu.
 - **Kanał, którego powrót się nie udał:** `ControlLost` idzie od razu, `controlled` jest fałszem, wpis zostaje w `claimed`, a każdy krok próbuje ponownie; pomocnik się wtedy nie kończy z bezczynności.
+- **Liczniki temperatur** (trzy przekroczenia, trzy nieudane odczyty) zaczynają od zera przy przejęciu pierwszego kanału: odczyty sprzed nadzoru nic nie znaczą. Kolejny kanał ich nie zeruje.
+- **Blokada ma pierwszeństwo przed B11 i błędem obrotów:** w czasie blokady zatrzymany wentylator i nieodczytane obroty nie oddają kanałów do automatu, bo 100 % jest wtedy zasadą silniejszą. Nieodczytany tryb albo wypełnienie kanału na 100 % to nie przegrana runda.
+- **Plik blokady, którego nie da się zapisać:** kanały i tak idą na 100 %, a blokada trwa do końca procesu; wpis jest w dzienniku.
+- **Próg i profil z pakietu:** porównuje się z profilem tej samej płyty z `/usr/share`, także gdy plik w `/etc` ma inną nazwę; temperaturę rozpoznaje numer `tempN`, nie klucz (D109).
 - **`claimed` innego urządzenia niż w dzisiejszym profilu** (aktualizacja profilu między uruchomieniami): przy starcie przywraca go to samo, co `--restore-auto`, po ścieżce z pliku; gdy się nie uda, usługa tych kanałów nie rusza.
 
 ### 3.6 Planowana struktura repozytorium

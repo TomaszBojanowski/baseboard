@@ -609,13 +609,8 @@ fn left_by_an_earlier_service() {
             kinds: vec![run::Kind::Manual],
         };
         let claimed = run::Claimed::new(device.into(), "nct6687".into(), vec![channel]);
-        let run = Run::at(bench.files());
-        run.save_claimed(&claimed).unwrap();
-        let board = Board::load(&Roots {
-            boards: vec![shipped_profiles()],
-            ..roots(&bench._tree)
-        });
-        bench.control = Control::new(board, Box::new(bench.model.clone()), run);
+        Run::at(bench.files()).save_claimed(&claimed).unwrap();
+        bench.load_again();
         assert_eq!(bench.control.works(), tried);
         assert_eq!(bench.state("sys1").target, None);
         bench.step();

@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use baseboard_core::board::{self, Detection, Dmi, Profiles};
 use baseboard_core::fans::driver::{self, Capabilities, Capability, DriverLevel, FanDriver};
+use baseboard_core::fans::rules::{self, Threshold};
 use baseboard_core::profile::{Fan, Profile, TestedWrite};
 use baseboard_core::system::board_hwmon;
 
@@ -75,33 +76,41 @@ pub struct Board {
     sysfs: PathBuf,
     detection: Detection,
     digest: String,
-    skipped: Vec<String>,
+    thresholds: Vec<Threshold>,
+    /// What of the profile files was left out, for the journal.
+    ignored: Vec<String>,
 }
 
 impl Board {
     pub fn load(roots: &Roots) -> Self {
+        let dmi = Dmi::read(&roots.sysfs);
         let profiles = Profiles::load(&roots.boards);
-        let detection = board::detect(&Dmi::read(&roots.sysfs), &profiles.profiles);
+        let detection = board::detect(&dmi, &profiles.profiles);
         let digest = board::profile_digest(&roots.boards, detection.profile());
+        // What the administrator may only lower (D109).
+        let shipped = Profiles::load(roots.boards.get(..1).unwrap_or_default());
+        let shipped = board::detect(&dmi, &shipped.profiles);
+        let (thresholds, higher) = detection
+            .profile()
+            .map(|profile| rules::thresholds(profile, shipped.profile()))
+            .unwrap_or_default();
+        let skipped = profiles
+            .errors
+            .iter()
+            .map(|(path, error)| format!("skipping board profile {}: {error}", path.display()));
+        let ignored = skipped.chain(higher).collect();
         Self {
             sysfs: roots.sysfs.clone(),
             detection,
             digest,
-            skipped: profiles
-                .errors
-                .iter()
-                .map(|(path, error)| format!("{}: {error}", path.display()))
-                .collect(),
+            thresholds,
+            ignored,
         }
     }
 
     /// What was found, for the journal.
     pub fn summary(&self) -> String {
-        let mut lines: Vec<String> = self
-            .skipped
-            .iter()
-            .map(|file| format!("skipping board profile {file}"))
-            .collect();
+        let mut lines = self.ignored.clone();
         lines.push(match &self.detection {
             Detection::Supported(profile) => format!("board profile {}", profile.id),
             Detection::UnverifiedRevision { profile, .. } => format!(
@@ -134,6 +143,11 @@ impl Board {
     /// The SHA-256 of the profile file; empty without one.
     pub fn digest(&self) -> &str {
         &self.digest
+    }
+
+    /// The temperatures that can be an emergency (B4).
+    pub fn thresholds(&self) -> &[Threshold] {
+        &self.thresholds
     }
 
     pub fn level(&self) -> DriverLevel {

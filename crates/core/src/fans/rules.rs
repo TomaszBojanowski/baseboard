@@ -68,15 +68,16 @@ impl Threshold {
             }
     }
 
-    /// At or below this an emergency may be cleared, °C (D102).
-    pub fn clear_below(&self) -> f64 {
-        f64::from(self.limit) - HYSTERESIS
-    }
-
     /// Whether the sensor has cooled down enough to clear an emergency.
     pub fn cooled(&self, celsius: f64) -> bool {
-        celsius <= self.clear_below()
+        celsius <= clear_below(f64::from(self.limit))
     }
+}
+
+/// At or below this an emergency of the threshold `limit` may be cleared,
+/// °C (D102).
+pub fn clear_below(limit: f64) -> f64 {
+    limit - HYSTERESIS
 }
 
 /// The readings of one sensor with a threshold, one for each step of the
@@ -229,7 +230,7 @@ mod tests {
         assert!(!high.reached(125.0));
         assert!(high.reached(126.0));
         assert!(cpu.cooled(85.0) && !cpu.cooled(85.5));
-        assert_eq!(cpu.clear_below(), 85.0);
+        assert_eq!(clear_below(95.0), 85.0);
     }
 
     /// Three good readings in a row, and only good ones.

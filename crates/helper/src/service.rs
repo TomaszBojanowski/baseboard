@@ -193,7 +193,7 @@ fn state_fields(state: &State) -> Fields {
         ("key", Variant::from(state.key.clone())),
         ("mode", Variant::from(mode)),
         ("controlled", Variant::from(state.target.is_some())),
-        ("emergency", Variant::from(false)),
+        ("emergency", Variant::from(state.emergency)),
         ("curve-modified", Variant::from(false)),
         ("lost", Variant::from(lost)),
     ]);

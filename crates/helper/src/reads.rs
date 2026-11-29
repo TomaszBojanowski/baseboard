@@ -69,6 +69,7 @@ mod tests {
             mode: Some(mode),
             duty: Some(duty),
             target: None,
+            emergency: false,
             lost: None,
         }
     }

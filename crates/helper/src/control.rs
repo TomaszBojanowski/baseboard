@@ -5,6 +5,7 @@
 //! back. All of it belongs to the owner of the hardware; nothing here waits
 //! for anything but the driver, and the time is an argument.
 
+mod emergency;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -18,6 +19,8 @@ use std::time::{Duration, Instant};
 use baseboard_core::fans::driver::{FanWriter, Mode, ReadError, SysfsDriver, WriteError};
 use baseboard_core::fans::reads::FailedReads;
 use baseboard_core::fans::rules::{PumpStops, accepted_duty, next_duty};
+use baseboard_core::profile::Fan;
+use emergency::{Lock, Sensor};
 
 use crate::board::{Board, Channel, ReadOnly, Roots};
 use crate::output::{self, Failed};
@@ -66,6 +69,8 @@ pub enum Refusal {
     /// To stop a pump (B6).
     PumpStops,
     NotSupported(ReadOnly),
+    /// Manual mode is locked (B4), or it is too early to clear that.
+    EmergencyActive,
     /// The driver refused (EIO), or the channel is not in manual mode any
     /// more (EBUSY).
     DriverRejected(String),
@@ -80,6 +85,7 @@ impl fmt::Display for Refusal {
             Self::UnknownChannel(key) => write!(f, "no channel {key:?}"),
             Self::PumpStops => write!(f, "a pump is never stopped"),
             Self::NotSupported(reason) => write!(f, "read only: {}", reason.as_str()),
+            Self::EmergencyActive => write!(f, "it is too hot, or was and nobody cleared that"),
             Self::DriverRejected(what) | Self::TimedOut(what) | Self::Hardware(what) => {
                 f.write_str(what)
             }
@@ -98,6 +104,14 @@ pub enum Lost {
     DriverError,
     /// The driver was loaded again (D49).
     DriverReloaded,
+    /// A temperature with a threshold cannot be read (D116).
+    SensorError,
+    /// The speed of a channel it controls cannot be read (D116).
+    SpeedError,
+    /// A fan that has to turn stands still (B11).
+    Stall,
+    /// Another program took the channel from the emergency (D117).
+    EmergencyOverridden,
 }
 
 impl Lost {
@@ -108,16 +122,29 @@ impl Lost {
             Self::ReadBackFailed => "read-back-failed",
             Self::DriverError => "driver-error",
             Self::DriverReloaded => "driver-reloaded",
+            Self::SensorError => "sensor-error",
+            Self::SpeedError => "speed-error",
+            Self::Stall => "stall",
+            Self::EmergencyOverridden => "emergency-overridden",
         }
     }
 }
 
 /// What the bus has to be told.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     /// The key of the channel.
     Changed(String),
     Lost(String, Lost),
+    EmergencyEntered {
+        /// The key of the temperature.
+        sensor: String,
+        value: f64,
+        threshold: f64,
+    },
+    EmergencyCleared,
+    /// What is said of the emergency is another thing now.
+    EmergencyReason,
 }
 
 /// What a channel reports now.
@@ -129,6 +156,8 @@ pub struct State {
     pub duty: Option<Result<u8, ReadError>>,
     /// The duty cycle asked for, while the helper controls the channel.
     pub target: Option<u8>,
+    /// At full speed because of the emergency.
+    pub emergency: bool,
     /// Why it stopped, and what was asked for then, until the channel is
     /// set again.
     pub lost: Option<(Lost, u8)>,
@@ -146,6 +175,7 @@ struct Claim {
 
 /// What the helper set on a channel it controls.
 struct Hold {
+    fan: Fan,
     /// Asked for.
     target: u8,
     /// Written last.
@@ -157,11 +187,20 @@ struct Hold {
     foreign: u8,
     mode_reads: FailedReads,
     duty_reads: FailedReads,
+    speed_reads: FailedReads,
+    /// The fan has turned since the channel was taken.
+    turned: bool,
+    /// Since when it stands still.
+    still: Option<Instant>,
+    /// At full speed because of the emergency: the rounds lost to another
+    /// program.
+    rounds: Option<u8>,
 }
 
 impl Hold {
-    fn new(target: u8, written: u8, now: Instant) -> Self {
+    fn new(fan: Fan, target: u8, written: u8, now: Instant) -> Self {
         Self {
+            fan,
             target,
             written,
             written_at: now,
@@ -169,7 +208,18 @@ impl Hold {
             foreign: 0,
             mode_reads: FailedReads::default(),
             duty_reads: FailedReads::default(),
+            speed_reads: FailedReads::default(),
+            turned: false,
+            still: None,
+            rounds: None,
         }
+    }
+
+    fn wrote(&mut self, duty: u8, now: Instant) {
+        self.written = duty;
+        self.written_at = now;
+        self.verified = false;
+        self.foreign = 0;
     }
 }
 
@@ -183,6 +233,8 @@ pub struct Control {
     /// `claimed` could not be written after a channel went back.
     stale: bool,
     lost: BTreeMap<String, (Lost, u8)>,
+    sensors: Vec<Sensor>,
+    lock: Option<Lock>,
     events: Vec<Event>,
     reads: Reads,
 }
@@ -199,7 +251,10 @@ impl Control {
     }
 
     pub fn new(board: Board, devices: Box<dyn Devices>, run: Run) -> Self {
+        let thresholds = board.thresholds().iter().cloned();
         let mut control = Self {
+            sensors: thresholds.map(Sensor::new).collect(),
+            lock: Lock::left(run.emergency()),
             board,
             devices,
             run,
@@ -248,7 +303,7 @@ impl Control {
     /// Whether there is something to supervise (D91), so that the loop has
     /// work and the process does not end for want of calls.
     pub fn works(&self) -> bool {
-        !self.claims.is_empty()
+        !self.claims.is_empty() || self.lock.is_some()
     }
 
     /// What has happened since the last time.
@@ -287,6 +342,7 @@ impl Control {
             mode: read.map(|(device, pwm)| device.driver.mode(pwm)),
             duty: read.map(|(device, pwm)| device.driver.duty(pwm)),
             target: self.hold(&key).map(|hold| hold.target),
+            emergency: self.hold(&key).is_some_and(|hold| hold.rounds.is_some()),
             lost: self.lost.get(&key).copied(),
             key,
         }
@@ -299,13 +355,20 @@ impl Control {
         let channel = find(&channels, key)?;
         let target = accepted_duty(channel.fan, duty).map_err(|PumpStops| Refusal::PumpStops)?;
         supported(channel)?;
+        self.unlocked()?;
         Ok(target)
     }
 
     /// Whether `SetAuto` would be accepted. Reads only.
     pub fn check_auto(&self, key: &str) -> Result<(), Refusal> {
         let channels = self.channels();
-        supported(find(&channels, key)?).map(|_| ())
+        supported(find(&channels, key)?)?;
+        self.unlocked()
+    }
+
+    /// Whether `SetAllAuto` would be accepted (D103).
+    pub fn check_all_auto(&self) -> Result<(), Refusal> {
+        self.unlocked()
     }
 
     /// `SetManual`: gives the duty cycle the channel goes to.
@@ -346,6 +409,7 @@ impl Control {
     /// fails holds up no other.
     pub fn set_all_auto(&mut self) -> Result<(), Refusal> {
         self.look();
+        self.check_all_auto()?;
         let left = self.back_all("asked for");
         if left.is_empty() {
             Ok(())
@@ -363,8 +427,7 @@ impl Control {
             eprintln!("giving back the fans of board profile {id:?}: none is controlled");
             return;
         }
-        let keys: Vec<&str> = self.claims.iter().map(|claim| claim.key.as_str()).collect();
-        let keys = keys.join(", ");
+        let keys = keys(&self.claims).join(", ");
         eprintln!("giving back the fans of board profile {id:?}: {keys}");
         self.back_all("the helper ends");
     }
@@ -380,7 +443,10 @@ impl Control {
         };
         self.retry(&mut device);
         self.watch_modes(&mut device);
+        self.watch_temps(&mut device, now);
+        self.watch_full_speed(&mut device, now);
         self.watch_duties(&mut device, now);
+        self.watch_speeds(&mut device, now);
     }
 
     /// Takes the channel for the first time, or one that should have gone
@@ -392,7 +458,11 @@ impl Control {
         target: u8,
         now: Instant,
     ) -> Result<(), Refusal> {
-        let pwm = self.pwm(key)?;
+        let fan = self.board.fan(key).ok_or(AWAY)?.clone();
+        let pwm = fan.pwm_index.ok_or(AWAY)?;
+        if self.held().is_empty() {
+            self.forget_readings();
+        }
         if !self.claims.iter().any(|claim| claim.key == key) {
             self.claims.push(Claim {
                 key: key.to_owned(),
@@ -411,7 +481,7 @@ impl Control {
         match output::take(&mut *device.driver, pwm, target) {
             Ok(written) => {
                 eprintln!("{key}: taken from the board at {written} of 255");
-                let hold = Hold::new(target, written, now);
+                let hold = Hold::new(fan, target, written, now);
                 if let Some(claim) = self.claims.iter_mut().find(|claim| claim.key == key) {
                     claim.hold = Some(hold);
                 }
@@ -443,10 +513,7 @@ impl Control {
         let duty = next_duty(hold.written, hold.target);
         match output::set_duty(&mut *device.driver, pwm, duty) {
             Ok(()) => {
-                hold.written = duty;
-                hold.written_at = now;
-                hold.verified = false;
-                hold.foreign = 0;
+                hold.wrote(duty, now);
                 Ok(())
             }
             Err(error) => {
@@ -584,9 +651,7 @@ impl Control {
         let mut device = self.devices.find(&self.board)?;
         let before = self.device.replace(device.id.clone());
         if before.is_some_and(|before| before != device.id) {
-            for key in self.held() {
-                self.lose(&mut device, &key, Lost::DriverReloaded);
-            }
+            self.lose_all(&mut device, Lost::DriverReloaded);
         }
         Some(device)
     }
@@ -598,6 +663,11 @@ impl Control {
             .ok_or(AWAY)
     }
 
+    /// The keys of the channels that the helper controls.
+    fn held(&self) -> Vec<String> {
+        keys(self.claims.iter().filter(|claim| claim.hold.is_some()))
+    }
+
     fn hold(&self, key: &str) -> Option<&Hold> {
         let claim = self.claims.iter().find(|claim| claim.key == key)?;
         claim.hold.as_ref()
@@ -607,6 +677,11 @@ impl Control {
         let claim = self.claims.iter_mut().find(|claim| claim.key == key)?;
         Some((claim.pwm, claim.hold.as_mut()?))
     }
+}
+
+fn keys<'a>(claims: impl IntoIterator<Item = &'a Claim>) -> Vec<String> {
+    let keys = claims.into_iter().map(|claim| claim.key.clone());
+    keys.collect()
 }
 
 fn find<'a, 'b>(channels: &'a [Channel<'b>], key: &str) -> Result<&'a Channel<'b>, Refusal> {
