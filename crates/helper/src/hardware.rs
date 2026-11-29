@@ -80,8 +80,9 @@ impl Hardware {
                 run(&mut control, &its_calls, &received, &tell, tick, &watchdog);
                 // No job comes any more.
                 drop(received);
+                // No news of this: the name that goes says it, and the app
+                // tells an end from a restart by what was controlled (D105).
                 control.give_back();
-                tell_news(&mut control, &tell);
             })?;
         Ok((Self { messages, calls }, news, owner))
     }

@@ -119,9 +119,9 @@ fn run(
     };
     let served = zbus::block_on(service::serve(bus, hardware.clone(), calls.clone()));
     let mut following = None;
-    let mut announcing = None;
     if let Ok(connection) = &served {
-        announcing = Some(zruntime::spawn(service::announce(connection.clone(), news)));
+        // It ends with the owner of the hardware.
+        zruntime::spawn(service::announce(connection.clone(), news)).detach();
         let follow = logind::follow(connection, &hardware, &calls);
         match zbus::block_on(follow) {
             Ok(logind) => following = Some(logind),
@@ -136,10 +136,6 @@ fn run(
     let _ = owner.join();
     if let Some(logind) = following {
         logind.stop();
-    }
-    // The owner has ended the news; the last ones are still to be told.
-    if let Some(announcing) = announcing {
-        let _ = zbus::block_on(announcing);
     }
     match served {
         Ok(connection) => {

@@ -7,8 +7,10 @@ use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use zbus::MessageStream;
 use zbus::connection::Builder;
 
 use super::bus::Bus;
@@ -18,6 +20,7 @@ use super::{
     Fields, Folder, Hang, Tree, V1, by_key, call, connect, hwmon, owned, roots, shipped_profiles,
 };
 use crate::board::Roots;
+use crate::logind::next;
 use crate::restore::restore;
 use crate::watchdog::Watchdog;
 use baseboard_core::helper::{INTERFACE, NAME};
@@ -343,12 +346,23 @@ fn started_again_after_a_kill() {
     assert_eq!(sys1["lost"], "s ");
 }
 
-/// SIGTERM gives the fans back before the name is gone (B3 a).
+/// SIGTERM gives the fans back before the name is gone (B3 a), and no
+/// signal tells of it: that the name is gone does (D105).
 #[test]
 fn terminated_in_manual_mode() {
     let Some(mut manual) = Manual::start("terminated_in_manual_mode", LONG) else {
         return;
     };
+    let listener = connect(&manual.bus);
+    let rule = format!("type='signal',sender='{NAME}'");
+    let signals = MessageStream::for_match_rule(rule.as_str(), &listener, None);
+    let mut signals = zbus::block_on(signals).unwrap();
+    let (tell, told) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Some(Ok(_)) = zbus::block_on(next(&mut signals)) {
+            let _ = tell.send(());
+        }
+    });
     manual.process.terminate();
     let status = manual.process.end().unwrap();
     assert_eq!(status.code(), Some(0), "{status}");
@@ -368,6 +382,7 @@ fn terminated_in_manual_mode() {
         ],
         "{journal}"
     );
+    assert!(told.recv_timeout(Duration::from_millis(300)).is_err());
 }
 
 /// The helper stays as long as it controls a channel (D91), whoever calls

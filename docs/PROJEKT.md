@@ -408,6 +408,7 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - **`PrepareForSleep(false)`, które nie przyszło:** po 30 s czasu, który stoi w czasie uśpienia, pomocnik uznaje komputer za wybudzony, żeby nadzór nie stanął na zawsze.
 - **Sygnały logind:** pomocnik sprawdza, że nadawcą jest właściciel nazwy `org.freedesktop.login1`, bo magistrala pozwala każdemu wysłać sygnał prosto do pomocnika, a `PrepareForSleep(true)` wstrzymuje nadzór. Bez logind (brak odpowiedzi na `Inhibit`) zostaje wpis w dzienniku.
 - **`claimed` innego urządzenia niż w dzisiejszym profilu** (aktualizacja profilu między uruchomieniami): przy starcie przywraca go to samo, co `--restore-auto`, po ścieżce z pliku; gdy się nie uda, usługa tych kanałów nie rusza.
+- **Koniec pomocnika:** oddając kanały na końcu, nie wysyła `ChannelChanged`, bo zaraz potem znika jego nazwa, a to mówi aplikacji to samo (D105).
 
 ### 3.6 Planowana struktura repozytorium
 
