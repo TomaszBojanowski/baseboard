@@ -11,27 +11,36 @@ use std::time::{Duration, Instant};
 use zbus::connection::Builder;
 
 use super::bus::Bus;
-use super::{Tree, V1, connect, owned, shipped_profiles};
+use super::{Hang, Tree, V1, call, connect, hwmon, owned, shipped_profiles};
 use crate::board::Roots;
 use crate::watchdog::Watchdog;
-use baseboard_core::helper::NAME;
+use baseboard_core::helper::{INTERFACE, NAME};
 
 /// The address of the bus for the child; no other test has it.
 const BUS: &str = "BASEBOARD_TEST_CHILD_BUS";
+/// The fake tree of the child.
+const SYSFS: &str = "BASEBOARD_TEST_CHILD_SYSFS";
+/// How long the child stays without a call, in milliseconds.
+const IDLE: &str = "BASEBOARD_TEST_CHILD_IDLE";
 const WAIT: Duration = Duration::from_secs(10);
+const LONG: Duration = Duration::from_secs(60);
 const SIGABRT: i32 = 6;
 
-/// A second object of the child, whose method panics.
+/// A second object of the child, with methods that go wrong.
 struct Broken;
 
 #[expect(
     clippy::unused_self,
-    reason = "zbus calls the method through the object"
+    reason = "zbus calls the methods through the object"
 )]
 #[zbus::interface(name = "me.bojanowski.Baseboard.Test")]
 impl Broken {
     fn panic(&self) {
         panic!("a panic on purpose");
+    }
+
+    async fn never_answers(&self) {
+        std::future::pending().await
     }
 }
 
@@ -40,7 +49,7 @@ struct Process(Child);
 
 impl Process {
     /// Returns when the helper has its name on the bus.
-    fn start(bus: &Bus) -> Self {
+    fn start(bus: &Bus, tree: &Tree, idle: Duration) -> Self {
         // The kernel takes a core limit of one byte as "no core dump", also
         // for a dump that goes to a program, which would report a crash.
         let child = Command::new("prlimit")
@@ -48,6 +57,8 @@ impl Process {
             .arg(std::env::current_exe().unwrap())
             .args(["--exact", "tests::process::child", "--nocapture"])
             .env(BUS, bus.address())
+            .env(SYSFS, &tree.root)
+            .env(IDLE, idle.as_millis().to_string())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -65,6 +76,12 @@ impl Process {
         process
     }
 
+    fn terminate(&self) {
+        let kill = format!("kill -TERM {}", self.0.id());
+        let sent = Command::new("sh").args(["-c", &kill]).status().unwrap();
+        assert!(sent.success());
+    }
+
     /// `None` when it is still running after a while.
     fn end(&mut self) -> Option<ExitStatus> {
         let start = Instant::now();
@@ -75,6 +92,22 @@ impl Process {
             std::thread::sleep(Duration::from_millis(20));
         }
         None
+    }
+
+    /// Checks that it ends for `reason`, that the owner of the hardware
+    /// gives the fans back then, and that it says nothing more than `last`.
+    fn ends(&mut self, reason: &str, last: &[&str]) {
+        let status = self.end().expect("the helper goes on");
+        let journal = self.stderr();
+        assert_eq!(status.code(), Some(0), "{status}: {journal}");
+        let lines: Vec<&str> = journal
+            .lines()
+            .skip_while(|line| !line.starts_with("ending"))
+            .collect();
+        let ending = format!("ending: {reason}");
+        let mut wanted = vec![ending.as_str(), GIVEN_BACK];
+        wanted.extend(last);
+        assert_eq!(lines, wanted, "{journal}");
     }
 
     /// What it wrote for the journal, once it has ended.
@@ -93,22 +126,41 @@ impl Drop for Process {
     }
 }
 
+const GIVEN_BACK: &str = "giving back the fans of board profile \"ms-7e61\": none is controlled";
+
 /// Not a test by itself: the child process of the tests below.
 #[test]
 fn child() {
     let Ok(address) = std::env::var(BUS) else {
         return;
     };
-    let tree = Tree::new(V1, &[]);
+    let idle = std::env::var(IDLE).unwrap().parse().unwrap();
     let roots = Roots {
-        sysfs: tree.root.clone(),
+        sysfs: std::env::var_os(SYSFS).unwrap().into(),
         boards: vec![shipped_profiles()],
     };
     let bus = Builder::address(address.as_str()).serve_at("/broken", Broken);
-    let idle = Duration::from_secs(60);
     let tick = Duration::from_millis(50);
-    let code = crate::run(&roots, bus, idle, tick, Watchdog::from_env());
+    let code = crate::run(
+        &roots,
+        bus,
+        Duration::from_millis(idle),
+        tick,
+        Watchdog::from_env(),
+    );
     assert_eq!(code, ExitCode::SUCCESS);
+}
+
+/// Calls a method of [`Broken`].
+fn call_broken(bus: &Bus, method: &str) -> zbus::Result<zbus::Message> {
+    let client = zbus::block_on(bus.builder().method_timeout(WAIT / 2).build()).unwrap();
+    zbus::block_on(client.call_method(
+        Some(NAME),
+        "/broken",
+        Some("me.bojanowski.Baseboard.Test"),
+        method,
+        &(),
+    ))
 }
 
 /// A panic while a call is answered ends the process, not only the task of
@@ -118,18 +170,75 @@ fn panic_in_a_call_ends_the_process() {
     let Some(bus) = Bus::session("panic_in_a_call_ends_the_process") else {
         return;
     };
-    let mut process = Process::start(&bus);
-    let client = zbus::block_on(bus.builder().method_timeout(WAIT / 2).build()).unwrap();
-    let answer = zbus::block_on(client.call_method(
-        Some(NAME),
-        "/broken",
-        Some("me.bojanowski.Baseboard.Test"),
-        "Panic",
-        &(),
-    ));
+    let tree = Tree::new(V1, &[]);
+    let mut process = Process::start(&bus, &tree, LONG);
+    let answer = call_broken(&bus, "Panic");
     assert!(answer.is_err(), "{answer:?}");
     let status = process.end().expect("the helper goes on after a panic");
     assert_eq!(status.signal(), Some(SIGABRT), "{status}");
     let journal = process.stderr();
     assert!(journal.contains("a panic on purpose"), "{journal}");
+}
+
+/// Each way to end but a crash gives the fans back (B3 a).
+#[test]
+fn every_end_gives_the_fans_back() {
+    let Some(bus) = Bus::session("every_end_gives_the_fans_back") else {
+        return;
+    };
+    let tree = Tree::new(V1, &[]);
+    let mut process = Process::start(&bus, &tree, LONG);
+    process.terminate();
+    process.ends("SIGTERM", &[]);
+    assert!(!owned(&connect(&bus), NAME));
+
+    let mut process = Process::start(&bus, &tree, Duration::from_millis(500));
+    process.ends("nobody called for a while", &[]);
+    assert!(!owned(&connect(&bus), NAME));
+
+    let mut process = Process::start(&bus, &tree, LONG);
+    drop(bus);
+    process.ends("the bus is gone", &[]);
+}
+
+/// The process waits for the owner of the hardware, also when there is
+/// nobody left to answer: what it does is finished, then it gives the fans
+/// back.
+#[test]
+fn ends_after_the_owner() {
+    let Some(bus) = Bus::session("ends_after_the_owner") else {
+        return;
+    };
+    let tree = Tree::new(V1, &[]);
+    let hang = Hang::at(hwmon(&tree).join("pwm16"));
+    let mut process = Process::start(&bus, &tree, LONG);
+    let client = connect(&bus);
+    let state = std::thread::spawn(move || call(&client, INTERFACE, "GetState"));
+    std::thread::sleep(Duration::from_millis(300));
+    drop(bus);
+    assert!(state.join().unwrap().is_err());
+    std::thread::sleep(Duration::from_millis(500));
+    let status = process.0.try_wait().unwrap();
+    assert!(status.is_none(), "left the owner at work: {status:?}");
+    hang.end("98\n");
+    process.ends("the bus is gone", &[]);
+}
+
+/// A call that has no answer does not hold up the end: the fans are given
+/// back and the process is gone before systemd would kill it.
+#[test]
+fn ends_without_the_answer_of_a_call() {
+    let Some(bus) = Bus::session("ends_without_the_answer_of_a_call") else {
+        return;
+    };
+    let tree = Tree::new(V1, &[]);
+    let mut process = Process::start(&bus, &tree, LONG);
+    let answer = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| call_broken(&bus, "NeverAnswers"));
+        std::thread::sleep(Duration::from_millis(300));
+        process.terminate();
+        process.ends("SIGTERM", &["a call had no answer when the helper ended"]);
+        waiting.join().unwrap()
+    });
+    assert!(answer.is_err(), "{answer:?}");
 }

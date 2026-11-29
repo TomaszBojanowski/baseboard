@@ -2,15 +2,16 @@
 
 //! The decision to end, and the calls around it (docs/PROJEKT.md §3.5.5).
 
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::names::OwnedUniqueName;
 use zruntime::mpmc;
 
-use super::{Fields, Helper, TICK, Tree, V1, board, call, owned, shown};
+use super::{Fields, Helper, Tree, V1, board, call, live, owned, shown};
 use crate::calls::Calls;
-use crate::life;
+use crate::life::{self, End};
 use crate::service::Error;
 
 const STOPPING: &str = "me.bojanowski.Baseboard.Error.Stopping";
@@ -65,6 +66,24 @@ fn decision_and_calls() {
     assert!(calls.begin().is_err());
 }
 
+/// SIGTERM ends the wait at once, also while a call is under way, and then
+/// no call begins.
+#[test]
+fn terminated_at_once() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("terminated_at_once", board(&tree)) else {
+        return;
+    };
+    let call = helper.calls.begin().ok().unwrap();
+    let (tell, terminated) = mpsc::channel();
+    tell.send(()).unwrap();
+    let idle = Duration::from_secs(60);
+    let end = life::wait(&helper.server, &helper.calls, &terminated, idle, idle);
+    assert_eq!(end, End::Terminated);
+    assert!(helper.calls.begin().is_err());
+    drop(call);
+}
+
 /// A call that reaches the process after it has given up its name, e.g. by
 /// its unique name, is never done.
 #[test]
@@ -80,8 +99,7 @@ fn nothing_is_done_after_the_name_is_gone() {
         bus,
     } = helper;
     let process: OwnedUniqueName = server.unique_name().unwrap().to_owned();
-    let idle = Duration::from_millis(300);
-    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
+    let running = live(server, calls, Duration::from_millis(300));
     let start = Instant::now();
     while owned(&client, NAME) {
         assert!(start.elapsed() < Duration::from_secs(10));
@@ -135,7 +153,7 @@ fn a_password_is_waited_for() {
     let added = zbus::block_on(server.object_server().at("/password", prompt));
     assert!(added.unwrap().is_none());
     let idle = Duration::from_millis(400);
-    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
+    let running = live(server, calls, idle);
     let waiting = {
         let client = client.clone();
         std::thread::spawn(move || {

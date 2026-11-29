@@ -136,6 +136,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D127 | 2026-11-29 | Sprzęt ma w pomocniku jednego właściciela: wątek, który jako jedyny ma płytę i wykonuje zadania po kolei. Wszystko, co dotyka sysfs (wywołania, od kroku 10 zapisy, od kroku 11 krok pętli), jest jego zadaniem; wywołania czekają na wynik bez blokowania magistrali. `zruntime` (wykonawca, który przynosi zbus; nowej paczki w `Cargo.lock` nie ma) staje się bezpośrednią zależnością pomocnika | §3.3, §3.5.5 |
 | D128 | 2026-11-29 | `WATCHDOG=1` wysyła sama pętla nadzoru, czyli wątek, który ma sprzęt (D127), a nie wątek czekający na koniec procesu. Zawieszenie pętli daje restart przez systemd: `Restart=on-watchdog`. Sygnał nie blokuje pętli, gdy systemd go nie odbiera | §3.5.5, §4 (B13) |
 | D129 | 2026-11-29 | Decyzja o wyjściu z bezczynności i wywołania są pod jedną blokadą: wywołanie, które trwa (także czekając na hasło polkit), wstrzymuje decyzję, a po niej każde kolejne dostaje błąd `Stopping` i nic nie jest wykonane. Odmowa zamiast wykonania, bo po zwolnieniu nazwy systemd kończy usługę, więc zmiana zostałaby bez nadzoru. Aplikacja powtarza wtedy wywołanie raz | §3.5.3, §3.5.5 |
+| D130 | 2026-11-29 | Pomocnik obsługuje SIGTERM i zniknięcie magistrali tą samą drogą co wyjście z bezczynności: koniec wywołań, właściciel sprzętu kończy przyjęte zadania i oddaje kanały (miejsce na B3 a), potem magistrala, najwyżej 2 s na ostatnie odpowiedzi. Sygnał odbiera `zruntime` (bez `unsafe` i bez nowej paczki) | §3.5.5, §4 (B3 a) |
 
 ## Szczegóły decyzji
 

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
-use std::thread::ThreadId;
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
@@ -27,6 +27,7 @@ use zbus::{Connection, OwnedVariant, Variant, fdo};
 use crate::board::{Board, Roots};
 use crate::calls::Calls;
 use crate::hardware::Hardware;
+use crate::life::End;
 use crate::watchdog::Watchdog;
 use crate::{life, service};
 use bus::Bus;
@@ -53,7 +54,18 @@ const TICK: Duration = Duration::from_millis(50);
 
 /// The owner of `board`, with no watchdog.
 fn owner(board: Board) -> Hardware {
-    Hardware::start(board, TICK, Watchdog::at("/nonexistent".as_ref())).unwrap()
+    let watchdog = Watchdog::at("/nonexistent".as_ref());
+    Hardware::start(board, TICK, watchdog).unwrap().0
+}
+
+/// The rest of the helper's life on `server`, in a thread of its own.
+fn live(server: Connection, calls: Calls, idle: Duration) -> JoinHandle<End> {
+    std::thread::spawn(move || {
+        let (_tell, terminated) = mpsc::channel();
+        let end = life::wait(&server, &calls, &terminated, idle, TICK);
+        life::leave(server);
+        end
+    })
 }
 
 /// The helper on a private bus, and a client of it.
@@ -659,6 +671,36 @@ fn one_job_at_a_time() {
     assert!(!threads.contains(&std::thread::current().id()));
 }
 
+/// The owner ends after the jobs it has got, and does none after that.
+#[test]
+fn jobs_before_the_end_are_done() {
+    let tree = Tree::new(V1, &[]);
+    let watchdog = Watchdog::at("/nonexistent".as_ref());
+    let (hardware, owner) = Hardware::start(board(&tree), TICK, watchdog).unwrap();
+    let call = Calls::default().begin().ok().unwrap();
+    let (go, wait) = mpsc::channel::<()>();
+    let slow = {
+        let hardware = hardware.clone();
+        let call = Calls::default().begin().ok().unwrap();
+        let job = move |_: &Board| wait.recv().is_ok();
+        std::thread::spawn(move || zbus::block_on(hardware.ask(&call, job)))
+    };
+    std::thread::sleep(TICK * 4);
+    hardware.end();
+    let late = {
+        let hardware = hardware.clone();
+        let call = Calls::default().begin().ok().unwrap();
+        std::thread::spawn(move || zbus::block_on(hardware.ask(&call, |_| ())))
+    };
+    std::thread::sleep(TICK * 4);
+    assert!(!slow.is_finished() && !owner.is_finished());
+    go.send(()).unwrap();
+    assert!(slow.join().unwrap().unwrap());
+    assert!(late.join().unwrap().is_err());
+    owner.join().unwrap();
+    assert!(zbus::block_on(hardware.ask(&call, |_| ())).is_err());
+}
+
 /// The helper ends after a while without a call, and not before.
 #[test]
 fn ends_when_idle() {
@@ -673,7 +715,7 @@ fn ends_when_idle() {
         bus,
     } = helper;
     let idle = Duration::from_millis(1500);
-    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
+    let running = live(server, calls, idle);
     // Calls keep it there for longer than it would stay without them.
     let start = Instant::now();
     while start.elapsed() < idle * 2 {
@@ -681,7 +723,7 @@ fn ends_when_idle() {
         std::thread::sleep(idle / 5);
     }
     let last = Instant::now();
-    running.join().unwrap();
+    assert_eq!(running.join().unwrap(), End::Idle);
     assert!(last.elapsed() >= idle / 2, "{:?}", last.elapsed());
     let error = fdo_error(call(&client, INTERFACE, "GetState"));
     assert!(matches!(error, fdo::Error::ServiceUnknown(_)), "{error:?}");
@@ -698,12 +740,12 @@ fn ends_with_the_bus() {
     let Helper {
         server, calls, bus, ..
     } = helper;
-    let idle = Duration::from_secs(60);
-    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
+    let running = live(server, calls.clone(), Duration::from_secs(60));
     drop(bus);
     let start = Instant::now();
-    running.join().unwrap();
+    assert_eq!(running.join().unwrap(), End::BusGone);
     assert!(start.elapsed() < Duration::from_secs(30));
+    assert!(calls.begin().is_err());
 }
 
 /// The policy file of the bus: only its user may be the helper; everybody
@@ -813,7 +855,7 @@ fn hanging_loop_stops_the_watchdog() {
     let tree = Tree::new(V1, &[]);
     let hang = Hang::at(hwmon(&tree).join("pwm16"));
     let notify = Notify::new("loop");
-    let hardware = Hardware::start(board(&tree), TICK, notify.watchdog()).unwrap();
+    let (hardware, _owner) = Hardware::start(board(&tree), TICK, notify.watchdog()).unwrap();
     let Some(helper) = Helper::with("hanging_loop_stops_the_watchdog", hardware) else {
         return;
     };

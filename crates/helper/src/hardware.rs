@@ -6,10 +6,12 @@
 //! interleave on a channel, and a slow read holds up no other answer.
 //!
 //! The thread is the supervision loop too: it alone tells systemd that the
-//! helper is alive, so a loop that hangs is noticed (B13).
+//! helper is alive, so a loop that hangs is noticed (B13). The last thing
+//! it does is to give the fans back (B3 a).
 
 use std::num::NonZeroUsize;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use zruntime::mpmc;
@@ -20,9 +22,15 @@ use crate::watchdog::Watchdog;
 
 type Job = Box<dyn FnOnce(&Board) + Send>;
 
+enum Message {
+    Job(Job),
+    End,
+}
+
 /// The way to the owner.
+#[derive(Clone)]
 pub struct Hardware {
-    jobs: mpsc::Sender<Job>,
+    messages: mpsc::Sender<Message>,
 }
 
 /// The owner is gone and the job was not done.
@@ -30,14 +38,22 @@ pub struct Hardware {
 pub struct Gone;
 
 impl Hardware {
-    /// Starts the owner of `board`, whose loop has a step every `tick`. It
-    /// ends when the way to it does.
-    pub fn start(board: Board, tick: Duration, watchdog: Watchdog) -> std::io::Result<Self> {
-        let (jobs, received) = mpsc::channel();
-        std::thread::Builder::new()
+    /// Starts the owner of `board`, whose loop has a step every `tick`.
+    pub fn start(
+        board: Board,
+        tick: Duration,
+        watchdog: Watchdog,
+    ) -> std::io::Result<(Self, JoinHandle<()>)> {
+        let (messages, received) = mpsc::channel();
+        let owner = std::thread::Builder::new()
             .name("hardware".into())
-            .spawn(move || run(&board, &received, tick, &watchdog))?;
-        Ok(Self { jobs })
+            .spawn(move || {
+                run(&board, &received, tick, &watchdog);
+                // No job comes any more.
+                drop(received);
+                board.give_back();
+            })?;
+        Ok((Self { messages }, owner))
     }
 
     /// Has the owner do `job` for `call` and waits for what it gives.
@@ -51,15 +67,22 @@ impl Hardware {
             // A caller that does not wait any more needs no answer.
             let _ = answer.try_send(job(board));
         };
-        self.jobs.send(Box::new(job)).map_err(|_| Gone)?;
+        let message = Message::Job(Box::new(job));
+        self.messages.send(message).map_err(|_| Gone)?;
         // A job that is dropped undone closes the channel.
         answered.recv().await.map_err(|_| Gone)
+    }
+
+    /// Has the owner end after the jobs it has got so far.
+    pub fn end(&self) {
+        // An owner that is gone has ended.
+        let _ = self.messages.send(Message::End);
     }
 }
 
 /// The loop: jobs as they come, and a step every `tick`, however many jobs
 /// there are.
-fn run(board: &Board, jobs: &mpsc::Receiver<Job>, tick: Duration, watchdog: &Watchdog) {
+fn run(board: &Board, messages: &mpsc::Receiver<Message>, tick: Duration, watchdog: &Watchdog) {
     let mut step = Instant::now();
     loop {
         let now = Instant::now();
@@ -67,10 +90,10 @@ fn run(board: &Board, jobs: &mpsc::Receiver<Job>, tick: Duration, watchdog: &Wat
             watchdog.ping();
             step = now + tick;
         }
-        match jobs.recv_timeout(step - now) {
-            Ok(job) => job(board),
+        match messages.recv_timeout(step - now) {
+            Ok(Message::Job(job)) => job(board),
+            Ok(Message::End) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }

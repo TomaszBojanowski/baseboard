@@ -51,23 +51,40 @@ fn run(
     watchdog: Watchdog,
 ) -> ExitCode {
     life::abort_on_panic();
+    let terminated = match life::terminated() {
+        Ok(terminated) => terminated,
+        Err(error) => {
+            eprintln!("cannot listen for SIGTERM: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
     let board = Board::load(roots);
     eprintln!("{}", board.summary());
-    let hardware = match Hardware::start(board, tick, watchdog) {
-        Ok(hardware) => hardware,
+    let (hardware, owner) = match Hardware::start(board, tick, watchdog) {
+        Ok(started) => started,
         Err(error) => {
             eprintln!("cannot start the loop: {error}");
             return ExitCode::FAILURE;
         }
     };
     let calls = Calls::default();
-    let connection = match zbus::block_on(service::serve(bus, hardware, calls.clone())) {
-        Ok(connection) => connection,
+    let served = zbus::block_on(service::serve(bus, hardware.clone(), calls.clone()));
+    if let Ok(connection) = &served {
+        let end = life::wait(connection, &calls, &terminated, idle, tick);
+        eprintln!("ending: {end}");
+    }
+    // First the fans, then the bus.
+    hardware.end();
+    // A panic of the owner has ended the process.
+    let _ = owner.join();
+    match served {
+        Ok(connection) => {
+            life::leave(connection);
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("cannot serve {NAME} on the bus: {error}");
-            return ExitCode::FAILURE;
+            ExitCode::FAILURE
         }
-    };
-    life::run(connection, &calls, idle, tick);
-    ExitCode::SUCCESS
+    }
 }

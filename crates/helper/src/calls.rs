@@ -40,6 +40,11 @@ impl Calls {
         Ok(Call(self.clone()))
     }
 
+    /// Decides to end, whatever is under way.
+    pub fn end(&self) {
+        self.lock().ending = true;
+    }
+
     /// Decides to end and says true, unless a call is under way or was less
     /// than `idle` ago.
     pub fn end_if_idle(&self, idle: Duration) -> bool {

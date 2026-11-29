@@ -179,6 +179,16 @@ impl Board {
             .collect()
     }
 
+    /// The last thing before the process ends, whatever ends it but a crash:
+    /// the place where every channel that the helper controls goes back to
+    /// automatic (B3 a). It controls none, so it has none to give back.
+    pub fn give_back(&self) {
+        eprintln!(
+            "giving back the fans of board profile {:?}: none is controlled",
+            self.id()
+        );
+    }
+
     fn read_only(&self, fan: &Fan, capabilities: Capabilities) -> Option<ReadOnly> {
         if !self.detection.allows_control() {
             Some(ReadOnly::Revision)
