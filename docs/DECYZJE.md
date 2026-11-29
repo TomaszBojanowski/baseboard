@@ -146,6 +146,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D137 | 2026-11-29 | Okno odczytu kontrolnego `pwmN` (B10, uzupełnia D106): od 1,1 s do 5 s po ostatnim zapisie. Zgodny odczyt w dowolnym kroku okna potwierdza zapis, a brak zgodności po 5 s to `read-back-failed`. Cudza zmiana samego `pwmN` (D107) liczy się od potwierdzenia | §3.5.6, §4 (B10) |
 | D138 | 2026-11-29 | Pasek stojącego wentylatora procesora (D65) stoi przed paskiem blokady awaryjnej: przyczyna przed skutkiem | §3.5.9 |
 | D139 | 2026-11-29 | Próba progu awaryjnego na sprzęcie (krok 13): próg procesora obniżony w `/etc` do 60 °C zamiast 50 °C. Blokadę zdejmuje dopiero 10 °C niżej, a 40 °C w spoczynku (ok. 41–46 °C) mogłoby nie nadejść | §7 M2 (M2.3, M2.5, M2.8) |
+| D140 | 2026-11-29 | Zapis punktu krzywej (0.4.0): `-EBUSY` to zmiana krzywej z zewnątrz. Łatka, która daje ten kod, nie jest jeszcze przyjęta, a pomocnik ma działać na obu jądrach, więc po `-EIO` najpierw ponownie czyta krzywą i dopiero wtedy rozstrzyga, czy zapis odrzucił kontroler, czy krzywa zmieniła się z zewnątrz. B17 daje w obu przypadkach ten sam bezpieczny wynik: automat i krzywa poprawna albo koniec sterowania; przyczyna zmienia tylko komunikat i to, że cudzej krzywej pomocnik nie nadpisuje. Na razie sama specyfikacja | §3.5.3, §3.5.5, §3.7, §4 (opis zapisu punktu, B17), §5.5.4, §7 M2 (M2.3 krok 16, M2.4, M2.5, M2.8) |
 
 ## Szczegóły decyzji
 
