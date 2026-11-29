@@ -31,6 +31,11 @@ use std::path::{Path, PathBuf};
 
 use crate::profile::{Profile, Temp};
 
+/// Whether this build has the code that writes: only that of the helper has
+/// (B1). Cargo builds this crate once for all the packages it is asked for,
+/// so a build of the app together with the helper has it too.
+pub const WRITES: bool = cfg!(feature = "write");
+
 /// What the driver allows for one channel (§5.5.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Capability {

@@ -26,7 +26,7 @@ ITEM = re.compile(
     r"\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
 )
 FIELD = re.compile(r"^\s+pub (?P<name>[a-z_][a-z0-9_]*)\s*:")
-TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*mod tests", re.MULTILINE)
+TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*mod tests\s*\{", re.MULTILINE)
 TEST_ONLY_FILE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*(?:pub )?mod (\w+);", re.MULTILINE)
 
 

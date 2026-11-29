@@ -10,7 +10,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-baseboard-core = { path = "../core" }
+baseboard-core = { path = "../core", features = ["write"] }
 zbus.workspace = true
 zruntime.workspace = true
 

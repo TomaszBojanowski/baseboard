@@ -18,22 +18,39 @@ cargo_env = [
   'BASEBOARD_PKGDATADIR=' + datadir / 'baseboard',
 ]
 
-tested_packages = ['--package', 'baseboard-core']
+# Which packages may have the code that writes to sysfs (B1).
+tested_packages = {'core': 'baseboard-core'}
+write_code = []
 if with_app
   subdir('app')
-  tested_packages += ['--package', 'baseboard']
+  tested_packages += {'app': 'baseboard'}
+  write_code += 'baseboard=no'
 endif
 if with_helper
   subdir('helper')
-  tested_packages += ['--package', 'baseboard-helper']
+  tested_packages += {'helper': 'baseboard-helper'}
+  write_code += 'baseboard-helper=yes'
 endif
 
-# No test is skipped silently: a missing tool, library or display fails
-# (docs/PROJEKT.md §8, Z12).
+# One run for each package, as each program is built: with several at once
+# cargo builds core with the features of all of them, and the app would be
+# tested with the code that writes. No test is skipped silently: a missing
+# tool, library or display fails (docs/PROJEKT.md §8, Z12).
+foreach name, package : tested_packages
+  test(
+    'cargo-test-' + name,
+    cargo,
+    args: ['test', cargo_build_options, '--package', package],
+    env: cargo_env + ['BASEBOARD_TESTS_STRICT=1'],
+    timeout: 600,
+  )
+endforeach
+
 test(
-  'cargo-test',
-  cargo,
-  args: ['test', cargo_build_options, tested_packages],
-  env: cargo_env + ['BASEBOARD_TESTS_STRICT=1'],
-  timeout: 600,
+  'write-code',
+  find_program('python3'),
+  args: [
+    meson.project_source_root() / 'tests' / 'write_code.py',
+    meson.project_source_root(), cargo.full_path(), write_code,
+  ],
 )

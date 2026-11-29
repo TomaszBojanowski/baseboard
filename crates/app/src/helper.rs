@@ -331,6 +331,16 @@ mod tests {
         );
     }
 
+    /// The app has none of the code that writes to sysfs (B1).
+    #[test]
+    fn no_code_that_writes() {
+        let writes = baseboard_core::fans::driver::WRITES;
+        assert!(
+            !writes,
+            "built together with the helper; use `meson test` or `cargo test -p baseboard`"
+        );
+    }
+
     /// Questions that come together get one answer, later ones another.
     #[test]
     fn asks_again() {

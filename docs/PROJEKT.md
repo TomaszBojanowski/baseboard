@@ -434,6 +434,7 @@ tests/core_api.py           publiczne API core bez martwych elementów, z listą
 tests/resources.py          zasoby i style bez sierot (§8)
 tests/translations.sh       tłumaczenia kompletne, bez fuzzy i przestarzałych wpisów (§8)
 tests/work_status.py        „Stan prac” krótki, decyzje poza specyfikacją (§8)
+tests/write_code.py         kod zapisu do sysfs tylko w pomocniku (B1, §8)
 docs/                       PROJEKT.md (specyfikacja i plan), DECYZJE.md (decyzje z datami)
 makiety/                    makiety interfejsu: HTML, OPIS.md, renderuj.sh (PNG w png/, poza repozytorium)
 website/                    strona projektu (D41, D73): HTML i CSS bez skryptów, angielska pod /, polska pod /pl/; zrzuty wydań
@@ -1099,7 +1100,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 
 | # | Krok | Kryterium zakończenia | Na sprzęcie |
 |---|---|---|---|
-| 10 | Zapis trybu i wypełnienia w `SysfsDriver` za cechą `write`, którą włącza tylko crate `helper` (B1); `SetManual`, `SetAuto`, `SetAllAuto` bez krzywych, `AcknowledgeEmergency`; `ApiVersion` 2 (D134); dziennik B2, `--restore-auto` w `ExecStopPost` (B3 a, b), B5–B10 (z D16), B15. | testy z `ModelDriver` i na sztucznym sysfs, testy zabijania (`systemd-run`: SIGTERM, SIGKILL, SIGABRT), testy losowe argumentów D-Bus | – (zapis dopiero w kroku 13) |
+| 10 | Zapis trybu i wypełnienia w `SysfsDriver` za cechą `write`, którą włącza tylko crate `helper` (B1; pusta cecha i testy już są, D135); `SetManual`, `SetAuto`, `SetAllAuto` bez krzywych, `AcknowledgeEmergency`; `ApiVersion` 2 (D134); dziennik B2, `--restore-auto` w `ExecStopPost` (B3 a, b), B5–B10 (z D16), B15. | testy z `ModelDriver` i na sztucznym sysfs, testy zabijania (`systemd-run`: SIGTERM, SIGKILL, SIGABRT), testy losowe argumentów D-Bus | – (zapis dopiero w kroku 13) |
 | 11 | Pętla nadzoru: B4 (z D48, blokada w `/run/baseboard`), B11, B13, B12, B3 d (`PrepareForShutdown` z blokadą opóźniającą logind), B3 f, B3 g (D49), sygnały. | testy wstrzykiwania błędów, atrapa logind na prywatnej magistrali, zawieszenie pętli i watchdog | – |
 | 12 | Interfejs trybu ręcznego (aplikacja potrzebuje odtąd `ApiVersion` 2): przełącznik (2 albo 3 pozycje), suwak z minimum, baner i „Przywróć automat BIOS”, wszystkie stany z `makiety/wentylatory-stany.html`. | zrzuty zgodne z makietą stanów; testy modelu widoku | – |
 | 13 | Testy na sprzęcie, w tej kolejności: SYS_FAN1; SYS_FAN2–4 (po każdym wpis w `tested_writes`, D16; CPU_FAN1 w 0.3.0 bez testu i tylko do odczytu, D85); drogi zakończenia B3; S3; próg obniżony do 50 °C; B11 z profilem testowym; zapis innym narzędziem; aktualizacja i odinstalowanie pakietu; przeładowanie modułu; polkit z Flatpaka (O19). | kryteria trybu ręcznego (M2.8) | wszystko w tym wierszu, każde za zgodą |
@@ -1188,7 +1189,7 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 
 | Zasada | Krok | Test automatyczny | Test na sprzęcie (właściciel, za zgodą) | Czego nie da się sprawdzić w pełni |
 |---|---|---|---|---|
-| B1 tylko pomocnik pisze | 1, 10 | funkcje zapisu `SysfsDriver` są za cechą `write`, którą włącza tylko crate `helper`, więc aplikacja nie ma kodu zapisu; test zależności crate'ów; `strace` w kryteriach | `strace` aplikacji natywnej i z Flatpaka przy pracy z pomocnikiem (odczyt) | – |
+| B1 tylko pomocnik pisze | 1, 10 | funkcje zapisu `SysfsDriver` są za cechą `write`, którą włącza tylko crate `helper`, więc aplikacja nie ma kodu zapisu; testy budują aplikację osobno i sprawdzają, że cechy w niej nie ma, a w pomocniku jest (jest, D135; §8); `strace` w kryteriach | `strace` aplikacji natywnej i z Flatpaka przy pracy z pomocnikiem (odczyt) | – |
 | B2 dziennik i kolejność zapisu | 10 | `ModelDriver`: wpis w `/run/baseboard/claimed` przed pierwszym zapisem, kolejność `pwmN_enable` → `pwmN`; bez katalogu `/run/baseboard` zapis odrzucony | odczyt `/run/baseboard/claimed` po włączeniu trybu ręcznego | – |
 | B3 a SIGTERM | 10 | SIGTERM, bezczynność i zniknięcie magistrali dochodzą do miejsca na oddanie kanałów (jest, D130); `systemd-run` na sztucznym sysfs: SIGTERM → `pwmN_enable = 2` | `systemctl stop` przy trybie ręcznym, odczyt sysfs | – |
 | B3 b awaria | 10 | panika w obsłudze wywołania kończy proces (SIGABRT, D126; jest); SIGKILL i SIGABRT → `ExecStopPost=… --restore-auto` | `kill -KILL` i `kill -ABRT` pomocnika | OOM: tylko przez SIGKILL, tą samą drogą |
@@ -1420,6 +1421,7 @@ Każde wydanie według procedury z §10.7.
 - Dodatkowe linty jako błąd (Z1, `[workspace.lints]` w `Cargo.toml`): `too_many_lines` z progiem 150 linii (`clippy.toml`), `allow_attributes_without_reason`, `match_same_arms`, `option_option`, `ref_option`, `needless_pass_by_value`, `unnecessary_wraps`, `unused_self`, `redundant_else`, `unused_qualifications`. Świadomy wyjątek to `#[expect(…, reason = "…")]` przy kodzie. Bez całego `clippy::pedantic` i `unreachable_pub` (szum).
 - Bez nieużywanych zależności (Z4): `#![warn(unused_crate_dependencies)]` w `core`, w aplikacji i w pomocniku.
 - Publiczne API `core` bez martwych elementów (Z3, test meson `core-api`, `tests/core_api.py`): każdy element `pub` jest używany poza testami, przez aplikację, przez pomocnika albo przez sam `core`, albo stoi w `tests/core-api-exceptions.txt` z krokiem planu, który go potrzebuje. Nazwa, która jest zwykłym słowem, może ukryć nieużywany element; sprawdzenie nigdy nie zgłasza używanego.
+- Kod zapisu tylko w pomocniku (B1, D135): jest za cechą `write` crate'a `core`, którą włącza tylko `helper`. Cargo buduje `core` raz dla wszystkich pakietów naraz, z sumą ich cech, więc każdy pakiet ma własny `cargo test` (testy meson `cargo-test-core`, `cargo-test-app`, `cargo-test-helper`), tak jak każdy program buduje się osobno; test aplikacji sprawdza, że cechy nie ma, pomocnik bez niej się nie kompiluje, a test meson `write-code` (`tests/write_code.py`) pyta cargo o cechy każdego programu. Wspólne `cargo test` w katalogu głównym tego testu aplikacji nie przejdzie.
 - Zasoby i style bez sierot (Z6, test meson `resources`, `tests/resources.py`): każdy plik z `baseboard.gresource.xml` jest używany, każda klasa z `style.css` jest gdzieś ustawiana, a każda ustawiana klasa ma regułę albo jest klasą GTK lub libadwaita.
 - Tłumaczenia (Z7, test meson `translations`, `tests/translations.sh`): każdy język z `po/LINGUAS` przechodzi `msgfmt --check`, jest kompletny, bez wpisów fuzzy i przestarzałych (`#~`); po `baseboard-update-po` jeszcze `msgattrib --no-obsolete -o po/pl.po po/pl.po`.
 - `desktop-file-validate`, `appstreamcli validate`, `glib-compile-schemas --strict`.

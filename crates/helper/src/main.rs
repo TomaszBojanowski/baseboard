@@ -21,12 +21,15 @@ mod watchdog;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use baseboard_core::fans::driver;
 use baseboard_core::helper::NAME;
 use board::{Board, Roots};
 use calls::Calls;
 use hardware::Hardware;
 use watchdog::Watchdog;
 use zbus::connection::Builder;
+
+const _: () = assert!(driver::WRITES, "the helper is the one that writes (B1)");
 
 /// How long the helper stays without a call (§3.5.5).
 const IDLE: Duration = Duration::from_secs(30);
