@@ -145,6 +145,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D136 | 2026-11-29 | Pomocnik, który nie odpowiada: „Diagnostyka” pokazuje pod „Does not respond” prawdziwy błąd z magistrali (także `AccessDenied` poza Flatpakiem), a tekst do schowka samą nazwę błędu, bo treść może zawierać ścieżkę programu. A4.2 mówi pod poleceniem, że trzeba ponownie uruchomić Baseboard. A5.1 i README mają jeden katalog budowy, `build/helper`; README podaje `--restore-all` dopiero od kroku 10 | §3.5.8, §10.4 |
 | D137 | 2026-11-29 | Okno odczytu kontrolnego `pwmN` (B10, uzupełnia D106): od 1,1 s do 5 s po ostatnim zapisie. Zgodny odczyt w dowolnym kroku okna potwierdza zapis, a brak zgodności po 5 s to `read-back-failed`. Cudza zmiana samego `pwmN` (D107) liczy się od potwierdzenia | §3.5.6, §4 (B10) |
 | D138 | 2026-11-29 | Pasek stojącego wentylatora procesora (D65) stoi przed paskiem blokady awaryjnej: przyczyna przed skutkiem | §3.5.9 |
+| D139 | 2026-11-29 | Próba progu awaryjnego na sprzęcie (krok 13): próg procesora obniżony w `/etc` do 60 °C zamiast 50 °C. Blokadę zdejmuje dopiero 10 °C niżej, a 40 °C w spoczynku (ok. 41–46 °C) mogłoby nie nadejść | §7 M2 (M2.3, M2.5, M2.8) |
 
 ## Szczegóły decyzji
 
