@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Every public item of the core crate is used outside the tests, by the
-# app or by core itself, or is listed in tests/core-api-exceptions.txt with
-# the step of the plan that needs it (docs/PROJEKT.md §8, Z3). Rustc does
+# app, by the helper or by core itself, or is listed in
+# tests/core-api-exceptions.txt with the step of the plan that needs it
+# (docs/PROJEKT.md §8, Z3). Rustc does
 # not warn about an unused `pub` item of a library, so without this check
 # remains of a replaced layout stay. Code under `#[cfg(test)]` and the
 # integration tests count neither as a definition nor as a use.
@@ -11,7 +12,7 @@
 # What counts as a use, outside the item's own line: a type, trait or
 # constant by its name; a method as `.name(` or `::name`; a free function
 # as `name(` or `::name`; a field when it is read, as `.name`, or taken
-# apart in a pattern of the app. Names that are common words can hide an
+# apart in a pattern of a program. Names that are common words can hide an
 # unused item; the check never reports a used one.
 #
 # Usage: core_api.py SOURCE_ROOT
@@ -94,7 +95,7 @@ def items(core):
 
 
 def patterns(kind, name):
-    """What counts as a use in core and in the app."""
+    """What counts as a use in core and in the programs."""
     word = re.escape(name)
     call = r"\s*(?:::<[^>]*>)?\("
     if kind == "method":
@@ -112,8 +113,10 @@ def patterns(kind, name):
 def main():
     root = pathlib.Path(sys.argv[1])
     core = sources(root / "crates" / "core" / "src")
-    app = "\n".join(
-        "\n".join(lines) for lines in sources(root / "crates" / "app" / "src").values()
+    programs = "\n".join(
+        "\n".join(lines)
+        for program in ("app", "helper")
+        for lines in sources(root / "crates" / program / "src").values()
     )
     exceptions = {}
     listed = root / "tests" / "core-api-exceptions.txt"
@@ -137,12 +140,12 @@ def main():
             continue
         if kind == "mod":
             continue
-        in_core, in_app = patterns(kind, name)
+        in_core, in_programs = patterns(kind, name)
         rest = "\n".join(
             "\n".join(line for i, line in enumerate(lines) if (p, i) != (path, index))
             for p, lines in core.items()
         )
-        if not re.search(in_core, rest) and not re.search(in_app, app):
+        if not re.search(in_core, rest) and not re.search(in_programs, programs):
             unused.append(f"{path.relative_to(root)}:{index + 1}: pub {kind} {qualified}")
     for line in unused:
         print(f"{line} is not used outside the tests")

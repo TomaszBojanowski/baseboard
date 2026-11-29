@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "baseboard-helper"
+description = "The system helper of Baseboard: reads the fan channels of the board over D-Bus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+baseboard-core = { path = "../core" }
+zbus.workspace = true
+
+[lints]
+workspace = true

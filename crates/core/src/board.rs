@@ -241,6 +241,15 @@ impl Profiles {
     }
 }
 
+/// The file [`Profiles::load`] takes the profile `id` from: the one in the
+/// last of the folders that has a valid one.
+pub fn profile_file(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
+    dirs.iter()
+        .rev()
+        .map(|dir| dir.join(format!("{id}.toml")))
+        .find(|path| profile::load(path).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -724,6 +733,27 @@ mod tests {
 
         let only_shipped = Profiles::load(&[shipped]);
         assert_eq!(only_shipped.profiles[0].model, "MAG B850M MORTAR WIFI");
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    /// The file of a profile is the one its content came from: the
+    /// administrator's when it is valid, else the shipped one.
+    #[test]
+    fn file_of_a_profile() {
+        let base = scratch("file");
+        let dirs = [base.join("usr"), base.join("etc")];
+        for dir in &dirs {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let file = |dir: &PathBuf| dir.join("ms-7e61.toml");
+        assert_eq!(profile_file(&dirs, "ms-7e61"), None);
+        std::fs::write(file(&dirs[0]), MS_7E61).unwrap();
+        assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[0])));
+        std::fs::write(file(&dirs[1]), MS_7E61).unwrap();
+        assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[1])));
+        std::fs::write(file(&dirs[1]), "schema = 1\n").unwrap();
+        assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[0])));
+        assert_eq!(profile_file(&dirs, "other"), None);
         std::fs::remove_dir_all(base).unwrap();
     }
 

@@ -7,7 +7,6 @@
 # Names are written with their module, e.g. `fans::driver::read`.
 #
 # name  reason
-fans::driver::read  the helper's GetState reads every attribute of a channel at once (§7 M2b)
-fans::driver::Reading  what `fans::driver::read` gives the helper's GetState (§7 M2b)
+fans::driver::read  to confirm: GetState needs only mode and duty cycle; the curve of GetEcCurve (§7 M2b, step 16) decides whether it stays
+fans::driver::Reading  what `fans::driver::read` gives
 sensors::inode  read by the derived comparison of `sensors::Device`, which notices a driver loaded again (§5.1)
-units::duty_from_percent  the slider of manual mode turns percent into a duty cycle (§7 M2b, step 12; §3.5)

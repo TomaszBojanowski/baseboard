@@ -1,0 +1,624 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The helper on a private bus and on the fake sysfs trees (docs/PROJEKT.md
+//! §7, M2.8). Nothing here touches the system bus or the real `/sys`.
+
+#[path = "../../core/tests/tree/mod.rs"]
+mod tree;
+
+mod bus;
+
+use std::collections::{BTreeMap, HashMap};
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::UnixDatagram;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use zbus::{Connection, OwnedVariant, Variant, fdo};
+
+use crate::board::{Board, Roots};
+use crate::watchdog::Watchdog;
+use crate::{life, service};
+use bus::Bus;
+use tree::{FEDORA, HWMON_NEXT, Tree, V1};
+
+const INTERFACE: &str = "me.bojanowski.Baseboard.Fans1";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
+
+type Fields = HashMap<String, OwnedVariant>;
+
+fn shipped_profiles() -> PathBuf {
+    Path::new(DATA).join("boards")
+}
+
+fn board(tree: &Tree) -> Board {
+    Board::load(&Roots {
+        sysfs: tree.root.clone(),
+        boards: vec![shipped_profiles()],
+    })
+}
+
+/// The helper on a private bus, and a client of it.
+struct Helper {
+    client: Connection,
+    server: Connection,
+    bus: Bus,
+}
+
+impl Helper {
+    /// `None` when the test is skipped.
+    fn start(test: &str, board: Board) -> Option<Self> {
+        let bus = Bus::session(test)?;
+        let server = zbus::block_on(service::serve(bus.builder(), board)).unwrap();
+        let client = bus.connect();
+        Some(Self {
+            client,
+            server,
+            bus,
+        })
+    }
+
+    fn call(&self, interface: &str, method: &str) -> zbus::Result<zbus::Message> {
+        call(&self.client, interface, method)
+    }
+
+    fn channels(&self) -> Vec<Fields> {
+        let reply = self.call(INTERFACE, "GetChannels").unwrap();
+        reply.body().deserialize().unwrap()
+    }
+
+    fn state(&self) -> Vec<Fields> {
+        let reply = self.call(INTERFACE, "GetState").unwrap();
+        reply.body().deserialize().unwrap()
+    }
+
+    fn properties(&self) -> Fields {
+        let reply = zbus::block_on(self.client.call_method(
+            Some(service::NAME),
+            service::PATH,
+            Some(PROPERTIES),
+            "GetAll",
+            &INTERFACE,
+        ));
+        reply.unwrap().body().deserialize().unwrap()
+    }
+}
+
+fn call(client: &Connection, interface: &str, method: &str) -> zbus::Result<zbus::Message> {
+    zbus::block_on(client.call_method(
+        Some(service::NAME),
+        service::PATH,
+        Some(interface),
+        method,
+        &(),
+    ))
+}
+
+fn fdo_error(result: zbus::Result<zbus::Message>) -> fdo::Error {
+    match result {
+        Err(zbus::Error::FDO(error)) => *error,
+        other => panic!("no error of the bus: {other:?}"),
+    }
+}
+
+/// A value as text, with its D-Bus type, e.g. `y 76`.
+fn show(value: &Variant<'_>) -> String {
+    match value {
+        Variant::Str(text) => format!("s {text}"),
+        Variant::U8(number) => format!("y {number}"),
+        Variant::U32(number) => format!("u {number}"),
+        Variant::Bool(flag) => format!("b {flag}"),
+        Variant::Array(items) => {
+            let items: Vec<String> = items.iter().map(show).collect();
+            format!("a[{}]", items.join(", "))
+        }
+        Variant::Dict(items) => format!("dict of {}", items.iter().count()),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn shown(fields: &Fields) -> BTreeMap<&str, String> {
+    fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), show(value)))
+        .collect()
+}
+
+fn by_key<'a>(all: &'a [Fields], key: &str) -> BTreeMap<&'a str, String> {
+    let wanted = format!("s {key}");
+    all.iter()
+        .map(shown)
+        .find(|fields| fields["key"] == wanted)
+        .unwrap_or_else(|| panic!("no channel {key}"))
+}
+
+fn hwmon(tree: &Tree) -> PathBuf {
+    baseboard_core::system::hwmon_by_name(&tree.root, "nct6687").unwrap()
+}
+
+/// Replaces a file of the tree, which is read-only.
+fn replace(path: &Path, content: &str) {
+    let mode = std::fs::metadata(path).unwrap().permissions();
+    std::fs::remove_file(path).unwrap();
+    std::fs::write(path, content).unwrap();
+    std::fs::set_permissions(path, mode).unwrap();
+}
+
+#[test]
+fn properties() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("properties", board(&tree)) else {
+        return;
+    };
+    let profile = std::fs::read(shipped_profiles().join("ms-7e61.toml")).unwrap();
+    let digest = baseboard_core::digest::sha256_hex(&profile);
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        shown(&helper.properties()),
+        BTreeMap::from([
+            ("ApiVersion", "u 1".to_owned()),
+            ("HelperVersion", format!("s {version}")),
+            ("BoardId", "s ms-7e61".to_owned()),
+            ("ProfileDigest", format!("s {digest}")),
+            ("DriverLevel", "s curves".to_owned()),
+            ("Emergency", "b false".to_owned()),
+            ("EmergencyReason", "dict of 0".to_owned()),
+        ])
+    );
+}
+
+/// The level follows the driver, whatever it is when asked.
+#[test]
+fn driver_level_of_each_driver() {
+    for (name, level) in [
+        (FEDORA, "read-only"),
+        (HWMON_NEXT, "manual+curve-view"),
+        (V1, "curves"),
+    ] {
+        let tree = Tree::new(name, &[]);
+        assert_eq!(board(&tree).level().as_str(), level, "{name}");
+    }
+    let tree = Tree::new(V1, &["tryby-mieszane"]);
+    assert_eq!(board(&tree).level().as_str(), "manual+curve-view");
+
+    // The device comes and goes while the helper runs.
+    let tree = Tree::new(V1, &[]);
+    let board = board(&tree);
+    let name = hwmon(&tree).join("name");
+    replace(&name, "other\n");
+    assert_eq!(board.level().as_str(), "read-only");
+    replace(&name, "nct6687\n");
+    assert_eq!(board.level().as_str(), "curves");
+}
+
+/// Only what reads: two methods, no signal, no property that can be set.
+#[test]
+fn interface_only_reads() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("interface_only_reads", board(&tree)) else {
+        return;
+    };
+    let reply = helper.call("org.freedesktop.DBus.Introspectable", "Introspect");
+    let xml: String = reply.unwrap().body().deserialize().unwrap();
+    let start = xml
+        .find(&format!("<interface name=\"{INTERFACE}\">"))
+        .unwrap();
+    let end = start + xml[start..].find("</interface>").unwrap();
+    let interface = &xml[start..end];
+    let names = |element: &str| -> Vec<&str> {
+        let mut names: Vec<&str> = interface
+            .split(&format!("<{element} name=\""))
+            .skip(1)
+            .map(|rest| rest.split('"').next().unwrap())
+            .collect();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(names("method"), ["GetChannels", "GetState"]);
+    assert_eq!(names("signal"), [""; 0]);
+    assert_eq!(names("property").len(), 7);
+    assert_eq!(interface.matches("access=\"read\"").count(), 7);
+
+    for method in [
+        "SetManual",
+        "SetAuto",
+        "SetAllAuto",
+        "AcknowledgeEmergency",
+        "SetEcCurve",
+    ] {
+        let error = fdo_error(helper.call(INTERFACE, method));
+        assert!(
+            matches!(error, fdo::Error::UnknownMethod(_)),
+            "{method}: {error:?}"
+        );
+    }
+}
+
+/// The fields of §3.5.3 for the channels whose values differ, on the driver
+/// with manual mode and curves.
+#[test]
+fn channels() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("channels", board(&tree)) else {
+        return;
+    };
+    let channels = helper.channels();
+    let keys: Vec<String> = channels.iter().map(|c| show(&c["key"])).collect();
+    assert_eq!(
+        keys,
+        [
+            "s cpu1", "s pump1", "s sys1", "s sys2", "s sys3", "s sys4", "s ezconn"
+        ]
+    );
+    let all = "a[s duty-read, s mode, s duty-write, s curve-read, s curve-write, s source-read]";
+    assert_eq!(
+        by_key(&channels, "sys1"),
+        BTreeMap::from([
+            ("key", "s sys1".to_owned()),
+            ("role", "s sys".to_owned()),
+            ("header", "s SYS_FAN1".to_owned()),
+            ("number", "u 1".to_owned()),
+            ("fan", "u 16".to_owned()),
+            ("pwm", "u 16".to_owned()),
+            ("controllable", "b true".to_owned()),
+            ("read-only", "s ".to_owned()),
+            ("min-duty", "y 0".to_owned()),
+            ("verified", "b true".to_owned()),
+            ("tested-writes", "a[s manual, s curve]".to_owned()),
+            ("capabilities", all.to_owned()),
+            ("curve-points", "u 7".to_owned()),
+        ])
+    );
+    // 30 % and 50 %, as the BIOS rounds them (§3.5.1).
+    let cpu = by_key(&channels, "cpu1");
+    assert_eq!(cpu["min-duty"], "y 76");
+    assert_eq!(cpu["role"], "s cpu");
+    assert_eq!(cpu["controllable"], "b true");
+    assert_eq!(cpu["read-only"], "s untested");
+    assert_eq!(cpu["tested-writes"], "a[]");
+    let pump = by_key(&channels, "pump1");
+    assert_eq!(pump["min-duty"], "y 127");
+    assert_eq!(pump["verified"], "b false");
+    assert_eq!(pump["read-only"], "s untested");
+    let ezconn = by_key(&channels, "ezconn");
+    assert_eq!(ezconn["role"], "s aux");
+    assert_eq!(ezconn["controllable"], "b false");
+    assert_eq!(ezconn["read-only"], "s driver");
+    assert_eq!(ezconn["capabilities"], "a[s duty-read]");
+    assert_eq!(ezconn["curve-points"], "u 0");
+}
+
+/// Why a channel is read-only, in the order the reasons count.
+#[test]
+fn reasons_for_read_only() {
+    let reasons = |board: &Board| -> Vec<(String, String)> {
+        board
+            .channels()
+            .iter()
+            .map(|c| {
+                (
+                    c.fan.key.clone(),
+                    c.read_only.map_or("", |r| r.as_str()).to_owned(),
+                )
+            })
+            .collect()
+    };
+    let of = |reasons: &[(String, String)], key: &str| {
+        reasons.iter().find(|(k, _)| k == key).unwrap().1.clone()
+    };
+
+    // The driver of released kernels controls nothing.
+    let fedora = Tree::new(FEDORA, &[]);
+    assert!(
+        reasons(&board(&fedora))
+            .iter()
+            .all(|(_, reason)| reason == "driver")
+    );
+
+    // Another PCB revision comes before everything else (B9).
+    let tree = Tree::new(V1, &[]);
+    let version = std::fs::canonicalize(tree.root.join("class/dmi/id"))
+        .unwrap()
+        .join("board_version");
+    replace(&version, "2.0\n");
+    let other_revision = board(&tree);
+    assert_eq!(other_revision.id(), "ms-7e61");
+    assert!(
+        reasons(&other_revision)
+            .iter()
+            .all(|(_, reason)| reason == "revision")
+    );
+    replace(&version, "1.0\n");
+
+    // A channel the driver controls and the profile does not allow.
+    let dir = std::env::temp_dir().join(format!("baseboard-helper-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let text = std::fs::read_to_string(shipped_profiles().join("ms-7e61.toml")).unwrap();
+    let start = text.find("key = \"sys1\"").unwrap();
+    let end = start + text[start..].find("[[fan]]").unwrap();
+    let without = text[start..end]
+        .replace("controllable = true\n", "")
+        .replace("tested_writes = [\"manual\", \"curve\"]", "");
+    let changed = format!("{}{}{}", &text[..start], without, &text[end..]);
+    std::fs::write(dir.join("ms-7e61.toml"), changed).unwrap();
+    let admin = Board::load(&Roots {
+        sysfs: tree.root.clone(),
+        boards: vec![shipped_profiles(), dir.clone()],
+    });
+    let admin_reasons = reasons(&admin);
+    assert_eq!(of(&admin_reasons, "sys1"), "profile");
+    assert_eq!(of(&admin_reasons, "sys2"), "untested");
+    // The digest is of the file in use.
+    assert_ne!(admin.digest(), board(&tree).digest());
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // Without the device.
+    replace(&hwmon(&tree).join("name"), "other\n");
+    assert!(
+        reasons(&board(&tree))
+            .iter()
+            .all(|(_, reason)| reason == "driver")
+    );
+}
+
+#[test]
+fn state() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("state", board(&tree)) else {
+        return;
+    };
+    assert_eq!(
+        by_key(&helper.state(), "sys1"),
+        BTreeMap::from([
+            ("key", "s sys1".to_owned()),
+            ("mode", "s auto".to_owned()),
+            ("duty", "y 98".to_owned()),
+            ("controlled", "b false".to_owned()),
+            ("emergency", "b false".to_owned()),
+            ("curve-modified", "b false".to_owned()),
+            ("lost", "s ".to_owned()),
+        ])
+    );
+    // EZ Conn: a duty cycle, no mode.
+    let states = helper.state();
+    let ezconn = by_key(&states, "ezconn");
+    assert_eq!(ezconn["mode"], "s unknown");
+    assert_eq!(ezconn["duty"], "y 153");
+
+    // Read at each call: another program's manual mode is seen, and is not
+    // the helper's.
+    let dir = hwmon(&tree);
+    replace(&dir.join("pwm16_enable"), "1\n");
+    replace(&dir.join("pwm16"), "0\n");
+    let states = helper.state();
+    let sys1 = by_key(&states, "sys1");
+    assert_eq!(sys1["mode"], "s manual");
+    assert_eq!(sys1["duty"], "y 0");
+    assert_eq!(sys1["controlled"], "b false");
+
+    // A failed read: no duty cycle, and the mode is not known.
+    replace(&dir.join("pwm16_enable"), "garbage\n");
+    replace(&dir.join("pwm16"), "garbage\n");
+    let states = helper.state();
+    let sys1 = by_key(&states, "sys1");
+    assert_eq!(sys1["mode"], "s unknown");
+    assert!(!sys1.contains_key("duty"));
+    assert_eq!(by_key(&states, "sys2")["mode"], "s auto");
+}
+
+/// No board the helper has a profile for: nothing to control, and no error.
+#[test]
+fn without_a_profile() {
+    let tree = Tree::new(V1, &[]);
+    let board = Board::load(&Roots {
+        sysfs: tree.root.clone(),
+        boards: Vec::new(),
+    });
+    let Some(helper) = Helper::start("without_a_profile", board) else {
+        return;
+    };
+    let properties = helper.properties();
+    let shown = shown(&properties);
+    assert_eq!(shown["BoardId"], "s ");
+    assert_eq!(shown["ProfileDigest"], "s ");
+    assert_eq!(shown["DriverLevel"], "s read-only");
+    assert_eq!(helper.channels().len(), 0);
+    assert_eq!(helper.state().len(), 0);
+}
+
+/// Every file and link of a tree: mode, size, times and content.
+fn snapshot(root: &Path) -> BTreeMap<PathBuf, (u32, i64, i64, Vec<u8>)> {
+    let mut all = BTreeMap::new();
+    let mut folders = vec![root.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let meta = path.symlink_metadata().unwrap();
+            let content = if meta.is_file() {
+                std::fs::read(&path).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            if meta.is_dir() {
+                folders.push(path.clone());
+            }
+            let changed = (meta.mode(), meta.mtime_nsec(), meta.ctime_nsec(), content);
+            all.insert(path, changed);
+        }
+    }
+    all
+}
+
+/// The helper changes nothing under sysfs, also where every file can be
+/// written.
+#[test]
+fn nothing_is_written() {
+    let tree = Tree::new(V1, &[]);
+    for path in snapshot(&tree.root).keys() {
+        if path.symlink_metadata().unwrap().is_file() {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).unwrap();
+        }
+    }
+    let before = snapshot(&tree.root);
+    let Some(helper) = Helper::start("nothing_is_written", board(&tree)) else {
+        return;
+    };
+    helper.properties();
+    helper.channels();
+    helper.state();
+    for method in ["SetManual", "SetAuto", "SetAllAuto"] {
+        let _ = fdo_error(helper.call(INTERFACE, method));
+    }
+    assert_eq!(snapshot(&tree.root), before);
+}
+
+/// Reading asks polkit nothing: here polkit hangs on every question, and
+/// the helper still answers.
+#[test]
+fn reading_never_asks_polkit() {
+    const POLKIT: &str = "org.freedesktop.PolicyKit1";
+    const AUTHORITY: &str = "/org/freedesktop/PolicyKit1/Authority";
+    const MOCK: &str = "org.freedesktop.DBus.Mock";
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("reading_never_asks_polkit", board(&tree)) else {
+        return;
+    };
+    let Some(_polkit) = helper.bus.polkit("reading_never_asks_polkit") else {
+        return;
+    };
+    let mock = |method: &str| {
+        zbus::block_on(
+            helper
+                .client
+                .call_method(Some(POLKIT), AUTHORITY, Some(MOCK), method, &()),
+        )
+    };
+    zbus::block_on(helper.client.call_method(
+        Some(POLKIT),
+        AUTHORITY,
+        Some(MOCK),
+        "SimulateHang",
+        &true,
+    ))
+    .unwrap();
+    helper.properties();
+    helper.channels();
+    helper.state();
+    let asked: bool = mock("HaveHangingCalls")
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    assert!(!asked);
+}
+
+/// The helper ends after a while without a call, and not before.
+#[test]
+fn ends_when_idle() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("ends_when_idle", board(&tree)) else {
+        return;
+    };
+    let Helper {
+        client,
+        server,
+        bus,
+    } = helper;
+    let idle = Duration::from_millis(1500);
+    let tick = Duration::from_millis(50);
+    let running = std::thread::spawn(move || {
+        life::run(server, idle, tick, &Watchdog::at("/nonexistent".as_ref()));
+    });
+    // Calls keep it there for longer than it would stay without them.
+    let start = Instant::now();
+    while start.elapsed() < idle * 2 {
+        call(&client, INTERFACE, "GetState").unwrap();
+        std::thread::sleep(idle / 5);
+    }
+    let last = Instant::now();
+    running.join().unwrap();
+    assert!(last.elapsed() >= idle / 2, "{:?}", last.elapsed());
+    let error = fdo_error(call(&client, INTERFACE, "GetState"));
+    assert!(matches!(error, fdo::Error::ServiceUnknown(_)), "{error:?}");
+    drop(bus);
+}
+
+/// A bus that goes away ends the helper at once, not after the idle time.
+#[test]
+fn ends_with_the_bus() {
+    let tree = Tree::new(V1, &[]);
+    let Some(helper) = Helper::start("ends_with_the_bus", board(&tree)) else {
+        return;
+    };
+    let Helper { server, bus, .. } = helper;
+    let running = std::thread::spawn(move || {
+        let tick = Duration::from_millis(50);
+        life::run(
+            server,
+            Duration::from_secs(60),
+            tick,
+            &Watchdog::at("/nonexistent".as_ref()),
+        );
+    });
+    drop(bus);
+    let start = Instant::now();
+    running.join().unwrap();
+    assert!(start.elapsed() < Duration::from_secs(30));
+}
+
+/// The policy file of the bus: only its user may be the helper; everybody
+/// may read, and nothing else goes to it.
+#[test]
+fn bus_policy() {
+    let policy = std::fs::read_to_string(
+        Path::new(DATA)
+            .join("dbus")
+            .join(format!("{}.conf", service::NAME)),
+    )
+    .unwrap();
+    assert_eq!(policy.matches("<policy user=\"root\">").count(), 1);
+    assert_eq!(policy.matches("own=").count(), 1);
+    let for_user = |user: &str| policy.replace("user=\"root\"", &format!("user=\"{user}\""));
+    let uid = std::fs::metadata("/proc/self").unwrap().uid();
+    let tree = Tree::new(V1, &[]);
+
+    // Not this user's name.
+    let other = if uid == 65534 { 0 } else { 65534 };
+    let Some(bus) = Bus::system("bus_policy", &for_user(&other.to_string())) else {
+        return;
+    };
+    let refused = zbus::block_on(service::serve(bus.builder(), board(&tree)));
+    assert!(refused.is_err());
+    drop(bus);
+
+    let Some(bus) = Bus::system("bus_policy", &for_user(&uid.to_string())) else {
+        return;
+    };
+    let server = zbus::block_on(service::serve(bus.builder(), board(&tree))).unwrap();
+    let client = bus.connect();
+    call(&client, INTERFACE, "GetChannels").unwrap();
+    call(&client, "org.freedesktop.DBus.Introspectable", "Introspect").unwrap();
+    call(&client, "org.freedesktop.DBus.Peer", "Ping").unwrap();
+    let error = fdo_error(call(&client, "org.example.Other", "Anything"));
+    assert!(matches!(error, fdo::Error::AccessDenied(_)), "{error:?}");
+    drop(server);
+}
+
+#[test]
+fn watchdog_datagram() {
+    let path = std::env::temp_dir().join(format!("baseboard-helper-notify-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let socket = UnixDatagram::bind(&path).unwrap();
+    socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    Watchdog::at(path.as_os_str()).ping();
+    let mut buffer = [0; 64];
+    let length = socket.recv(&mut buffer).unwrap();
+    assert_eq!(&buffer[..length], b"WATCHDOG=1");
+    std::fs::remove_file(path).unwrap();
+    // Nobody listens: nothing happens.
+    Watchdog::at("@baseboard-helper-nobody".as_ref()).ping();
+}

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use crate::fans::driver::DriverLevel;
 use crate::profile::Profile;
 use crate::udev::Udev;
-pub use diagnostics::{fan_driver, fan_programs, hwmon_names, sensors_config};
+pub use diagnostics::{fan_driver, fan_programs, hwmon_by_name, hwmon_names, sensors_config};
 pub use hardware::{
     cpu_model, cpufreq_driver, device_name, disks, graphics_cards, memory, network_cards,
     short_cpu_name, spd_slot_names,

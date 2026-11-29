@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [workspace]
-members = ["crates/core", "crates/app"]
+members = ["crates/core", "crates/app", "crates/helper"]
 resolver = "3"
 
 [workspace.package]
@@ -23,6 +23,8 @@ libc = "0.2.191"
 # `display` feature, which writes TOML.
 serde = { version = "1.0.229", features = ["derive"] }
 toml = { version = "1.2.1", default-features = false, features = ["std", "serde", "parse"] }
+# The helper's D-Bus service: the server side on the runtime of zbus itself.
+zbus = { version = "6.5.0", default-features = false, features = ["default-rt", "service"] }
 
 [workspace.lints.rust]
 # Unsafe code is allowed only in FFI modules, each of which opts in with

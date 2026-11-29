@@ -88,8 +88,9 @@ pub fn hwmon_names(sys: &Path) -> Vec<String> {
 }
 
 /// The only hwmon folder with the given `name`, as in
-/// [`crate::sensors::find`].
-fn hwmon_by_name(sys: &Path, name: &str) -> Option<PathBuf> {
+/// [`crate::sensors::find`], looked for each time: a driver loaded again
+/// has a new one.
+pub fn hwmon_by_name(sys: &Path, name: &str) -> Option<PathBuf> {
     let mut found = entries(&sys.join("class/hwmon"))
         .into_iter()
         .filter(|(_, path)| read_text(&path.join("name")).as_deref() == Some(name))

@@ -55,7 +55,7 @@ jobs:
           gtk4-devel libadwaita-devel glib2-devel gettext
           lm_sensors-libs systemd-libs
           desktop-file-utils appstream gsettings-desktop-schemas
-          xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+          xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon python3-dbusmock
           glibc-langpack-pl
           adwaita-sans-fonts google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts
           mesa-dri-drivers gdb
