@@ -129,8 +129,8 @@ Linuksowy odpowiednik tych funkcji oprogramowania producenta, które dotyczą sa
 - **Autoryzacja:** polkit (`CheckAuthorization` przez D-Bus, bez libpolkit).
 - **Wejście:** wyłącznie klucze kanałów z profilu płyty (np. `sys1`), nigdy ścieżki. Ścieżki sysfs pomocnik wylicza sam: urządzenie hwmon znajduje po atrybucie `name` i ścieżce urządzenia, a nie po numerze `hwmonN`, który zmienia się między startami.
 - **Profile** wczytuje tylko z katalogów systemowych (`/usr/share/baseboard/boards`, `/etc/baseboard/boards`), nigdy z katalogu użytkownika.
-- **Czas życia:** startuje na żądanie. Kończy się po 30 s bezczynności, ale tylko wtedy, gdy żaden kanał nie jest w trybie ręcznym ustawionym przez pomocnika. Krzywe w EC nie potrzebują działającego pomocnika. Zamknięcie aplikacji nie zmienia ustawień wentylatorów. Blokada awaryjna (B4) jest zapisana w `/run/baseboard/emergency`, więc trwa po wyjściu i restarcie pomocnika, aż do jawnego zdjęcia albo restartu komputera (D48). Przy aktualizacji pakietu pomocnik jest uruchamiany ponownie (B3 a), a przy odinstalowaniu przywraca krzywe pierwotne i automat (`--restore-all`, D50).
-- **Pętla nadzoru:** krok 1 s, tylko gdy któryś kanał jest w trybie ręcznym ustawionym przez pomocnika: progi awaryjne (B4), zatrzymany wentylator (B11), cudze zmiany (B10). Krzywej programowej nie liczy (D10). Sterownik odświeża odczyty mniej więcej raz na sekundę, więc częstszy krok nic nie daje.
+- **Czas życia:** startuje na żądanie. Kończy się po 30 s bezczynności, ale tylko wtedy, gdy żaden kanał nie jest w trybie ręcznym ustawionym przez pomocnika i nie ma blokady awaryjnej (D91). Krzywe w EC nie potrzebują działającego pomocnika. Zamknięcie aplikacji nie zmienia ustawień wentylatorów. Blokada awaryjna (B4) jest zapisana w `/run/baseboard/emergency`, więc trwa po wyjściu i restarcie pomocnika, aż do jawnego zdjęcia albo restartu komputera (D48). Przy aktualizacji pakietu pomocnik jest uruchamiany ponownie (B3 a), a przy odinstalowaniu przywraca krzywe pierwotne i automat (`--restore-all`, D50).
+- **Pętla nadzoru:** krok 1 s, tylko gdy któryś kanał jest w trybie ręcznym ustawionym przez pomocnika albo trwa blokada awaryjna (D91): progi awaryjne (B4), zatrzymany wentylator (B11), cudze zmiany (B10). Krzywej programowej nie liczy (D10). Sterownik odświeża odczyty mniej więcej raz na sekundę, więc częstszy krok nic nie daje. Przebieg kroku i koszt: §3.5.5.
 - **Telemetria:** pomocnik jej nie przesyła. Aplikacja sama czyta obroty i temperatury z hwmon, a pomocnik wysyła tylko zmiany stanu.
 - **Utwardzenie jednostki systemd:** `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateNetwork`, `RestrictAddressFamilies=AF_UNIX`, `SystemCallFilter=@system-service`, `WatchdogSec`. Zapis dozwolony tylko w katalogu urządzenia hwmon i w `/run/baseboard` (dziennik B2, krzywe pierwotne B18, blokada awaryjna B4). Docelowo pusty `CapabilityBoundingSet`, bo pliki `pwm*` mają właściciela root i tryb 0644 (do potwierdzenia w M2b).
 
@@ -149,54 +149,232 @@ Linuksowy odpowiednik tych funkcji oprogramowania producenta, które dotyczą sa
 
 Uwaga o uaccess: każdy proces użytkownika aktywnej sesji może wysłać do kontrolera RGB dowolny raport, także te ryzykowne. Biała lista raportów działa więc tylko w naszej aplikacji, a nie w systemie. Tak samo działają reguły udev innych narzędzi RGB. Jeśli to okaże się za mało, RGB można później przenieść do pomocnika.
 
-### 3.5 Kontrakt D-Bus pomocnika (zarys)
+### 3.5 Interfejs D-Bus pomocnika
 
-- Nazwa na magistrali: `me.bojanowski.Baseboard.Helper`
+Opis pełny dla 0.3.0 (`ApiVersion` 1); to, co dochodzi w 0.4.0 i w M2c, jest oznaczone. Zasady B są w §4, tu jest ich przełożenie na zachowanie. Numery A to arkusze rundy projektu (D87–D95).
+
+#### 3.5.1 Nazwa, obiekt, jednostki
+
+- Magistrala systemowa, nazwa: `me.bojanowski.Baseboard.Helper`
 - Obiekt: `/me/bojanowski/Baseboard/Helper`
-- Interfejs: `me.bojanowski.Baseboard.Fans1`. Cyfra w nazwie to wersja: zmiana niezgodna wstecz oznacza nowy interfejs `Fans2` obok starego. Dzięki temu aplikacja (np. z Flatpaka) i pomocnik (z RPM) mogą być w różnych wersjach.
+- Interfejs: `me.bojanowski.Baseboard.Fans1`; obok niego standardowe `Properties`, `Introspectable` i `Peer`. Cyfra w nazwie to wersja: zmiana niezgodna wstecz oznacza nowy interfejs `Fans2` obok starego. Dzięki temu aplikacja (np. z Flatpaka) i pomocnik (z RPM) mogą być w różnych wersjach.
 - **Jednostki i przeliczanie** (D15, D20). To jedyne miejsce opisu reguły; w kodzie odpowiada mu jedna para funkcji w `core`.
   - W D-Bus i w sterowniku wypełnienie ma jednostki 0–255 (`y`), temperatura °C (`y`). Punkt krzywej ma typ `(yy)`: temperatura, wypełnienie. Procenty są tylko w interfejsie i w profilu (`min_duty`).
   - **Procent → 0–255:** obcięcie, tak jak w BIOS-ie: ⌊p · 255 / 100⌋. Przykłady: 30 % = 76, 50 % = 127, 20 % = 51, 40 % = 102.
   - **0–255 → procent w interfejsie:** zaokrąglenie do najbliższego pełnego procentu, połówki w górę: ⌊v · 100 / 255 + ½⌋. Przykłady: 76 → 30 %, 127 → 50 %, 124 → 49 %.
   - Każdy pełny procent 0–100 po obcięciu wraca więc w interfejsie do tego samego procentu. Minima (B5) porównujemy w jednostkach 0–255.
+- **Klucz kanału** (`s`): 1–16 małych liter i cyfr, dokładnie jak w profilu (§6.2). Ścieżek, numerów `pwmN` i nazw plików interfejs nie przyjmuje.
+- **Polityka magistrali** (`me.bojanowski.Baseboard.Helper.conf`): nazwę może zająć tylko root; wywołać interfejs, właściwości, introspekcję i `Peer` może każdy lokalny użytkownik. O prawie do zmian rozstrzyga polkit.
+- **Aktywacja:** plik usługi D-Bus wskazuje jednostkę `baseboard-helper.service`. Aplikacja z Flatpaka potrzebuje `--system-talk-name=me.bojanowski.Baseboard.Helper` (§10.4).
 
-**Właściwości** (tylko do odczytu, z `PropertiesChanged`):
+#### 3.5.2 Uprawnienia polkit
+
+| Akcja | Metody | Aktywna sesja | Sesja nieaktywna i pozostali (D99) |
+|---|---|---|---|
+| `me.bojanowski.Baseboard.fans.control` | `SetManual`, `AcknowledgeEmergency` (od 0.4.0 `SetEcCurve`, w M2c `SetEcSource`) | `auth_admin_keep` (D3) | `auth_admin` |
+| `me.bojanowski.Baseboard.fans.restore-auto` | `SetAuto`, `SetAllAuto` (od 0.4.0 `RestoreOriginalCurve`) | `yes`, bez hasła (D3) | `auth_admin` |
+| bez akcji | `GetChannels`, `GetState`, właściwości (od 0.4.0 `GetEcCurve`) | zawsze wolno | zawsze wolno |
+
+- **Sprawdzenie:** `CheckAuthorization` na magistrali, podmiot `system-bus-name` z nazwą unikalną wywołującego. Okno hasła wolno pokazać tylko wtedy, gdy wywołanie ma flagę D-Bus `ALLOW_INTERACTIVE_AUTHORIZATION`; aplikacja ustawia ją zawsze, `busctl` domyślnie też. Bez flagi i bez wcześniejszej zgody wynik to odmowa.
+- **Kolejność:** najpierw sprawdzenia, które nie wymagają hasła (argumenty, B9, blokada), potem polkit, potem te same sprawdzenia jeszcze raz (w czasie wpisywania hasła stan mógł się zmienić), na końcu zapis. Hasła nie ma więc przy wywołaniu, które i tak by się nie udało.
+- **Odmowa:** anulowane hasło, złe hasło, konto bez prawa administratora (D92), brak agenta i niedostępny polkit (D99) dają ten sam błąd `NotAuthorized`. Nic nie jest zapisane: ani sysfs, ani `/run/baseboard`, ani sygnał. Powód jest w dzienniku systemd. Aplikacja cofa przełącznik do trybu sprzed kliknięcia i pokazuje „Nie zmieniono: brak zgody” (A4.4). Nie pyta ponownie sama.
+- **Czas:** pomocnik w czasie okna hasła obsługuje inne wywołania i pętlę. Aplikacja wywołuje metody zmieniające bez limitu czasu, a odczyty z limitem 5 s.
+
+#### 3.5.3 Właściwości, metody, sygnały, błędy
+
+**Właściwości** (tylko do odczytu; `const` nie zmienia się za życia procesu, pozostałe mają `PropertiesChanged`):
 
 | Właściwość | Typ | Znaczenie |
 |---|---|---|
-| `ApiVersion` | `u` | wersja w obrębie `Fans1`; rośnie przy każdej nowej metodzie lub właściwości (§10.4): 1 = tryb ręczny (`GetChannels`, `GetState`, `SetManual`, `SetAuto`, `SetAllAuto`, `AcknowledgeEmergency`), 2 = krzywe (`GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`), 3 = źródło (`SetEcSource`) |
-| `HelperVersion` | `s` | wersja pakietu pomocnika, do strony System i zgłoszeń błędów (§10.4) |
-| `BoardId` | `s` | klucz profilu (np. `ms-7e61`); pusty, gdy brak profilu |
-| `ProfileDigest` | `s` | SHA-256 pliku profilu pomocnika; aplikacja porównuje go ze swoim (§10.4) |
-| `DriverLevel` | `s` | najniższy poziom wspólny dla kanałów sterowalnych z profilu: `read-only`, `manual`, `manual+curve-view`, `curves`, `curves+source` (§5.5.2) |
+| `ApiVersion` | `u`, const | wersja w obrębie `Fans1`; rośnie przy każdej nowej metodzie lub właściwości (§10.4): 1 = tryb ręczny (`GetChannels`, `GetState`, `SetManual`, `SetAuto`, `SetAllAuto`, `AcknowledgeEmergency`), 2 = krzywe (`GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`), 3 = źródło (`SetEcSource`) |
+| `HelperVersion` | `s`, const | wersja pakietu pomocnika, do strony System i zgłoszeń błędów (§10.4) |
+| `BoardId` | `s`, const | klucz profilu (np. `ms-7e61`); pusty, gdy brak profilu |
+| `ProfileDigest` | `s`, const | SHA-256 pliku profilu pomocnika, 64 małe cyfry szesnastkowe; pusty bez profilu; aplikacja porównuje go ze swoim (§10.4) |
+| `DriverLevel` | `s` | najniższy poziom wspólny dla kanałów sterowalnych z profilu: `read-only`, `manual`, `manual+curve-view`, `curves`, `curves+source` (§5.5.2); bez urządzenia hwmon `read-only` |
 | `Emergency` | `b` | blokada awaryjna aktywna (B4); trwała w `/run/baseboard` (D48) |
-| `EmergencyReason` | `s` | czujnik i wartość, która ją wywołała |
+| `EmergencyReason` | `a{sv}` (D100) | pusty bez blokady; przy nieczytelnym pliku blokady tylko `unreadable`; inaczej: `sensor` `s` (klucz temperatury z profilu), `value` `d` (°C, zmierzona), `threshold` `d` (°C), `clear-below` `d` (°C, próg minus 10), `unreadable` `as` (klucze czujników z progiem, których trzy ostatnie odczyty się nie udały; pusta tablica, gdy wszystkie się czytają; D118). Bieżącą temperaturę aplikacja czyta sama |
 
 **Metody:**
 
 | Metoda | Sygnatura | Działanie | Polkit |
 |---|---|---|---|
-| `GetChannels` | `() → aa{sv}` | kanały z profilu: klucz, rola, numer, złącze, `fan`/`pwm`, czy sterowalny (profil oznacza kanał jako sterowalny i kanał ma `mode`, §5.5.2; rozstrzyga pomocnik, D33), minimum (0–255), czy przypisanie zweryfikowane, zapisy sprawdzone na sprzęcie (D16), **możliwości** (`as`: `duty-read`, `mode`, `duty-write`, `curve-read`, `curve-write`, `source-read`, `source-write`), liczba punktów krzywej | – |
-| `GetState` | `() → aa{sv}` | stan kanałów: tryb (`auto`, `manual`), wypełnienie bieżące, wypełnienie zadane w trybie ręcznym, czy krzywa różni się od pierwotnej, czy kanałem steruje Baseboard | – |
-| `SetManual` | `(s key, y duty) → y` | tryb ręczny. Zwraca faktycznie ustawione wypełnienie, po ewentualnym podniesieniu do minimum (B5). | control |
-| `SetAuto` | `(s key) → ()` | `pwmN_enable = 2`; krzywa bez zmian | restore-auto |
-| `GetEcCurve` | `(s key) → (s source, a(yy) points, a(yy) original, b modified)` | bieżąca krzywa, jej źródło (klucz temperatury z profilu albo `tempX`) i krzywa pierwotna (pusta przed pierwszą zmianą) | – |
-| `SetEcCurve` | `(s key, a(yy) points, b activate) → a(yy)` | zapis krzywej w EC przez planer (B16) po walidacji (B7, B14); zwraca krzywą odczytaną po zapisie. `activate` = potem `pwmN_enable = 2` | control |
-| `RestoreOriginalCurve` | `(s key) → ()` | zapis krzywej pierwotnej i automat; tylko planer B16, bez walidacji B5, B7 i B14 (B18) | restore-auto |
-| `SetAllAuto` | `() → ()` | dla wszystkich kanałów zmienionych przez Baseboard: krzywa pierwotna (bez walidacji, jak wyżej) i automat. Przycisk „Przywróć automat BIOS” | restore-auto |
-| `SetEcSource` | `(s key, s source) → s` | źródło temperatury krzywej; tylko przy `source-write` (M2c, D17) | control |
-| `AcknowledgeEmergency` | `() → ()` | zdejmuje blokadę awaryjną (dopiero gdy temperatura spadła o histerezę) i ustawia automat na kanałach, które B4 ustawiła na 100 % (D48). Ustawień sprzed blokady nie przywraca: aplikacja wysyła je ponownie. | control |
+| `GetChannels` | `() → aa{sv}` | kanały z profilu, w jego kolejności; pola niżej. Bez profilu pusta tablica | – |
+| `GetState` | `() → aa{sv}` | stan kanałów, czytany ze sterownika przy wywołaniu; pola niżej | – |
+| `SetManual` | `(s key, y duty) → y` | tryb ręczny. Zwraca przyjęte wypełnienie docelowe, po ewentualnym podniesieniu do minimum (B5); dochodzi do niego według B8. Przebieg niżej | control |
+| `SetAuto` | `(s key) → ()` | `pwmN_enable = 2`, odczyt kontrolny, wpis w dzienniku B2 usunięty; krzywa bez zmian. Na kanale już w automacie kończy się powodzeniem bez zapisu. Działa też na kanale, który w tryb ręczny wprowadził inny program (D101). Wymaga tego samego B9 co `SetManual` (`NotSupported`) | restore-auto |
+| `GetEcCurve` (0.4.0) | `(s key) → (s source, a(yy) points, a(yy) original, b modified)` | bieżąca krzywa, jej źródło (klucz temperatury z profilu albo `tempX`) i krzywa pierwotna (pusta przed pierwszą zmianą) | – |
+| `SetEcCurve` (0.4.0) | `(s key, a(yy) points, b activate) → a(yy)` | zapis krzywej w EC przez planer (B16) po walidacji (B7, B14); zwraca krzywą odczytaną po zapisie. `activate` = potem `pwmN_enable = 2` | control |
+| `RestoreOriginalCurve` (0.4.0) | `(s key) → ()` | zapis krzywej pierwotnej i automat; tylko planer B16, bez walidacji B5, B7 i B14 (B18) | restore-auto |
+| `SetAllAuto` | `() → ()` | dla wszystkich kanałów zmienionych przez Baseboard: automat, a od 0.4.0 najpierw krzywa pierwotna (bez walidacji, jak wyżej). Przycisk „Przywróć automat BIOS”. Błąd jednego kanału nie zatrzymuje pozostałych; na końcu `HardwareError` z kluczami, których nie udało się przywrócić | restore-auto |
+| `SetEcSource` (M2c) | `(s key, s source) → s` | źródło temperatury krzywej; tylko przy `source-write` (M2c, D17) | control |
+| `AcknowledgeEmergency` | `() → ()` | zdejmuje blokadę awaryjną (dopiero gdy temperatura spadła o histerezę: każdy czujnik z progiem odczytany i co najmniej 10 °C poniżej swojego progu (D102); inaczej `EmergencyActive`; bez blokady powodzenie bez skutku) i ustawia automat na kanałach, które B4 ustawiła na 100 % (D48). Ustawień sprzed blokady nie przywraca ani pomocnik, ani aplikacja: kanały zostają w automacie, a tryb ręczny włącza ponownie tylko użytkownik (D91). Gdy automatu nie da się przywrócić: `HardwareError`, blokada zostaje | control |
 
-**Sygnały:**
+**Pola `GetChannels`:**
+
+| Pole | Typ | Znaczenie |
+|---|---|---|
+| `key`, `role`, `header` | `s` | z profilu; `header` pusty, gdy profil go nie podaje |
+| `number`, `fan`, `pwm` | `u` | z profilu; `fan` i `pwm` to N z `fanN_input` i `pwmN`, 0 = brak |
+| `controllable` | `b` | profil oznacza kanał jako sterowalny i kanał ma `mode` (§5.5.2; rozstrzyga pomocnik, D33) |
+| `read-only` | `s` (D100) | pusty, gdy wolno ustawić tryb ręczny; inaczej pierwszy powód z listy: `revision` (niesprawdzona rewizja PCB, B9), `driver` (brak urządzenia hwmon, `mode` albo `duty-write`), `profile` (profil nie oznacza kanału jako sterowalny), `untested` (brak `manual` w `tested_writes`, D16) |
+| `min-duty` | `y` | minimum w jednostkach 0–255 (B5; 0 dla `sys`, D88) |
+| `verified` | `b` | przypisanie złącza zweryfikowane |
+| `tested-writes` | `as` | zapisy sprawdzone na sprzęcie: `manual`, `curve` (D16) |
+| `capabilities` | `as` | `duty-read`, `mode`, `duty-write`, `curve-read`, `curve-write`, `source-read`, `source-write` |
+| `curve-points` | `u` | liczba punktów krzywej, 0 bez `curve-read` |
+
+Przełącznik trybu aplikacja pokazuje tylko przy `controllable` i pustym `read-only`; powody `driver`, `profile`, `untested` i `revision` mają swoje zdania na arkuszach A3.3, A3.6 i A3.7. Na MS-7E61 w 0.3.0 pusty `read-only` ma tylko `sys1`, a po testach z kroku 13 także `sys2`–`sys4`; `cpu1` (D85) i `pump1` (D52) mają `untested`, `ezconn` (D32) `driver`. O `cpu1` rozstrzyga profil, nie osobny wyjątek w kodzie.
+
+**Pola `GetState` i `ChannelChanged`:**
+
+| Pole | Typ | Znaczenie |
+|---|---|---|
+| `key` | `s` | klucz kanału |
+| `mode` | `s` | `auto`, `manual` albo `unknown` (błąd odczytu) |
+| `duty` | `y` | bieżące `pwmN`; pola nie ma, gdy odczyt się nie udał |
+| `controlled` | `b` | kanałem steruje Baseboard (wpis `manual` w dzienniku B2) |
+| `target` | `y` | wypełnienie docelowe; jest tylko przy `controlled` |
+| `emergency` | `b` (D100) | kanał na 100 % z powodu blokady; „Pełne obroty” w wierszu (A4.5) |
+| `curve-modified` | `b` | krzywa inna niż pierwotna; w 0.3.0 zawsze fałsz |
+| `lost` | `s` (D100) | powód ostatniego `ControlLost` w tym uruchomieniu pomocnika, pusty po kolejnym udanym `SetManual` albo `SetAuto` |
+| `last-target` | `y` (D100) | wypełnienie docelowe sprzed `ControlLost`; jest tylko z `lost`. Używa go „Ustaw ponownie” (A4.8), zwykłym `SetManual` |
+
+**Przebieg `SetManual`:**
+1. Klucz i argument: nieznany klucz → `UnknownChannel`; 0 dla roli `pump` → `InvalidArgument` (B6).
+2. B9: profil, rewizja, nazwa urządzenia, `mode` i `duty-write`, `manual` w `tested_writes` → `NotSupported`.
+3. Blokada → `EmergencyActive`. Potem polkit i ponownie 2–3 (§3.5.2).
+4. Wypełnienie docelowe = większe z żądanego i minimum (B5).
+5. Kanał, którym Baseboard jeszcze nie steruje: wpis w `claimed` (B2; gdy się nie uda, `HardwareError` i żadnego zapisu do sysfs), `pwmN_enable = 1`, odczyt kontrolny trybu. Sterownik zachowuje przy tym bieżące wypełnienie, więc skoku nie ma.
+6. `pwmN` według B8: w górę od razu, w dół najwyżej 25 jednostek (10 p.p., D114) na krok pętli. Na tym samym kanale najwyżej jeden zapis na sekundę; wywołanie w tym czasie tylko zmienia wypełnienie docelowe, a zapisze je najbliższy krok (wygrywa ostatnie). Zapis tylko przy zmianie o co najmniej 1 jednostkę.
+7. `ChannelChanged`, zwrot wypełnienia docelowego, pętla działa.
+
+Błąd zapisu w kroku 5 albo 6 pierwszego przejęcia: powrót do automatu, wpis z `claimed` usunięty po potwierdzonym odczycie, błąd dla wywołującego, bez `ControlLost`. Błąd późniejszego zapisu: to samo i `ControlLost` (§3.5.6).
+
+**Sygnały** (do wszystkich; po zmianie kanału najpierw `ChannelChanged`, potem `ControlLost`):
 
 | Sygnał | Argumenty | Kiedy |
 |---|---|---|
-| `ChannelChanged` | `(s key, a{sv} state)` | zmiana trybu, wypełnienia zadanego albo krzywej |
-| `EmergencyEntered` | `(s sensor, d value_c, d threshold_c)` | przekroczenie progu albo błąd odczytu (B4) |
+| `ChannelChanged` | `(s key, a{sv} state)` | zmiana trybu, wypełnienia docelowego, `controlled`, `emergency` albo krzywej; nie przy każdym kroku dochodzenia do celu |
+| `EmergencyEntered` | `(s sensor, d value_c, d threshold_c)` | przekroczenie progu (B4); błąd odczytu blokady nie wywołuje (D116) |
 | `EmergencyCleared` | `()` | po `AcknowledgeEmergency` |
-| `ControlLost` | `(s key, s reason)` | Baseboard przestał sterować kanałem: `external-change`, `read-back-failed`, `stall`, `sensor-error`, `resume-failed`, `driver-error`, `driver-reloaded` (B3 g, D49) |
+| `ControlLost` | `(s key, s reason)` | Baseboard przestał sterować kanałem: `external-change`, `read-back-failed`, `stall`, `sensor-error` (temperatura), `speed-error` (obroty; oba B3 f, D116), `emergency-overridden` (D117), `resume-failed`, `driver-error`, `driver-reloaded` (B3 g, D49) |
 
-**Błędy:** `me.bojanowski.Baseboard.Error.NotAuthorized`, `.NotSupported` (także brak potrzebnej możliwości kanału), `.UnknownChannel`, `.InvalidArgument`, `.EmergencyActive`, `.HardwareError`, `.DriverRejected` (sterownik zwrócił `-EIO`: EC nie przyjął zapisu albo stan EC zmienił ktoś inny), `.Timeout` (`-ETIMEDOUT`: EC nie odpowiedział na uzgadnianie).
+**Błędy** (przedrostek `me.bojanowski.Baseboard.Error.`; treść po angielsku, tylko do dziennika, interfejs aplikacji ma własne teksty):
+
+| Błąd | Kiedy | Stan kanału po błędzie | Co pokazuje aplikacja |
+|---|---|---|---|
+| `NotAuthorized` | odmowa polkit (§3.5.2) | bez zmian | A4.4 |
+| `NotSupported` | brak profilu, rewizji, urządzenia, możliwości albo `tested_writes` | bez zmian | stan `read-only` kanału (A3.3, A3.6, A3.7) |
+| `UnknownChannel` | klucza nie ma w profilu pomocnika | bez zmian | jak `NotSupported`; to różnica profili (§3.5.8) |
+| `InvalidArgument` | argument spoza reguł (B6, B7) | bez zmian | A3.8 bez zdania o automacie; interfejs takiego wywołania nie robi |
+| `EmergencyActive` | `SetManual`, `SetAuto` i `SetAllAuto` w czasie blokady (D103); za wcześnie na `AcknowledgeEmergency` | bez zmian | A4.5 |
+| `DriverRejected` | sterownik zwrócił `-EIO`: EC nie przyjął zapisu albo stan EC zmienił ktoś inny | automat (pomocnik go przywraca) | A3.8 |
+| `Timeout` | `-ETIMEDOUT`: EC nie odpowiedział na uzgadnianie | automat | A3.8 |
+| `HardwareError` | pozostałe błędy zapisu, `-EINVAL`, brak pliku, nieudany zapis `claimed`, niezgodny odczyt trybu, nieudany powrót do automatu | automat, a gdy powrót się nie udał, kanał zostaje w `claimed` i pomocnik próbuje co krok | A3.8; zdanie „jest w automacie” tylko wtedy, gdy potwierdza je odczyt |
+
+`-EBUSY` przy zapisie `pwmN` znaczy, że kanał nie jest już w trybie ręcznym, więc to cudza zmiana: kanał nie jest nadpisywany, `DriverRejected` i `ControlLost: external-change`. W czasie blokady, na kanale z `emergency`, to przegrana runda (D117). Metody spoza `ApiVersion` pomocnika kończą się standardowym `UnknownMethod`; aplikacja ich nie wywołuje.
+
+#### 3.5.4 Kto co wywołuje
+
+| Wywołanie | Aplikacja | systemd i logind | Skrypt pakietu albo człowiek |
+|---|---|---|---|
+| właściwości, `GetChannels`, `GetState` | tak: przy wejściu na stronę Wentylatory i „Diagnostykę” | – | `busctl` do testów |
+| `SetManual`, `SetAuto`, `SetAllAuto`, `AcknowledgeEmergency` | tak, wyłącznie po kliknięciu użytkownika; nigdy sama (D91) | – | `busctl` do testów |
+| start procesu | przez aktywację D-Bus | tak (jednostka, aktywacja) | – |
+| `PrepareForSleep`, `PrepareForShutdown` | – | sygnały logind, których pomocnik słucha | – |
+| SIGTERM, watchdog | – | tak | `systemctl stop` przy odinstalowaniu |
+| `baseboard-helper --restore-auto` | nie | tak: `ExecStopPost`, po każdym zakończeniu | – |
+| `baseboard-helper --restore-all` | nie | nie | tak: `%preun` pakietu przy usuwaniu (D96), ręcznie przed `ninja uninstall` |
+
+Oba polecenia wymagają roota i nie używają D-Bus: czytają `/run/baseboard/claimed`, ustawiają automat na każdym kanale z dziennika, sprawdzają odczytem i usuwają wpis. `--restore-all` od 0.4.0 przywraca też krzywe pierwotne (B18), a po powodzeniu usuwa wszystkie pliki z `/run/baseboard`. Bez dziennika oba nie robią nic. Kod wyjścia: 0 powodzenie albo brak pracy, 1 nie wszystkie kanały przywrócone (klucze na stderr, wpisy zostają), 2 złe użycie. `%preun` zatrzymuje usługę przed `--restore-all`; gdyby pomocnik działał, jego następny krok uzna powrót do automatu za cudzą zmianę i przestanie sterować. Pomocnik bez argumentów to usługa; innych opcji nie ma.
+
+#### 3.5.5 Pętla, życie procesu, koszt
+
+- **Start:** profil (tylko katalogi systemowe), urządzenie hwmon, `/run/baseboard`. Gdy `claimed` nie jest pusty (poprzednie zakończenie nie posprzątało), pomocnik przywraca automat jego kanałom, zanim zajmie nazwę na magistrali. Gdy jest `emergency`, `Emergency` jest prawdą od startu.
+- **Kiedy pętla działa:** krok 1 s, gdy jest kanał w trybie ręcznym ustawionym przez pomocnika albo trwa blokada awaryjna (D91). Inaczej pętli nie ma, a pomocnik czeka tylko na wywołania.
+- **Jeden krok:** temperatury z progiem (B4); obroty (B3 f, B11), `pwmN_enable` i `pwmN` kanałów sterowanych (B10); dochodzenie do celu (B8); `WATCHDOG=1` (B13). Sterownik trzyma odczyty w pamięci podręcznej przez 1 s, więc odczyt może być o tyle starszy. Nominalny czas reakcji B4 to 3 s, z pamięcią podręczną do ok. 5 s (oszacowanie, nie pomiar).
+- **Zasięg blokady (D85):** pomocnik ustawia i utrzymuje 100 % **wyłącznie** na kanałach, które w chwili przekroczenia progu mają `controlled` = prawda, czyli są w trybie ręcznym ustawionym przez Baseboard. W 0.3.0 mogą to być tylko SYS_FAN1–4. **CPU_FAN1 jest poza blokadą:** pomocnik nie zapisuje na nim wtedy ani `pwm1`, ani `pwm1_enable`, nie ma go w `channels` pliku `emergency`, nigdy nie ma on `emergency` ani napisu „Pełne obroty”, a `AcknowledgeEmergency` go nie przełącza. Temperatura procesora może blokadę wywołać, ale nie rozszerza jej zasięgu. Wysokie obroty CPU_FAN1 w czasie blokady biorą się z krzywej BIOS-u (na MS-7E61 100 % od 80 °C przy krzywej domyślnej i od 85 °C przy krzywej właściciela, §6.3), nie z zapisu Baseboard, który ich też nie gwarantuje. Tak samo poza blokadą są pompa (D52) i wentylator dodatkowy (D32). Profil testowy z D53 (po 0.3.0) nie jest wyjątkiem od tej reguły: daje `cpu1` tryb ręczny, więc dopiero w nim `cpu1` bywa kanałem sterowanym.
+- **W czasie blokady:** czyta temperatury dalej i pilnuje kanałów z `emergency` (D117, §3.5.6); nie przyjmuje `SetManual`, `SetAuto` ani `SetAllAuto` (D103). Blokady nie zdejmuje nigdy sam, także po ostygnięciu. Proces nie kończy się z bezczynności, dopóki blokada trwa (D91).
+- **Koniec:** po 30 s bez wywołania i bez pracy pętli (wywołanie czekające na hasło liczy się jako praca). Zniknięcie nazwy, gdy żaden kanał nie jest `controlled` i nie ma blokady, to zwykłe uśpienie: aplikacja nic nie pokazuje i przy następnej potrzebie aktywuje pomocnika ponownie.
+- **Jednostka (D104):** `Type=dbus`, `NotifyAccess=main`, `WatchdogSec=10`, `TimeoutStopSec=10`, `RuntimeDirectory=baseboard`, `RuntimeDirectoryPreserve=yes`, bez `Restart=`, utwardzenie z §3.3. `WATCHDOG=1` wysyła ten sam zegar 1 s także wtedy, gdy pętla nie działa (bezczynność do 30 s, uśpienie).
+- **logind:** gdy pętla działa, pomocnik trzyma blokadę opóźniającą `shutdown:sleep` (D115: `sleep` tylko po to, żeby pętla stanęła przed uśpieniem; przed uśpieniem nic nie jest zapisywane, D13).
+- **Koszt** (wyliczony z odczytów na MS-7E61 2026-11-28, przy sześciu kanałach z trybem; pomocnik czyta sam i nie bierze próbek aplikacji):
+
+| Sytuacja | Pomocnik | Dlaczego |
+|---|---|---|
+| nic nie steruje, bez blokady | 0 (proces nie działa) | brak pętli |
+| pętla działa, aplikacja też czyta | ok. 0,5 ms/s (0,05 % rdzenia) | wspólna pamięć podręczna sterownika; `pwmN_enable` 0,37, reszta ok. 0,1 |
+| pętla działa, aplikacja zamknięta | ok. 6,7 ms/s (0,7 % rdzenia) | pomocnik sam wywołuje odświeżenie EC (6,3 ms) |
+| zapisy | nie zmierzone | dolna granica z odczytów: ok. 0,25 ms na ustawienie trybu, ok. 1,5 ms/s przy ciągłym przesuwaniu sześciu suwaków; pomiar w kroku 13, za zgodą |
+
+#### 3.5.6 Zasady bezpieczeństwa w zachowaniu
+
+| Zdarzenie | Co robi pomocnik | Co widać |
+|---|---|---|
+| **Aplikacja znika** (zamknięta, zabita, wylogowanie) | nic: nie śledzi klientów, pętla nadzoruje dalej, ustawienia zostają do restartu (D4) | po ponownym otwarciu `GetState` i baner (D4) |
+| **SIGTERM, aktualizacja pakietu** (B3 a, D50) | automat na kanałach sterowanych, odczyt kontrolny, wpisy z `claimed` usunięte, wyjście 0 | nazwa znika i wraca w 5 s: krótki komunikat A4.9; nie wraca: A4.6 (D105) |
+| **Awaria** (panic, SIGKILL, OOM, watchdog; B3 b) | `ExecStopPost … --restore-auto`; pomocnik po kolejnym starcie nie wznawia trybu ręcznego | A4.6; zdanie o automacie dopiero, gdy aplikacja odczyta `pwmN_enable` = 2 |
+| **Kontroler odrzuca zapis** (B10) | błąd z §3.5.3, powrót do automatu; gdy powrót się nie uda, próba co krok, kanał zostaje w `claimed` | A3.8; `ControlLost: driver-error`, jeśli kanał był już sterowany |
+| **Odczyt po zapisie się nie zgadza** (B10) | tryb sprawdzany od razu (sterownik czyta go z EC). `pwmN` sprawdzany w pętli, najwcześniej 1,1 s po zapisie, bo wcześniej odczyt jest z pamięci podręcznej z wartością właśnie zapisaną (D106). Niezgodność → automat | `ControlLost: read-back-failed`, A3.8 |
+| **Inny program zmienia kanał** (B10) | sprawdza w każdym kroku i przy każdym wywołaniu. Inny tryb od razu, samo `pwmN` inne niż zapisane w dwóch kolejnych krokach (D107), bez uśpienia po drodze: koniec sterowania, wpis z `claimed` usunięty, nic nie jest nadpisane (wyjątek: kanał z `emergency`, osobny wiersz niżej) | `ControlLost: external-change`, A3.9; przełącznik pokazuje tryb ze sterownika |
+| **Za szybkie zmiany** (B8) | jeden zapis na sekundę na kanał, w dół 25 jednostek na sekundę, w górę od razu; wygrywa ostatni cel | suwak pokazuje `target`, liczba pod nim `duty` |
+| **Próg awaryjny** (B4, D48) | 3 kolejne udane odczyty na progu (rola `cpu`: ≥, pozostałe: >; powyżej 125 °C zawsze): kanały sterowane (SYS_FAN1–4, nigdy CPU_FAN1, §3.5.5) od razu na 255, `emergency` zapisane przed zapisem do sysfs, blokada. Nieudany odczyt nie zeruje licznika przekroczeń; zeruje go tylko udany odczyt poniżej progu (D116) | `Emergency`, `EmergencyEntered`, `ChannelChanged`; pasek ostrzeżenia A4.5, potem A4.7 (D91) |
+| **Cudza zmiana kanału z `emergency`** (B4 przed B10, D117) | kanał niebędący w trybie ręcznym z 255 to przegrana runda: od razu znów 255, najwyżej raz na sekundę. Licznik jest na kanał i na całą blokadę. Po trzeciej przegranej rundzie kanał idzie do automatu, traci `emergency` i `controlled`, a wpis znika z `claimed`. Odtąd do 100 % pomocnik nie wraca; dopóki któraś temperatura jest powyżej progu, co 10 s sprawdza tryb i przywraca automat, poniżej progu przestaje, a po ponownym przekroczeniu w tej samej blokadzie rusza znowu. Ponowne nałożenie po uśpieniu (B12) nie jest rundą. Kanałów przejętych przez inny program przed blokadą ani kanałów po ponownym starcie pomocnika to nie dotyczy (B10, D108) | `ControlLost: emergency-overridden`, A4.5c: pasek o innym programie, a w wierszu „Z powrotem w automacie BIOS” z wartościami ze sterownika, czyli z krzywej BIOS-u; między przywróceniami, do 10 s, mogą to być wartości innego programu |
+| **Temperatura z progiem nieodczytana** (brak odczytu, < 0 °C; B3 f, D116) | pojedynczy błąd: ponowienie w następnym kroku. Trzy z rzędu: wszystkie kanały sterowane w automat, bez blokady. W czasie blokady: kanały z `emergency` w automat, blokada zostaje i zabrania trybu ręcznego jak po ponownym starcie (D108); przywracanie automatu co 10 s też ustaje | `ControlLost: sensor-error` dla każdego kanału, A4.10; w czasie blokady A4.5d (D118) |
+| **Obroty kanału sterowanego nieodczytane** (B3 f, D116) | pojedynczy błąd: ponowienie. Trzy z rzędu: wszystkie kanały sterowane w automat. Nieudany odczyt nie jest zerem obrotów dla B11 i nie zeruje jego czasu | `ControlLost: speed-error` dla każdego |
+| **Zatrzymany wentylator** (B11) | rola `cpu` albo `pump`, wcześniej obroty, `pwmN` ≥ minimum, 0 rpm przez 5 s: wszystkie kanały sterowane w automat. W 0.3.0 nie zajdzie (żaden taki kanał nie jest sterowany), jest w kodzie dla profilu testowego | `ControlLost: stall` |
+| **Uśpienie** (B12, D13) | na `PrepareForSleep(true)` pętla staje, nic nie jest zapisane, blokada opóźniająca zwolniona. Na `PrepareForSleep(false)` 5 s czekania, potem porównanie trybu i wypełnienia kanałów sterowanych; niezgodne → ponowny zapis z B10; nieudany → automat. W tym czasie wywołania zmieniające czekają (D115), a różnica nie jest cudzą zmianą. Przy blokadzie ponawiane jest 100 % | zgodne: nic; nieudane: `ControlLost: resume-failed`, A4.8 |
+| **Wyłączenie, restart** (B3 d) | `PrepareForShutdown(true)`: automat na kanałach sterowanych, potem zwolnienie blokady opóźniającej | – |
+| **Sterownik przeładowany** (B3 g, D49) | całe urządzenie hwmon znika: nie jest to nieudany odczyt z D116, bo nie ma czego przełączyć; pętla czeka i sama widzi powrót (D113). Gdy wróci: kanały z `claimed` w trybie ręcznym w automat, wpisy usunięte | `ControlLost: driver-reloaded` |
+
+**Dlaczego automat, gdy nie znamy temperatury (D116):** nie znamy temperatury, więc oddajemy kanał krzywej BIOS-u, bo nie mamy podstaw ani do 100 %, ani do trzymania kanału.
+
+Po `ControlLost` kanał jest w automacie (poza `external-change`, gdzie zostaje tak, jak go zostawił inny program; po `emergency-overridden` inny program może go zmienić znowu) i `controlled` = fałsz. Ponowne sterowanie włącza tylko użytkownik.
+
+**Blokada po ponownym starcie pomocnika** (awaria albo `systemctl restart`): B3 przywróciło już automat, więc kanały nie są na 100 % i pomocnik ich tam nie ustawia ponownie; blokada tylko zabrania trybu ręcznego do `AcknowledgeEmergency` (D108). Do najbliższej aktywacji procesu nie ma, a blokada jest w pliku. Pasek ma wtedy tytuł „Tryb ręczny jest zablokowany” i mówi, że wentylatory są w automacie (A4.5b, po ostygnięciu A4.7b); teksty o 100 % (A4.5, A4.7) stoją tylko wtedy, gdy któryś kanał ma `emergency`.
+
+**Blokada bez odczytu temperatury (D118):** gdy `unreadable` nie jest puste, blokady nie można zdjąć (D102), a pasek A4.5d ma pierwszeństwo przed pozostałymi paskami blokady i mówi to wprost: „Tryb ręczny jest zablokowany” / „Procesor osiągnął 95 °C. Wentylatory są w automacie BIOS.” / „Nie można odczytać temperatury, więc nie da się tego zdjąć. Będzie można, gdy odczyt wróci, a procesor ostygnie. Ponowne uruchomienie komputera też usuwa blokadę.” (po angielsku „Manual mode is locked” / „The processor reached 95 °C. The fans are in Automatic BIOS.” / „The temperature cannot be read, so this cannot be cleared. You can clear it when the reading comes back and the processor has cooled down. Restarting the computer also removes it.”). Restart pomaga, bo kasuje `/run`. Po powrocie czujnika pasek wraca do A4.5b albo A4.7b. „Zdejmij” nigdy nie jest nieaktywne bez wyjaśnienia: powód stoi w pasku obok przycisku (A4.5, A4.5b, A4.5c: „Będzie można zdjąć poniżej 85 °C…”; A4.5d: brak odczytu) i jest opisem przycisku dla czytnika ekranu. Zdanie o automacie tylko wtedy, gdy potwierdza je odczyt trybu.
+
+**Próg z profilu administratora:** obowiązuje niższy z progów w `/usr/share/baseboard/boards` i `/etc/baseboard/boards`; wyższy z `/etc` jest pomijany z wpisem w dzienniku (D109).
+
+#### 3.5.7 Stan w `/run/baseboard`
+
+Katalog tworzy systemd (`RuntimeDirectory`, root, 0755), pliki 0644, zapis przez plik tymczasowy i zmianę nazwy. To tmpfs, więc restart komputera kasuje wszystko. Format JSON z polem `schema` = 1.
+
+| Plik | Od | Zawartość | Kto tworzy | Kto kasuje |
+|---|---|---|---|---|
+| `claimed` | 0.3.0 | `device` (ścieżka urządzenia względem `/sys`), `name` (nazwa hwmon), `channels`: `key`, `pwm`, `kinds` (`manual`, od 0.4.0 `curve`, w M2c `source`) (D110) | pomocnik, przed pierwszym zapisem do kanału (B2) | pomocnik: wpis po potwierdzonym automacie albo cudzej zmianie, plik po ostatnim wpisie; `--restore-auto` i `--restore-all` po udanym przywróceniu |
+| `emergency` | 0.3.0 | `sensor`, `value`, `threshold`, `since` (czas uniksowy), `channels` (klucze na 100 %; tylko kanały sterowane, nigdy `cpu1` bez profilu testowego) | pomocnik, przed zapisem 255 | pomocnik po udanym `AcknowledgeEmergency`; `--restore-all` po powodzeniu |
+| `original-curves.json` | 0.4.0 | krzywa i źródło każdego zmienianego kanału sprzed pierwszej zmiany (B18) | pomocnik | `--restore-all` po powodzeniu |
+
+Zakończenie usługi plików nie kasuje (`RuntimeDirectoryPreserve=yes`), bo blokada ma trwać (D48). Usunięcie pakietu kasuje katalog i pliki przez wpisy `%ghost` (D96), po `--restore-all`. `claimed` ma `pwm` i urządzenie, żeby `--restore-auto` nie zależało od profilu, który aktualizacja mogła zmienić; przed zapisem sprawdza, że `name` tego urządzenia się zgadza. Nieczytelny `claimed`: automat na wszystkich kanałach z profilu, które Baseboard może przejąć i które są w trybie ręcznym (D110). Nieczytelny `emergency` znaczy blokadę bez znanego powodu (w `EmergencyReason` tylko `unreadable`).
+
+#### 3.5.8 Zgodność wersji
+
+Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll`. Wiersz „Pomocnik systemowy” ma zawsze jedną wartość; pierwsza pasująca z góry:
+
+| Stan | Po czym rozpoznać | Strona Wentylatory | Wiersz na stronie System (A5.2) |
+|---|---|---|---|
+| nie zainstalowany | `ServiceUnknown` | A4.1 | „Not installed” |
+| Flatpak bez uprawnienia | `AccessDenied` od pośrednika | A4.2 | „No permission to reach it” (D111) |
+| nie odpowiada | brak odpowiedzi w 5 s, błąd startu jednostki, brak `Fans1` | A4.3 | „Does not respond” |
+| starszy od aplikacji | `ApiVersion` niższe niż najwyższe, którego ta aplikacja używa | bez paska; funkcji z wyższej wersji nie ma (w 0.4.0 przy pomocniku 0.3.0: bez pozycji „Krzywa”), reszta działa | „Older than Baseboard: update the package” |
+| inny profil | `ProfileDigest` inny niż aplikacji, w tym pusty | bez paska; sterowanie, minima i powody `read-only` według pomocnika, nazwy i odczyty według aplikacji. Kanału, którego pomocnik nie zna, i każdego kanału przy innym `BoardId` nie da się ustawić: zdanie jak przy `untested` (D112) | „Uses another version of the board profile” |
+| działa | reszta, także `ApiVersion` wyższe od znanego aplikacji (nieznane pola i sygnały aplikacja pomija) | zwykła strona | „Version X, working” |
+
+- O „starszym” rozstrzyga `ApiVersion`, nie numer pakietu: pomocnik 0.3.1 przy aplikacji 0.3.2 jest zgodny i wiersz mówi, że działa. W 0.3.0 stan „starszy” nie może wystąpić, bo `ApiVersion` 1 jest pierwszą wersją.
+- Brak `Fans1`, gdy jest nowszy `Fans2`, to zmiana niezgodna wstecz (§10.4): stary interfejs zostaje obok nowego przez co najmniej jedno wydanie, więc wiersz „Does not respond” oznacza wtedy aplikację starszą o więcej niż jedno wydanie.
+- Profile zmieniają się tylko przy starcie pomocnika: aktualizacja pakietu uruchamia go ponownie (D50), a zmiana w `/etc/baseboard/boards` działa po jego następnym starcie.
+- Po zniknięciu nazwy aplikacja przez 5 s nie wywołuje metod, żeby sama nie aktywowała pomocnika i nie pomyliła A4.6 z A4.9 (D105).
+
+#### 3.5.9 Czego interfejs świadomie nie robi w 0.3.0
+
+- **Krzywe (0.4.0):** `GetEcCurve`, `SetEcCurve` i `RestoreOriginalCurve` nie istnieją (także w introspekcji), `original-curves.json` nie powstaje. Podgląd krzywych aplikacja czyta sama z sysfs.
+- **CPU_FAN1 (D85):** tylko do odczytu, `read-only` = `untested`, bo `cpu1` nie ma `manual` w `tested_writes`. Wraca osobnym krokiem po 0.3.0; do testu D53 właściciel ma profil w `/etc`.
+- **Krzywa procesora (D84):** nigdy; także w 0.4.0 pomocnik odrzuca `SetEcCurve` na `cpu1` (`NotSupported`), bo wpisu `curve` w `tested_writes` nie będzie. Zmiana tylko nową decyzją właściciela.
+- **Pompa i EZ Conn (D52, D32):** tylko do odczytu.
+- **Źródło temperatury (M2c):** bez `SetEcSource`.
+- **Krzywa programowa (D10), wznawianie trybu ręcznego po awarii albo restarcie (D4, D91), telemetria (§3.3), zmiana progów awaryjnych przez aplikację (§4):** nie ma i nie będzie w tym interfejsie.
 
 ### 3.6 Planowana struktura repozytorium
 
@@ -225,7 +403,9 @@ po/                         LINGUAS, POTFILES.in, pl.po
 build-aux/flatpak/          manifest Flatpaka (me.bojanowski.Baseboard.json), źródła Cargo dla budowania bez sieci (§10.6)
 build-aux/window-screenshots.py  obrazy samego okna dla strony i README ze zrzutów wydania (§10.7, D74)
 build-aux/a11y/             sprawdzenie dostępności przez AT-SPI przed wydaniem (§10.7, D79)
-packaging/rpm/              baseboard.spec
+packaging/rpm/              baseboard-helper.spec (D96), srpm.sh (pakiet źródłowy z wersją z meson.build i z vendor),
+                            helper-only.sed (workspace bez aplikacji)
+.copr/Makefile              pakiet źródłowy w COPR (metoda make srpm), woła packaging/rpm/srpm.sh (D96)
 tests/fixtures/             sztuczne drzewa sysfs (warianty sterownika z plikiem trybów) i przykładowe raporty
 tests/tour.sh               przejście przez całą aplikację na niewidocznym ekranie (test meson `tour`, §8)
 tests/core_api.py           publiczne API core bez martwych elementów, z listą wyjątków core-api-exceptions.txt (§8)
@@ -263,7 +443,7 @@ Pomocnik, kontrakt D-Bus, zasady §4 i interfejs korzystają tylko z cechy. Zmia
 
 ## 4. Bezpieczeństwo wentylatorów
 
-Zasady obowiązują od M2b (pierwszy zapis przez pomocnika). Testy odwołują się do ich numerów. Złagodzenie którejkolwiek wymaga osobnej decyzji zapisanej w tym dokumencie. Względem 0.5 zmienione są B2, B3, B5–B8, B10–B12 i B14, nowe B16–B18. Złagodzenia wymagające decyzji: usunięcie B3(c) (D13), wymóg 100 % na progu tylko dla procesora i pompy (D19) i niemalejące zamiast rosnących temperatury punktów krzywej (D31). Zaostrzenia z planu M2: B3(g) (D49) i B4 (D48).
+Zasady obowiązują od M2b (pierwszy zapis przez pomocnika). Testy odwołują się do ich numerów. Złagodzenie którejkolwiek wymaga osobnej decyzji zapisanej w tym dokumencie. Względem 0.5 zmienione są B2, B3, B5–B8, B10–B12 i B14, nowe B16–B18. Złagodzenia wymagające decyzji: usunięcie B3(c) (D13), wymóg 100 % na progu tylko dla procesora i pompy (D19), niemalejące zamiast rosnących temperatury punktów krzywej (D31), trzy nieudane odczyty zamiast pierwszego błędu w B3(f) i brak blokady po błędzie odczytu w B4 (D116). Zaostrzenia z planu M2: B3(g) (D49) i B4 (D48). Z opisu interfejsu (§3.5): B2 (D110), B3 (D116), B4 (D102, D103, D108, D116, D117), B8 (D114), B10 (D106, D107, D117), B11 (D116), progi (D109).
 
 **Zachowanie sterownika, na którym opierają się zasady** (poziomy pewności w §5.5.1):
 - Sterownik **nie ma minimum** wypełnienia, także dla pompy. Polityka B5 i B6 jest wyłącznie w pomocniku.
@@ -279,16 +459,16 @@ Zasady obowiązują od M2b (pierwszy zapis przez pomocnika). Testy odwołują si
 | # | Zasada |
 |---|---|
 | B1 | **Tylko pomocnik pisze do `pwm*`**, w tym do `pwmN_auto_point*` i `pwmN_auto_channels_temp`. Aplikacja, testy i skrypty developerskie nie piszą do sysfs. |
-| B2 | **Dziennik.** Przed pierwszą zmianą kanału pomocnik zapisuje w `/run/baseboard/claimed` klucz kanału i rodzaj zmiany (`manual`, `curve`, `source`), a przed pierwszą zmianą krzywej lub źródła także krzywą pierwotną (B18). Dopiero potem pisze do sysfs. Tryb ręczny: najpierw `pwmN_enable = 1`, potem `pwmN`. Zawsze w tej kolejności, bo `pwmN` przyjmuje zapis tylko w trybie ręcznym. |
-| B3 | **Powrót do automatu (`pwmN_enable = 2`)** dla każdego kanału w trybie ręcznym ustawionym przez pomocnika: (a) przy normalnym zakończeniu (SIGTERM; z bezczynności pomocnik w tym stanie się nie kończy); (b) przy awarii (panic z `panic = "abort"`, SIGKILL, OOM, przekroczenie watchdoga). Wtedy przywraca `ExecStopPost=baseboard-helper --restore-auto`, które czyta dziennik B2 i nie potrzebuje D-Bus; (c) *usunięte w 0.6* (przed uśpieniem; zastępuje je B12, D13); (d) przed wyłączeniem i restartem (`PrepareForShutdown`); (e) po przekroczeniu progu awaryjnego (B4, najpierw 100 %, automat po zdjęciu blokady, D48); (f) po błędzie odczytu temperatury lub obrotów; (g) po ponownym pojawieniu się urządzenia hwmon (przeładowanie modułu, D49): kanały z dziennika B2 w trybie ręcznym wracają do automatu, a krzywe pomocnik porównuje z migawką B18 i z tym, co sam zapisał, bez nadpisywania (różne → `ControlLost: external-change`, w każdym razie `ControlLost: driver-reloaded` dla kanałów z dziennika). Aktualizacja pakietu uruchamia pomocnika ponownie, czyli przechodzi przez (a) (D50). **Krzywych w EC B3 nie cofa:** działają same, są bezpieczne z założenia (B14) i do restartu komputera zostają (D4). Po awarii pomocnik **nie** wznawia trybu ręcznego sam. Aplikacja pokazuje komunikat i czeka na decyzję użytkownika. |
-| B4 | **Próg awaryjny** (D48). Gdy temperatura z listy progów przekroczy próg w 3 kolejnych odczytach (temperatura procesora: osiągnie go, ≥ 95 °C, bo procesor przy Tjmax dławi się i temp1 może stanąć dokładnie na progu), pomocnik od razu ustawia **wszystkie** kanały w trybie ręcznym ustawionym przez Baseboard na 100 % (tryb ręczny, 255) i włącza blokadę zapisaną w `/run/baseboard/emergency`, która trwa po wyjściu i restarcie pomocnika. Do jej zdjęcia trzeba jawnej akcji (`AcknowledgeEmergency`), a temperatura musi spaść o co najmniej 10 °C poniżej progu; po zdjęciu te kanały przechodzą w automat. Wartość nieodczytywalna lub niewiarygodna (< 0 °C, > 125 °C, brak pliku) przez 3 odczyty działa jak przekroczenie progu. Kanały z krzywą w EC już są w automacie: krzywe procesora i pompy osiągają 100 % najpóźniej na progu (B14), krzywe wentylatorów systemowych nie muszą (D19), a B4 ich nie zmienia. Pełne wypełnienie od razu, a nie automat, bo w automacie wyjście dochodzi do celu stopniowo (pomiar wyżej: kilkadziesiąt sekund do 100 %; pompa: O15). |
+| B2 | **Dziennik.** Przed pierwszą zmianą kanału pomocnik zapisuje w `/run/baseboard/claimed` klucz kanału, numer `pwmN`, urządzenie i rodzaj zmiany (`manual`, `curve`, `source`; D110), a przed pierwszą zmianą krzywej lub źródła także krzywą pierwotną (B18). Dopiero potem pisze do sysfs. Tryb ręczny: najpierw `pwmN_enable = 1`, potem `pwmN`. Zawsze w tej kolejności, bo `pwmN` przyjmuje zapis tylko w trybie ręcznym. |
+| B3 | **Powrót do automatu (`pwmN_enable = 2`)** dla każdego kanału w trybie ręcznym ustawionym przez pomocnika: (a) przy normalnym zakończeniu (SIGTERM; z bezczynności pomocnik w tym stanie się nie kończy); (b) przy awarii (panic z `panic = "abort"`, SIGKILL, OOM, przekroczenie watchdoga). Wtedy przywraca `ExecStopPost=baseboard-helper --restore-auto`, które czyta dziennik B2 i nie potrzebuje D-Bus; (c) *usunięte w 0.6* (przed uśpieniem; zastępuje je B12, D13); (d) przed wyłączeniem i restartem (`PrepareForShutdown`); (e) po przekroczeniu progu awaryjnego (B4, najpierw 100 %, automat po zdjęciu blokady, D48); (f) po trzech z rzędu nieudanych odczytach temperatury z progiem (brak odczytu albo < 0 °C) albo obrotów kanału sterowanego; pojedynczy błąd to ponowienie (D116); (g) po ponownym pojawieniu się urządzenia hwmon (przeładowanie modułu, D49): kanały z dziennika B2 w trybie ręcznym wracają do automatu, a krzywe pomocnik porównuje z migawką B18 i z tym, co sam zapisał, bez nadpisywania (różne → `ControlLost: external-change`, w każdym razie `ControlLost: driver-reloaded` dla kanałów z dziennika). Aktualizacja pakietu uruchamia pomocnika ponownie, czyli przechodzi przez (a) (D50). **Krzywych w EC B3 nie cofa:** działają same, są bezpieczne z założenia (B14) i do restartu komputera zostają (D4). Po awarii pomocnik **nie** wznawia trybu ręcznego sam. Aplikacja pokazuje komunikat i czeka na decyzję użytkownika. |
+| B4 | **Próg awaryjny** (D48). Gdy temperatura z listy progów przekroczy próg w 3 kolejnych odczytach (temperatura procesora: osiągnie go, ≥ 95 °C, bo procesor przy Tjmax dławi się i temp1 może stanąć dokładnie na progu), pomocnik od razu ustawia **wszystkie** kanały w trybie ręcznym ustawionym przez Baseboard na 100 % (tryb ręczny, 255) i włącza blokadę zapisaną w `/run/baseboard/emergency`, która trwa po wyjściu i restarcie pomocnika. Do jej zdjęcia trzeba jawnej akcji (`AcknowledgeEmergency`), a każdy czujnik z progiem musi być odczytany i co najmniej 10 °C poniżej swojego progu (D102); po zdjęciu te kanały przechodzą w automat. Do zdjęcia pomocnik nie przyjmuje ani trybu ręcznego, ani automatu na żądanie (D103). Po ponownym starcie pomocnika w czasie blokady kanały są już w automacie (B3) i w nim zostają, a blokada tylko zabrania trybu ręcznego (D108). Blokadę wywołuje tylko temperatura zmierzona: odczyt powyżej 125 °C liczy się jako przekroczenie progu, a brak odczytu i wartość poniżej 0 °C to B3 f, bez blokady (D116). Nieudany odczyt nie zeruje licznika przekroczeń, zeruje go tylko udany odczyt poniżej progu. Trzy nieudane odczyty w czasie blokady: kanały na 100 % wracają do automatu, a blokada zostaje i zabrania trybu ręcznego. Nie znamy wtedy temperatury, więc oddajemy kanał krzywej BIOS-u, bo nie mamy podstaw ani do 100 %, ani do trzymania kanału. **Cudza zmiana w czasie blokady** (D117): na kanałach, które blokada ustawiła na 100 %, B4 ma pierwszeństwo przed B10. Pomocnik wymusza 100 % jeszcze przez trzy przegrane rundy, potem oddaje kanał do automatu i, dopóki temperatura jest powyżej progu, co 10 s przywraca automat; poniżej progu przestaje. Kanałów przejętych wcześniej przez inny program ani kanałów po ponownym starcie pomocnika nie przejmuje. **Zasięg** (D85): tylko kanały w trybie ręcznym ustawionym przez Baseboard, w 0.3.0 SYS_FAN1–4; CPU_FAN1 jest poza blokadą, a jego wysokie obroty biorą się z krzywej BIOS-u, nie z zapisu Baseboard (§3.5.5). Kanałów w automacie B4 nie zmienia: idą za swoją krzywą. Krzywe zapisane przez Baseboard dla procesora i pompy muszą osiągać 100 % najpóźniej na progu (B14), dla wentylatorów systemowych nie muszą (D19), a krzywych BIOS-u Baseboard nie ocenia i niczego dla nich nie gwarantuje. Pełne wypełnienie od razu, a nie automat, bo w automacie wyjście dochodzi do celu stopniowo (pomiar wyżej: kilkadziesiąt sekund do 100 %; pompa: O15). |
 | B5 | **Minimalne wypełnienie** w jednostkach 0–255, przeliczone z procentów z obcięciem jak w BIOS-ie (§3.5, D20): CPU co najmniej 30 % (76), pompa co najmniej 50 % (127) (§6.3). Dotyczy trybu ręcznego i **każdego punktu krzywej**. Za niskie żądanie trybu ręcznego pomocnik podnosi do minimum i zwraca faktycznie ustawioną wartość; krzywą odrzuca (B7). W kodzie są stałe dolne granice, przeliczone tak samo (CPU 20 % = 51, pompa 40 % = 102). Profil może je tylko podnieść, więc nawet błędny profil nie zejdzie niżej. Sterownik minimum nie ma, więc to jedyna ochrona. |
 | B6 | **Pompa nigdy nie staje.** Żądanie 0 dla roli `pump`, w trybie ręcznym albo w punkcie krzywej, kończy się błędem `InvalidArgument`, a nie podniesieniem do minimum, żeby interfejs nie sugerował, że pompę można zatrzymać. Interfejs nie ma też przełącznika „zatrzymaj”. Złącze pompy traktujemy jak pompę, także gdy podłączono do niego zwykły wentylator. |
 | B7 | **Walidacja wejścia.** Tylko klucze kanałów z profilu, które mają potrzebną możliwość (§5.5.2). Krzywa w EC ma dokładnie tyle punktów, ile podaje sterownik (dziś 7); temperatury niemalejące (D31) w zakresie 0–100 °C, wypełnienie niemalejące, każdy punkt co najmniej minimum B5. Pomocnik **nie polega** na przycinaniu przez sterownik: krzywą spoza reguł odrzuca (`InvalidArgument`). Źródło temperatury tylko z listy temperatur EC w profilu (M2c). **Wyjątek:** krzywa pierwotna (B18) i powrót w B17(b) nie przechodzą tej walidacji. |
-| B8 | **Łagodne zmiany.** Tryb ręczny: zapis najwyżej raz na sekundę na kanał i tylko przy zmianie o co najmniej 1 jednostkę; suwak w interfejsie łączy zmiany. Zmiana wypełnienia najwyżej o 10 p.p. na sekundę w dół; w górę bez limitu. Krzywa: jeden zapis planu na żądanie użytkownika, najwyżej raz na 2 s na kanał. W automacie EC sam wygładza wyjście (pomiar wyżej). |
+| B8 | **Łagodne zmiany.** Tryb ręczny: zapis najwyżej raz na sekundę na kanał i tylko przy zmianie o co najmniej 1 jednostkę; suwak w interfejsie łączy zmiany. Zmiana wypełnienia najwyżej o 10 p.p. na sekundę w dół (25 jednostek, także przy pierwszym przejęciu kanału, D114); w górę bez limitu. Krzywa: jeden zapis planu na żądanie użytkownika, najwyżej raz na 2 s na kanał. W automacie EC sam wygładza wyjście (pomiar wyżej). |
 | B9 | **Sterowanie tylko na znanym sprzęcie:** profil pasuje do płyty (łącznie z rewizją PCB), urządzenie hwmon ma oczekiwaną nazwę, a kanał ma potrzebną możliwość z atrybutów (§5.5.2). Bez profilu pomocnik niczym nie steruje (`NotSupported`). Zapis na kanale, którego zapisu nie sprawdzono na sprzęcie, zależy od D16. |
-| B10 | **Weryfikacja i cudze zmiany.** Po zapisie trybu pomocnik odczytuje `pwmN_enable`, po zapisie wypełnienia ręcznego `pwmN` (zmiana jest natychmiastowa), po zapisie krzywej wszystkie punkty, które porównuje z planem. Jeśli odczyt trybu albo wypełnienia się nie zgadza, kanał wraca do automatu (`ControlLost: read-back-failed`). Niezgodna krzywa → B17. Pętla nadzoru i każde wywołanie D-Bus porównują stan kanałów zmienionych przez Baseboard z tym, co ustawił. Tryb zmieniony przez inny program albo krzywa inna niż zapisana (bez uśpienia po drodze) → pomocnik przestaje sterować kanałem i go **nie** nadpisuje (`ControlLost: external-change`). |
-| B11 | **Zatrzymany wentylator.** Gdy kanał `cpu` lub `pump` pokazywał wcześniej obroty, a przy wypełnieniu ≥ minimum spadnie do 0 rpm na 5 s, wszystkie kanały w trybie ręcznym ustawionym przez Baseboard wracają do automatu (`ControlLost: stall`) i pojawia się ostrzeżenie. „Wypełnienie” to odczyt `pwmN`, a nie cel, bo w automacie wyjście dochodzi do celu stopniowo. |
+| B10 | **Weryfikacja i cudze zmiany.** Po zapisie trybu pomocnik odczytuje `pwmN_enable`, po zapisie wypełnienia ręcznego `pwmN` (zmiana jest natychmiastowa, ale odczyt dopiero po co najmniej 1,1 s, bo wcześniej sterownik oddaje z pamięci podręcznej wartość właśnie zapisaną, D106), po zapisie krzywej wszystkie punkty, które porównuje z planem. Jeśli odczyt trybu albo wypełnienia się nie zgadza, kanał wraca do automatu (`ControlLost: read-back-failed`). Niezgodna krzywa → B17. Pętla nadzoru i każde wywołanie D-Bus porównują stan kanałów zmienionych przez Baseboard z tym, co ustawił. Tryb zmieniony przez inny program albo krzywa inna niż zapisana (bez uśpienia po drodze) → pomocnik przestaje sterować kanałem i go **nie** nadpisuje (`ControlLost: external-change`). Samo `pwmN` inne niż zapisane to też cudza zmiana, po dwóch kolejnych krokach (D107). Wyjątek: kanał, który blokada awaryjna ustawiła na 100 % (B4, D117). |
+| B11 | **Zatrzymany wentylator.** Gdy kanał `cpu` lub `pump` pokazywał wcześniej obroty, a przy wypełnieniu ≥ minimum spadnie do 0 rpm na 5 s, wszystkie kanały w trybie ręcznym ustawionym przez Baseboard wracają do automatu (`ControlLost: stall`) i pojawia się ostrzeżenie. „Wypełnienie” to odczyt `pwmN`, a nie cel, bo w automacie wyjście dochodzi do celu stopniowo. Nieudany odczyt obrotów nie jest zerem i nie zeruje czasu (trzy z rzędu: B3 f, D116). |
 | B12 | **Po wybudzeniu** pomocnik czeka 5 s i porównuje stan kanałów z tym, co ustawił: tryb ręczny i wypełnienie, krzywą, źródło. Zgodne → nic (sterownik odtworzył stan). Niezgodne → ponowne nałożenie z weryfikacją B10 (sterownik bez odtwarzania); gdy się nie uda, automat i krzywa pierwotna (`resume-failed`). Pomocnik nie zakłada, że sterownik odtwarza stan, bo po atrybutach tego nie widać. Ustawienia nie przeżywają restartu komputera (D4). |
 | B13 | **Watchdog systemd.** Pętla nadzoru wysyła `WATCHDOG=1`. Jej zawieszenie kończy się zabiciem procesu i krokiem B3(b). |
 | B14 | **Krzywe w EC działają bez nadzoru**, więc każda krzywa zapisywana na żądanie użytkownika musi być bezpieczna sama w sobie. **Role `cpu` i `pump`:** każdy punkt spełnia B5 i B6, a wypełnienie 255 (100 %) jest osiągnięte najpóźniej przy temperaturze progu awaryjnego źródła tej krzywej (B4); źródło bez progu w profilu → zapis krzywej odrzucony (`NotSupported`). **Pozostałe role (`sys`, `aux`):** wystarczy krzywa poprawna według B7 (niemalejąca, w zakresie), bez wymogu 100 % na progu (D19). Na MS-7E61 źródłem wszystkich krzywych BIOS-u jest temp1, czujnik procesora (próg 95 °C). Krzywej pierwotnej B14 nie dotyczy (B18). |
@@ -299,7 +479,7 @@ Zasady obowiązują od M2b (pierwszy zapis przez pomocnika). Testy odwołują si
 
 **Ryzyko szczątkowe:** jeśli zawiesi się całe jądro, EC dalej wykonuje ostatni tryb, bo sam nie ma watchdoga. W trybie ręcznym oznacza to stałe wypełnienie aż do restartu, w automacie ostatnią krzywą. Tak samo między wyładowaniem a ponownym załadowaniem modułu: pomocnik bez sterownika niczego nie zapisze (sterownik z `hwmon-next` przy wyładowaniu sam przywraca automat, starsze nie). Dlatego minimum B5 i zasada B14 są twarde. Sytuacje szczególne (awaria pomocnika, zamknięcie aplikacji, uśpienie, wyłączenie, przeładowanie modułu, aktualizacja i odinstalowanie pakietu) i to, czego nie da się sprawdzić w pełni: §7 M2, M2.5.
 
-**Progi awaryjne** (wartości wstępne, do weryfikacji testami obciążeniowymi w M2b). Administrator może je obniżyć w `/etc/baseboard/`, aplikacja nie może ich zmienić.
+**Progi awaryjne** (wartości wstępne, do weryfikacji testami obciążeniowymi w M2b). Administrator może je obniżyć w `/etc/baseboard/` (wyższe niż w profilu z pakietu są pomijane, D109), aplikacja nie może ich zmienić.
 
 | Czujnik | Źródło | Próg |
 |---|---|---|
@@ -501,19 +681,27 @@ Według poziomu sterownika, wydania (D47) i tego, czy jest pomocnik. Flatpak wyg
 |---|---|---|---|---|
 | Przegląd | obroty; wypełnienie procesora, pompy i wentylatora dodatkowego; SYS 1–4 bez wypełnienia | obroty i wypełnienie wszystkich złączy; tryb ręczny w podtytule, automat bez dopisku (D59) | jak `manual` | jak `manual` |
 | Wentylatory, 0.2.0 (sam podgląd, bez pomocnika) | pod dużą temperaturą procesora zdanie „Ten system na razie tylko odczytuje wentylatory. Sterowanie pojawi się w jednej z przyszłych wersji Linuksa.” z linkiem „Stan w jądrze” (strona projektu), bez numeru wersji jądra (D60, D62); lista z obrotami i wypełnieniem tam, gdzie jest, bez wykresów | lista z obrotami i wypełnieniem, tryb ręczny jako „Ręcznie”, bez wykresu; stopka „Baseboard na razie tylko pokazuje ustawienia wentylatorów z BIOS-u.” (D62) | jak `manual`, z małym wykresem krzywej w wierszu i stroną „Szczegóły krzywej” | jak `manual+curve-view` |
-| Wentylatory od 0.3.0, bez pomocnika | jak w 0.2.0 (przeszkodą jest sterownik) | informacja „Podgląd bez sterowania” z „Jak zainstalować” (miejsce w układzie D62 do zaprojektowania); lista jak w 0.2.0 | jak obok | jak obok |
-| Wentylatory od 0.3.0, z pomocnikiem | jak w 0.2.0; pomocnik startuje tylko na odczyt właściwości | przełącznik „Automat BIOS / Ręczny” | to samo; krzywe w podglądzie z dopiskiem, że edycja wymaga nowszego sterownika | od 0.4.0 przełącznik „Automat BIOS / Ręczny / Krzywa” i edytor; w 0.3.0 jak `manual+curve-view`; wybór źródła z `curves+source` dopiero w M2c (D17) |
+| Wentylatory od 0.3.0, bez pomocnika | jak w 0.2.0 (przeszkodą jest sterownik) | nad listą pasek „Żeby ustawiać obroty, zainstaluj pomocnika systemowego” z „Jak zainstalować” (D93); lista jak w 0.2.0 | jak obok | jak obok |
+| Wentylatory od 0.3.0, z pomocnikiem | jak w 0.2.0; pomocnik startuje tylko na odczyt właściwości | na stronie wentylatora przełącznik „Automat BIOS / Ręczny”; stopka listy „Otwórz wentylator systemowy, żeby ustawić jego obroty.”, gdy jest co najmniej jeden sterowalny (D94) | to samo; krzywe w podglądzie z dopiskiem, że edycja wymaga nowszego sterownika | od 0.4.0 przełącznik „Automat BIOS / Ręczny / Krzywa” i edytor; w 0.3.0 jak `manual+curve-view`; wybór źródła z `curves+source` dopiero w M2c (D17) |
 | Baner „Zmiany działają także po zamknięciu aplikacji, do restartu komputera” | nigdy | gdy któryś kanał jest w trybie ręcznym ustawionym przez Baseboard | jak `manual` | jak `manual` albo gdy któryś kanał ma krzywą inną niż pierwotna |
 | Strona System, poziom obsługi | „Sterowanie wentylatorami niedostępne” z tym samym zdaniem co wyżej, bez ikony ostrzeżenia (D60, D66) | „Tryb ręczny” | „Tryb ręczny i podgląd krzywych” | „Krzywe w kontrolerze płyty”; przy `curves+source` „Krzywe w kontrolerze płyty z wyborem temperatury” |
 
 Złącze bez wpisu w `tested_writes` (na MS-7E61 pompa, D52, a w 0.3.0 także wentylator procesora, D85) ma zamiast przełącznika ramkę „Tylko podgląd: złącza nie sprawdzono na tej płycie.”. Nieistniejące `pwm3` jest w każdym przypadku tylko do odczytu. Wentylator dodatkowy (EZ Conn (JAF_1), `pwm4`) jest tylko do odczytu, dopóki sterownik nie obejmie tego kanału (`pwm4_enable`) i zapis nie zostanie sprawdzony na sprzęcie (D32). Oba z wyjaśnieniem.
+
+Stany od 0.3.0 (runda projektu, D87–D95):
+- wentylator systemowy w trybie ręcznym ma pełny zakres 0–100 %; 0 % go zatrzymuje i nie jest ostrzeżeniem (D88);
+- wentylator systemowy, który kręcił się i stanął przy wypełnieniu powyżej zera, ma w wierszu „Stoi” w zwykłym kolorze, bez paska u góry (D90); pasek i kolor ostrzeżenia tylko przy wentylatorze procesora (D65);
+- blokada awaryjna to pasek ostrzeżenia; po zdjęciu kanały są w automacie, a tryb ręczny włącza tylko użytkownik (D91). Czerwony pasek tylko przy utracie połączenia z pomocnikiem;
+- blokada bez odczytu temperatury ma osobny pasek z powodem, dla którego nie można jej zdjąć (D118, §3.5.6);
+- konto bez prawa administratora dostaje ten sam komunikat co po anulowaniu hasła (D92);
+- okno „Jak zainstalować”: polecenie instalacji, a usuwanie i instalacja ze źródeł w zwiniętych sekcjach (D93).
 
 #### 5.5.4 Strona Wentylatory
 
 Wygląd według zaakceptowanych makiet (D45; układ strony od 0.2.0 według D62): szczegóły wiersza, wykresu, edytora, stanów, ruchu i dostępności oraz realizacja w GTK4 w §7 M2, M2.4. Tu zasady zachowania.
 
 - **Karta „Procesor” (D67):** ta sama karta co na Przeglądzie (temperatura, historia 5 minut z zakresem, wentylator procesora, „Najwyższa od uruchomienia”), która niczego nie otwiera; pod faktami zawsze zarezerwowane zdanie „Wentylatory przyspieszają”, widoczne, gdy któryś wentylator dochodzi do wyższego celu (D62). W szerokim i gęstszym oknie (§5) karta stoi po lewej, a lista po prawej, obie od tej samej wysokości; węziej karta nad listą. Próg awaryjny jest na stronie „Szczegóły krzywej”. Nad listą pasek „Wentylator procesora stoi” z opisem „Kręcił się wcześniej, a od co najmniej 10 s ma 0 rpm.”, a w wierszu wentylatora stan „Stoi” w kolorze ostrzeżeń (D65).
-- **Wiersz wentylatora:** nazwa z profilu (§6.2), stan zwykłymi słowami, mały wykres krzywej z punktem pracy, obroty i wypełnienie w %; oznaczenie złącza, minimum, tryb i cel szczegółowo na stronie „Szczegóły krzywej”, którą otwiera wiersz (D62). Tryb widać na liście tylko, gdy nie jest automatyczny. Etykiety „Krzywa z BIOS-u” nie ma. Przełącznik trybu (AdwToggleGroup) i „Edytuj krzywą” z M2b dostaną miejsce w układzie D62 przed 0.3.0.
+- **Wiersz wentylatora:** nazwa z profilu (§6.2), stan zwykłymi słowami, mały wykres krzywej z punktem pracy, obroty i wypełnienie w %; oznaczenie złącza, minimum, tryb i cel szczegółowo na stronie „Szczegóły krzywej”, którą otwiera wiersz (D62). Tryb widać na liście tylko, gdy nie jest automatyczny. Etykiety „Krzywa z BIOS-u” nie ma. Przełącznik trybu (AdwToggleGroup) i suwak nie stoją w wierszu, tylko na stronie wentylatora („Szczegóły krzywej”, D87), z jednym zdaniem o wybranym trybie pod przełącznikiem.
 - **Tryby w interfejsie a sterownik** (D11):
 
   | Przełącznik | `pwmN_enable` | Krzywa w EC |
@@ -523,15 +711,15 @@ Wygląd według zaakceptowanych makiet (D45; układ strony od 0.2.0 według D62)
   | Krzywa | 2 | zmieniona przez użytkownika |
 
   „Krzywa” jest widoczna tylko przy `curve-write`. Przy samym `curve-read` wiersz w automacie pokazuje krzywą z EC do podglądu.
-- **Ręczny:** zamiast wykresu duża wartość wypełnienia i suwak z dolną granicą równą minimum (B5). Zakres poniżej minimum jest zakreskowany. Zmiana działa od razu.
-- **Krzywa:** „Edytuj krzywą” otwiera podstronę (AdwNavigationPage) z edytorem:
-  - dokładnie tyle punktów, ile podaje sterownik (7). Ostatnie punkty mogą być kopią poprzedniego, tak jak BIOS wypełnia punkty 5–7 przy czterech poziomach;
+- **Ręczny:** zamiast wykresu duża wartość wypełnienia i suwak z dolną granicą równą minimum (B5); wentylatory systemowe minimum nie mają, więc suwak idzie od 0 % (D88). Zakres poniżej minimum jest zakreskowany. Zmiana działa od razu. Pod spodem krzywa z kontrolera, z dopiskiem „Nieużywana w trybie ręcznym” (D87).
+- **Krzywa (0.4.0):** edytor jest na tej samej stronie wentylatora, nie na osobnej podstronie (D89); w 0.3.0 nie ma trzeciej pozycji przełącznika, uchwytów, pól ani dolnego paska:
+  - zawsze 7 punktów, bo tyle mają sterownik i kontroler; punktów się nie dodaje ani nie usuwa (D89). Ostatnie punkty mogą być kopią poprzedniego, tak jak BIOS wypełnia punkty 5–7 przy czterech poziomach;
   - temperatury i wypełnienia niemalejące. Edytor nie pozwala zapisać krzywej łamiącej B5, B6, B7 i B14 (dla procesora i pompy 100 % najpóźniej na progu awaryjnym źródła; dla wentylatorów systemowych bez tego wymogu, D19);
   - **krzywa z EC, która łamie zasady** (np. pierwotna z BIOS-u, §6.3): edytor otwiera się i pokazuje ją bez zmian. Punkt, który trzeba zmienić, ma na wykresie kolor i znak ostrzeżenia, a w swoim wierszu listy tekst, np. „Ustaw co najmniej 30 %” albo „Przy 95 °C wymagane 100 %”. „Zastosuj” jest nieaktywne, dopóki krzywa nie spełni zasad. Edytor sam niczego nie poprawia;
-  - wartości punktów zmienia się przeciąganiem, klawiaturą na wykresie albo w polach listy (przyciski i wpisywanie);
+  - wartości punktów zmienia się przeciąganiem, klawiaturą na wykresie albo w liście: kliknięta wartość daje się wpisać, a strzałki ma tylko zaznaczony punkt (D89);
   - źródło temperatury tylko do podglądu (nazwa jak w Przeglądzie); wybór dopiero przy `source-write` (M2c, D17);
   - wykres z bieżącym punktem pracy, wartościami poza skrajnymi punktami i progiem awaryjnym źródła;
-  - „Zastosuj” wysyła krzywą do pomocnika (polkit, D3), „Cofnij zmiany” wraca do krzywej z EC, „Przywróć krzywą BIOS” do pierwotnej (B18);
+  - „Zastosuj” wysyła krzywą do pomocnika (polkit, D3), „Cofnij zmiany” wraca do krzywej z EC (oba na dolnym pasku), „Przywróć krzywą BIOS” do pierwotnej (B18, w menu strony, D89);
   - po zastosowaniu dopisek, że wentylator dochodzi do nowego wypełnienia stopniowo; bez liczby, dopóki O15 nie da pomiaru dla wszystkich kanałów.
 - **Kanał w trybie ręcznym:** zapis krzywej nie zmienia wypełnienia. „Zastosuj” ustawia więc także automat (`activate`), o czym edytor mówi przed zapisem.
 - **Baner (AdwBanner)** „Zmiany działają także po zamknięciu aplikacji, do restartu komputera” (D4) z przyciskiem „Przywróć automat BIOS” (`SetAllAuto`: krzywe pierwotne i automat na wszystkich kanałach zmienionych przez Baseboard). To jedyny komunikat o czasie działania zmian. Kiedy jest widoczny: §5.5.3; widać go także na podstronie krzywej. Pasek nagłówka nie ma osobnego przycisku.
@@ -757,8 +945,8 @@ Domyślna krzywa CPU z BIOS-u łamie minimum B5. Krzywą pierwotną aplikacja pr
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 250 słów, bez przebiegu prac, który jest w historii gita):
 - **Wydane:** 0.1.0 (M1; Flatpak w repozytorium flatpak.bojanowski.me; strona projektu); 0.2.0 (2026-11-14, M2a, D70; tag `v0.2.0` na `975456a`); 0.2.1 (2026-11-16, zakres D76, D77–D79; tag `v0.2.1` na `218a403`, w repozytorium Flatpak `5c4a220`); 0.2.2 (2026-11-27): podpisany tag `v0.2.2` na `befdcbe`, wydanie na GitHubie z pakietem `.flatpak` (SHA-256 `a1e6fbcf1d3fb843ca32d963714464136caa0da9ac5126ec0e37560d5917567a`), w repozytorium Flatpak commit `3d54e69` (Baseboard `43785b2eedc1`, opis repozytorium ogólny, D71). W nim wykresy historii w jednej skali 0–100 °C z limitem części, rosnące z oknem, procesor AMD bez przerw po ukryciu okna (D80, D81), zakres obrotów na kafelku w jednym wierszu (D82), nowe zrzuty (D83); pomiar CPU spełnia D29 (0,29–0,40 %).
-- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Następne: runda projektu sterowania (D86), pomocnik.
-- **Otwarte na 0.3.0:** pomocnik `baseboard-helper` (COPR) i tryb ręczny, CPU_FAN1 tylko do odczytu (D85); polskie powody błędów libsensors (D76); okres pętli pomocnika (1 s, własne odczyty); nowe zrzuty z kompozytorem (D75).
+- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Opis interfejsu D-Bus pomocnika gotowy (§3.5, D99–D118). Następne: krok 7, potem 8 i 9; wygląd według D87–D95.
+- **Otwarte na 0.3.0:** pomocnik `baseboard-helper` (COPR) i tryb ręczny, CPU_FAN1 tylko do odczytu (D85); polskie powody błędów libsensors (D76, D95); nowe zrzuty z kompozytorem (D75).
 - **Później:** znak towarowy w bazach (D1, D79); `fans::driver::read` czeka na `GetState` pomocnika (M2b, lista wyjątków w `tests/core-api-exceptions.txt`); `cargo deny` przy zgłoszeniu na Flathub (F3); edytor krzywych (0.4.0), M2c (łatka 5 w `hwmon-next` od 2026-11-28, czeka dowód sprzętowy), M3–M5.
 
 Każdy etap kończy się, gdy spełnia swoje kryteria oraz wspólne wymagania z §8.
@@ -882,7 +1070,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 |---|---|---|---|
 | 7 | Crate `helper` (binarka `baseboard-helper`): aktywacja D-Bus, jednostka systemd z utwardzeniem (§3.3), polityka magistrali, akcje polkit tłumaczone przez `msgfmt`, właściwości z §3.5, `GetChannels`, `GetState`; profile tylko z katalogów systemowych; opcja meson do budowania i instalacji samego pomocnika. | testy na prywatnej magistrali z atrapą polkit; `systemd-analyze security` ≤ 5,0 | instalacja pomocnika (`meson install` z `sudo`), odczyt właściwości przez `busctl`; razem z instalacją gotowe polecenie pełnego odinstalowania i lista plików, które instalacja zostawia w systemie (z dziennika instalacji meson, do tego `/run/baseboard` i profil testowy w `/etc/baseboard`), sprawdzone przed pakietem RPM, żeby nie trafił na resztki (D86) |
 | 8 | Klient w aplikacji: wykrycie pomocnika (`ServiceUnknown`, `AccessDenied` od pośrednika Flatpaka, brak odpowiedzi), `ApiVersion`, `ProfileDigest`; wiersz „Pomocnik systemowy” na stronie System i wersja w tekście do schowka; `--system-talk-name` w manifeście; stany „brak pomocnika”, „Flatpak bez uprawnienia”, „starszy pomocnik”, „inny profil”. | testy z atrapą pomocnika na prywatnej magistrali; zrzuty stanów | Flatpak z gałęzi `devel` w osobnym katalogu Flatpak: wykrycie pomocnika i jego braku |
-| 9 | Pakiet: `packaging/rpm/baseboard.spec` z podpakietami `baseboard-helper` (pomocnik, jednostka, pliki D-Bus i polkit, profile) i `baseboard` (aplikacja natywna), zależności Rust przez `cargo vendor`, skryptlety z D50; budowanie `rpmbuild`, potem COPR. | `rpmlint`; instalacja, aktualizacja i odinstalowanie w kontenerze `podman` z systemd bez śladów, uruchamiane automatycznie, bez instalacji na komputerze właściciela (D86) | instalacja RPM (`sudo`), projekt w COPR (konto właściciela) |
+| 9 | Pakiet: `packaging/rpm/baseboard-helper.spec` (pomocnik, jednostka, pliki D-Bus i polkit, profile; D96), zależności Rust przez `cargo vendor`, skryptlety z D50; budowanie `rpmbuild`, potem COPR. | `rpmlint`; instalacja, aktualizacja i odinstalowanie w kontenerze `podman` z systemd bez śladów, uruchamiane automatycznie, bez instalacji na komputerze właściciela (D86) | instalacja RPM (`sudo`), projekt w COPR (konto właściciela) |
 
 *Tryb ręczny (wydanie 0.3.0):*
 
@@ -892,7 +1080,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 | 11 | Pętla nadzoru: B4 (z D48, blokada w `/run/baseboard`), B11, B13, B12, B3 d (`PrepareForShutdown` z blokadą opóźniającą logind), B3 f, B3 g (D49), sygnały. | testy wstrzykiwania błędów, atrapa logind na prywatnej magistrali, zawieszenie pętli i watchdog | – |
 | 12 | Interfejs trybu ręcznego: przełącznik (2 albo 3 pozycje), suwak z minimum, baner i „Przywróć automat BIOS”, wszystkie stany z `makiety/wentylatory-stany.html`. | zrzuty zgodne z makietą stanów; testy modelu widoku | – |
 | 13 | Testy na sprzęcie, w tej kolejności: SYS_FAN1; SYS_FAN2–4 (po każdym wpis w `tested_writes`, D16; CPU_FAN1 w 0.3.0 bez testu i tylko do odczytu, D85); drogi zakończenia B3; S3; próg obniżony do 50 °C; B11 z profilem testowym; zapis innym narzędziem; aktualizacja i odinstalowanie pakietu; przeładowanie modułu; polkit z Flatpaka (O19). | kryteria trybu ręcznego (M2.8) | wszystko w tym wierszu, każde za zgodą |
-| 14 | Domknięcie: README (instalacja pomocnika), strona, zrzuty trybu ręcznego (nowe, z kompozytorem: zaokrąglone rogi i cień; okno najwyżej 1000×700 według zaleceń Flathub; potem `build-aux/window-screenshots.py` dla strony i README, D75), wydanie 0.3.0 (aplikacja i pakiet `baseboard-helper`). W oknie 1000×700 Przegląd ma układ „jedna karta w rzędzie” i mieści niecałe dwie karty (stan po D80), więc pierwszy zrzut 0.3.0 właściciel wybiera z dwóch wariantów (Przegląd albo Wentylatory w trybie ręcznym) w rundzie projektu (D86). | kryteria trybu ręcznego | push, tag, wydanie, COPR, publikacja Flatpaka |
+| 14 | Domknięcie: README (instalacja pomocnika), strona, zrzuty trybu ręcznego (nowe, z kompozytorem: zaokrąglone rogi i cień; okno najwyżej 1000×700 według zaleceń Flathub; potem `build-aux/window-screenshots.py` dla strony i README, D75), wydanie 0.3.0 (aplikacja i pakiet `baseboard-helper`). W oknie 1000×700 Przegląd ma układ „jedna karta w rzędzie” i mieści niecałe dwie karty (stan po D80), więc pierwszy zrzut 0.3.0 to strona wentylatora w trybie ręcznym, z podpisem „Fans: a fixed speed, or the board’s own curve” na stronie projektu (D87). | kryteria trybu ręcznego | push, tag, wydanie, COPR, publikacja Flatpaka |
 
 *Edytor krzywych (wydanie 0.4.0, gdy zapis krzywych jest w `hwmon-next`, D47):*
 
@@ -900,7 +1088,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 |---|---|---|---|
 | 15 | Planer B16 i walidacja B7, B14 w `core`. | testy właściwościowe (M2.8) | – |
 | 16 | Pomocnik: `GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`, migawka B18, B17, `SetAllAuto` i `--restore-all` z krzywymi, B12 dla krzywych; `ApiVersion` 2. | testy z `ModelDriver`: przycinanie, `-EIO` w połowie planu, `-ETIMEDOUT`, nieudany powrót | – |
-| 17 | Edytor (podstrona): wykres z uchwytami, przeciąganie, klawiatura, lista punktów, tryb „Krzywa”, „Przywróć krzywą BIOS”, stany (niezapisane zmiany, błąd zapisu, krzywa łamiąca zasady, podgląd), okno „Odrzucić zmiany krzywej?”. Dwie uwagi do dużego wykresu ze zrzutów kroku 3 M2a (2026-11-11), rozwiązanie do zaprojektowania przy edytorze: uchwyt punktu przy 0 °C zasłania podpis osi wypełnienia (na prawdziwej krzywej CPU uchwyt 1 przy 48 % zakrywa „50 %”); w wąskim oknie uchwyty przy 85–95 °C i kółko progu awaryjnego przy 100 % nachodzą na siebie. | zrzuty zgodne z makietą; testy logiki edycji (ograniczenie do sąsiadów i do minimum, klawiatura, opis dla czytnika) | Orca na edytorze |
+| 17 | Edytor (na stronie wentylatora, D89): wykres z uchwytami, przeciąganie, klawiatura, lista punktów, tryb „Krzywa”, „Przywróć krzywą BIOS”, stany (niezapisane zmiany, błąd zapisu, krzywa łamiąca zasady, podgląd), okno „Odrzucić zmiany krzywej?”. Dwie uwagi do dużego wykresu ze zrzutów kroku 3 M2a (2026-11-11), rozwiązanie do zaprojektowania przy edytorze: uchwyt punktu przy 0 °C zasłania podpis osi wypełnienia (na prawdziwej krzywej CPU uchwyt 1 przy 48 % zakrywa „50 %”); w wąskim oknie uchwyty przy 85–95 °C i kółko progu awaryjnego przy 100 % nachodzą na siebie. | zrzuty zgodne z makietą; testy logiki edycji (ograniczenie do sąsiadów i do minimum, klawiatura, opis dla czytnika) | Orca na edytorze |
 | 18 | Testy na sprzęcie z modułem v1: `pwm16`, potem SYS 2–4 (krzywej CPU nie zapisujemy, D84); obroty pod obciążeniem idą za krzywą; S3 z krzywą; restart (po starcie krzywa BIOS-u); „Przywróć krzywą BIOS”; O17 opcjonalnie. | kryteria krzywych (M2.8) | wszystko w tym wierszu, każde za zgodą |
 | 19 | Domknięcie: zrzuty edytora, README i strona, wydanie 0.4.0; potem F3 według D51. | kryteria krzywych | push, tag, wydanie, COPR, publikacja |
 
@@ -936,7 +1124,7 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 
 **Szczegóły krzywej (D62):** jak w 0.2.0 przed D62 (duży wykres, punkty, źródło, jak działa krzywa), plus to, co zniknęło z listy: oznaczenie złącza w podtytule („CPU_FAN1”), legenda pod wykresem (strefa poniżej minimum złącza, próg awaryjny, punkt pracy, przedłużenie krzywej; łamana całymi pozycjami) i grupa „Złącze”: tryb („Automat BIOS”, „Ręczny”, „Nie udało się odczytać trybu”), minimum z opisem „Najniższe wypełnienie, jakie Baseboard dopuści” (gdy złącze je ma), „Złącza nie sprawdzono na tej płycie” i „Nie kręci się od uruchomienia aplikacji” (z opisem „Złącze może być puste.”). W trybie ręcznym strona pokazuje krzywą z kontrolera, punkt pracy na stałym wypełnieniu (bez celu, bo krzywa niczego wtedy nie ustawia) i w grupie „Złącze” wiersz „W trybie ręcznym krzywa nie działa” z opisem „Wentylator ma stałe wypełnienie, a krzywa zostaje w kontrolerze płyty.”. Lista punktów: równe kolejne punkty jako jeden wiersz z numerem „4–7” (czytnik ekranu: „Punkty od 4 do 7: 85 °C, 100 %.”), bez dopisku pod listą. Gdy odczyt krzywej się nie udał, w miejscu wykresu i punktów wiersz „Nie udało się odczytać krzywej” z opisem „Baseboard próbuje ponownie co 10 sekund.”; grupa „Złącze”, źródło i opis działania zostają. Bez ramki „podgląd”: jedyna informacja o wersji to na dole strony to samo zdanie co stopka listy („Baseboard na razie tylko pokazuje ustawienia wentylatorów z BIOS-u.”); w opisie działania krzywej „Baseboard nie musi przy tym działać.” (D66).
 
-**Do M2b:** baner (D4), przełącznik trybu (D11), tryb ręczny z suwakiem (B5), pompa ze sterowaniem (B6) i edytor mają w makietach jeszcze układ A (`wentylatory-krzywa.html`, `wentylatory-stany.html`); przed 0.3.0 dostaną projekt w układzie D62, w jednej rundzie razem z edytorem z 0.4.0 (D86).
+**Do M2b:** baner (D4), przełącznik trybu (D11), tryb ręczny z suwakiem (B5), pompa ze sterowaniem (B6) i edytor mają w `makiety/` jeszcze układ A (`wentylatory-krzywa.html`, `wentylatory-stany.html`). Projekt w układzie D62 przyjęty w rundzie (D87–D95), arkusze poza repozytorium; `makiety/` przerysowane przy wdrożeniu (kroki 12 i 17).
 
 **Wykres krzywej** (duży, na stronie „Szczegóły krzywej” i w edytorze; w wierszu listy mały, spokojny wykres opisany wyżej, D62):
 - Odcinki proste z zaokrąglonymi złączami, bo EC liczy wypełnienie liniowo między punktami (§4, model z kroku 2). Gładka krzywa (spline) pokazywałaby wypełnienia, których wentylator nigdy nie dostaje. Poniżej pierwszego i powyżej ostatniego punktu EC trzyma ich wypełnienie: linia przerywana. Pod krzywą gradient akcentu.
@@ -948,7 +1136,7 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 - Legenda pod dużym wykresem tylko dla oznaczeń, których wykres sam nie podpisuje: „Nowa krzywa” i „W kontrolerze teraz”, a w wąskim oknie punkt pracy. Bez krzywej w kontrolerze i z etykietą punktu pracy na wykresie legendy nie ma. Nic nie opiera się na samym kolorze: strefy mają wzór, linie różny wzór kreskowania, punkt łamiący zasadę znak.
 - Kolory (D55): krzywa, obszar i uchwyty w akcencie systemu (`accent_bg_color`, idzie za wyborem użytkownika; makiety z `?accent=…` pokazują inne akcenty libadwaita), numery i tekst akcentu w jego wersji tekstowej; punkt pracy w zieleni z ikony (#26a269 w jasnym stylu, #33d17a w ciemnym); próg w `error_color`, ostrzeżenia w `warning_color`, kreskowanie w kolorze tekstu. Przy zielonym akcencie punkt pracy odróżnia kształt (kropka z poświatą) i etykieta.
 
-**Edytor (podstrona):** tytuł nazwą złącza, podtytuł „SYS_FAN1 · niezapisane zmiany”, „· krzywa z BIOS-u” albo „· podgląd”; duży wykres z legendą; lista 7 punktów, w której każdą wartość zmienia się przyciskami albo wpisuje z klawiatury (`GtkSpinButton`); grupa „Źródło temperatury” (nazwa i kanał, kłódka, bez wartości, którą pokazuje wykres); grupa „Jak działa krzywa”; dolny pasek „Przywróć krzywą BIOS”, „Cofnij zmiany”, „Zastosuj” (w wąskim oknie przywracanie z podpisem w osobnej linii). Ramka u góry tylko tam, gdzie mówi coś, czego nie mówi podtytuł ani legenda: błąd zapisu („Kontroler płyty nie przyjął ustawień”), krzywa łamiąca zasady („Ta krzywa nie spełnia zasad Baseboard”, „Zastosuj” nieaktywne z wyjaśnieniem na dolnym pasku), podgląd („Edycja krzywych i wybór źródła wymagają nowszego sterownika jądra.”).
+**Edytor (na stronie wentylatora, D89):** tytuł nazwą złącza, podtytuł „SYS_FAN1 · niezapisane zmiany”; duży wykres z legendą; lista 7 punktów, w której kliknięta wartość daje się wpisać, a strzałki (`GtkSpinButton`) ma tylko zaznaczony punkt; grupa „Źródło temperatury” (nazwa i kanał, kłódka, bez wartości, którą pokazuje wykres); grupa „Jak działa krzywa”; dolny pasek „Cofnij zmiany”, „Zastosuj” (w wąskim oknie obok siebie, równej szerokości, „Zastosuj” po prawej jako przycisk główny, D98); w menu strony „Przywróć krzywą BIOS”. Ramka u góry tylko tam, gdzie mówi coś, czego nie mówi podtytuł ani legenda: błąd zapisu („Kontroler płyty nie przyjął ustawień”), krzywa łamiąca zasady („Ta krzywa nie spełnia zasad Baseboard”, „Zastosuj” nieaktywne z wyjaśnieniem na dolnym pasku), podgląd („Edycja krzywych i wybór źródła wymagają nowszego sterownika jądra.”).
 
 **Stany sterowania** (M2b; `wentylatory-stany.html` w układzie sprzed D62, każdy z wyglądem i tekstem; opis makiet w `makiety/OPIS.md`): sterownik bez sterowania; wersja 0.2.0 (sam podgląd); brak pomocnika; Flatpak bez uprawnienia do pomocnika (z poleceniem i przyciskiem kopiowania); pomocnik w starszej wersji; inna wersja profilu w pomocniku; sterownik bez podglądu krzywych (`manual`); sterownik bez zapisu krzywych (`manual+curve-view`); tryb ręczny z minimum; pompa ze sterowaniem (stałe ostrzeżenie B6); wentylator stoi (0 %, zamierzone, bez ostrzeżenia); wentylator stanął (B11, czerwona obwódka karty, ikona i tekst); złącze puste; krzywa zmieniona i niezapisana (okno „Odrzucić zmiany krzywej?” przy wyjściu z edytora); błąd zapisu w trybie ręcznym; dochodzenie do celu; blokada awaryjna (D48: pełne wypełnienie, „Zdejmij blokadę” aktywne po spadku o 10 °C, wiersz wraca po ponownym uruchomieniu aplikacji); inny program zmienił ustawienia (B10); pomocnik przestał działać; krótkie komunikaty (`AdwToast`: anulowana autoryzacja, zastosowana krzywa, powrót do automatu BIOS). Błędy bez kodów; szczegóły w dzienniku (B15). Na jednym ekranie żaden tekst nie powtarza informacji z innego miejsca tego ekranu.
 
@@ -982,15 +1170,15 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 | B3 a SIGTERM | 10 | `systemd-run` na sztucznym sysfs: SIGTERM → `pwmN_enable = 2` | `systemctl stop` przy trybie ręcznym, odczyt sysfs | – |
 | B3 b awaria | 10 | SIGKILL i SIGABRT (`panic = "abort"`) → `ExecStopPost=… --restore-auto` | `kill -KILL` i `kill -ABRT` pomocnika | OOM: tylko przez SIGKILL, tą samą drogą |
 | B3 d wyłączenie i restart | 11 | atrapa logind: `PrepareForShutdown(true)` → automat przed zwolnieniem blokady opóźniającej | wyłączenie i restart przy trybie ręcznym; dowodem jest wpis z poprzedniego uruchomienia (`journalctl -b -1 -u baseboard-helper`) | stanu sysfs po wyłączeniu nie da się odczytać, a po starcie BIOS i tak ustawia automat |
-| B3 e, f próg i błąd odczytu | 11 | wstrzykiwanie: przekroczenie progu, znikający plik, wartości niewiarygodne | próg obniżony w `/etc` do 50 °C i krótkie obciążenie | – |
+| B3 e, f próg i błąd odczytu | 11 | wstrzykiwanie: przekroczenie progu, znikający plik, wartości niewiarygodne; jeden i dwa błędy nic nie zmieniają, trzy z rzędu dają automat bez blokady, także w czasie blokady (D116) | próg obniżony w `/etc` do 50 °C i krótkie obciążenie | – |
 | B3 g przeładowanie modułu (D49, nowa) | 11 | sztuczny sysfs: urządzenie znika i wraca z `pwmN_enable = 1` → automat; krzywe porównane bez nadpisywania | `modprobe -r` i `modprobe` przy trybie ręcznym (`sudo`) | czas między wyładowaniem a załadowaniem jest bez nadzoru (ryzyko szczątkowe) |
-| B4 próg awaryjny | 11 | 3 kolejne odczyty, warunek z D48, histereza 10 °C, blokada przeżywa restart pomocnika (`/run/baseboard`), `AcknowledgeEmergency` odrzucone przed spadkiem | próg obniżony do 50 °C; prawdziwy próg 95 °C tylko w teście CPU (D53) | MOS 90 °C i System 80 °C na prawdziwym progu (nie przegrzewamy płyty) |
+| B4 próg awaryjny | 11 | 3 kolejne odczyty, warunek z D48, histereza 10 °C, blokada przeżywa restart pomocnika (`/run/baseboard`), `AcknowledgeEmergency` odrzucone przed spadkiem; odczyty na przemian za gorące i nieudane dają blokadę (D116); trzy przegrane rundy, potem automat co 10 s tylko powyżej progu (D117); żadnego zapisu na `pwm1` i `pwm1_enable` (D85) | próg obniżony do 50 °C; prawdziwy próg 95 °C tylko w teście CPU (D53) | MOS 90 °C i System 80 °C na prawdziwym progu (nie przegrzewamy płyty) |
 | B5 minimum | 10, 15 | proptest: dowolne żądanie daje co najmniej 76 (CPU) i 127 (pompa); profil nie zejdzie poniżej stałej granicy; każdy punkt krzywej | `busctl` `SetManual cpu1 0` zwraca 76 (po teście zapisu CPU) | – |
 | B6 pompa nie staje | 10, 15 | 0 dla roli `pump` → `InvalidArgument`, także w krzywej | – (na MS-7E61 pompa bez sterowania, D52) | zachowanie prawdziwej pompy: żadna nie jest podłączona |
 | B7 walidacja wejścia | 10, 15 | losowe argumenty D-Bus, krzywe z inną liczbą punktów, malejące, poza zakresem | `busctl` ze złymi argumentami (bez skutku w sprzęcie) | – |
 | B8 łagodne zmiany | 10, 16 | atrapa zegara: najwyżej 1 zapis/s, spadek najwyżej 10 p.p./s, krzywa najwyżej co 2 s | szybkie przeciąganie suwaka z odczytem `pwmN` co 0,1 s | – |
 | B9 znany sprzęt | 7, 10 | drzewa z inną rewizją, innym modelem, bez `name`, bez możliwości, bez `tested_writes` → `NotSupported` | profil testowy w `/etc` z inną rewizją PCB | – |
-| B10 weryfikacja i cudze zmiany | 10, 11, 16 | sztuczny sysfs: zmiana trybu albo krzywej z zewnątrz → `ControlLost: external-change` bez nadpisania; niezgodny odczyt → automat | zapis innym narzędziem przy trybie ręcznym (`sudo`) | – |
+| B10 weryfikacja i cudze zmiany | 10, 11, 16 | sztuczny sysfs: zmiana trybu albo krzywej z zewnątrz → `ControlLost: external-change` bez nadpisania (wyjątek w czasie blokady: D117); niezgodny odczyt → automat | zapis innym narzędziem przy trybie ręcznym (`sudo`) | – |
 | B11 zatrzymany wentylator | 11 | zero obrotów przez 5 s przy wypełnieniu ≥ minimum → automat i ostrzeżenie | odłączenie wentylatora SYS, któremu profil testowy nadał rolę `cpu` | zatrzymanie prawdziwego wentylatora procesora i pompy (nie zatrzymujemy) |
 | B12 wybudzenie | 11, 16 | `ModelDriver` z odtwarzaniem stanu i bez | S3 z trybem ręcznym i z krzywą | S4 i kexec (O4, O17), opcjonalnie |
 | B13 watchdog | 11 | zawieszenie pętli (punkt zaczepienia tylko w buildzie testowym) → zabicie → `--restore-auto` | `kill -STOP` pomocnika przy trybie ręcznym, odczyt po czasie watchdoga | – |
@@ -1009,7 +1197,7 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 - **Zamknięcie aplikacji:** nic się nie zmienia. Pomocnik nadzoruje tryb ręczny dalej (B4, B11, B13), krzywe działają w EC; baner i opis strony o tym mówią.
 - **Uśpienie:** bez zmian przed uśpieniem (D13); po wybudzeniu B12 (sterownik z odtworzeniem trybu ręcznego po wznowieniu, §5.5.1, zwykle robi to sam). Hibernacja: O4.
 - **Wyłączenie i restart:** B3(d) z blokadą opóźniającą logind; po starcie BIOS ustawia automat i swoje krzywe (D4), `/run` jest pusty.
-- **Przeładowanie modułu:** B3(g) (D49). Pomocnik widzi zniknięcie urządzenia (udev), wysyła `ControlLost` z nowym powodem `driver-reloaded`, po powrocie urządzenia przywraca automat kanałom z dziennika i porównuje krzywe. Czas bez modułu jest bez nadzoru (§4).
+- **Przeładowanie modułu:** B3(g) (D49). Pomocnik widzi zniknięcie urządzenia (w kroku pętli, bez libudev, D113), wysyła `ControlLost` z nowym powodem `driver-reloaded`, po powrocie urządzenia przywraca automat kanałom z dziennika i porównuje krzywe. Czas bez modułu jest bez nadzoru (§4).
 - **Aktualizacja pakietu pomocnika:** restart pomocnika (D50), tryb ręczny wraca do automatu przez B3(a), krzywe zostają; aplikacja pokazuje komunikat jak przy awarii, z inną treścią („Pomocnik został uruchomiony ponownie”).
 - **Odinstalowanie:** D50, `baseboard-helper --restore-all` przed usunięciem plików: krzywe pierwotne i automat na kanałach zmienionych przez Baseboard.
 
@@ -1041,7 +1229,7 @@ Pomocnik, pakiety, zgodność wersji, brak pomocnika, polkit z Flatpaka i odinst
 | 0.2.0 | M2a: strona Wentylatory w podglądzie, cała aplikacja w wyglądzie D63 i D64 | kryteria M2a | zrzuty (jasny i ciemny styl, pl i en) w `website/screenshots/0.2.0/` i w metainfo; opis w metainfo (`<description>` i `<caption>`), README „What it does today” i tabela poziomów, strona projektu przepisane pod 0.2.0; podsumowanie bez obietnicy sterowania; uprawnienia Flatpaka bez zmian |
 | 0.2.1 | poprawki po 0.2.0 (D76): duże okno bez pustego dołu (wykresy historii rosną z wysokością okna, „Diagnostyka” w jednej kolumnie), ikony dysków i sieci na stronie System, znak stanu wyśrodkowany w pionie; porządki w kodzie bez zmian zachowania | kryteria M2a | nowy `<release>` w metainfo i notatki wydania; zrzuty 0.2.0 bez zmian |
 | 0.2.2 | nowe wykresy historii (D80, D81), wiersz pod liczbą na kafelku Wentylatory w jednej linii (D82) | kryteria M2a; D29 na pulpicie poniżej 1 % | nowy `<release>` w metainfo i notatki wydania; nowe zrzuty w `website/screenshots/0.2.2/` metodą 0.2.0 (D83) |
-| 0.3.0 | pomocnik (`baseboard-helper`, COPR) i tryb ręczny; powody błędów libsensors w wierszu „Biblioteka lm-sensors” po polsku, oryginał o kliknięcie dalej (D76); wątek czujników czyta tylko potrzebne pliki sysfs (wypełnienia tylko z układu płyty, §5.1) | kryteria trybu ręcznego; `hwmon-next` w wydanym jądrze nie jest warunkiem, ale bez niego sterowanie działa tylko z modułem testowym (README mówi to wprost) | instalacja pomocnika w README i na stronie; nowe zrzuty z kompozytorem (zaokrąglone rogi i cień), okno najwyżej 1000×700 według zaleceń Flathub, w tym tryb ręczny, potem `build-aux/window-screenshots.py` dla strony i README (D75); `--system-talk-name` w manifeście; nowe podsumowanie, jeśli obiecuje sterowanie |
+| 0.3.0 | pomocnik (`baseboard-helper`, COPR) i tryb ręczny; powody błędów libsensors w wierszu „Biblioteka lm-sensors” po polsku, oryginał o kliknięcie dalej (D76, D95); wątek czujników czyta tylko potrzebne pliki sysfs (wypełnienia tylko z układu płyty, §5.1) | kryteria trybu ręcznego; `hwmon-next` w wydanym jądrze nie jest warunkiem, ale bez niego sterowanie działa tylko z modułem testowym (README mówi to wprost) | instalacja pomocnika w README i na stronie; nowe zrzuty z kompozytorem (zaokrąglone rogi i cień), okno najwyżej 1000×700 według zaleceń Flathub, w tym tryb ręczny, potem `build-aux/window-screenshots.py` dla strony i README (D75); `--system-talk-name` w manifeście; nowe podsumowanie, jeśli obiecuje sterowanie |
 | 0.4.0 | edytor krzywych | kryteria krzywych i zapis krzywych w `hwmon-next` (D47) | zrzuty edytora; tabela „Fans and the kernel” i karta na stronie (stan łatek z drzewa jądra, D41) |
 | później | M2c (wybór źródła) | łatka 5 i dowód sprzętowy | jak wyżej |
 
@@ -1098,14 +1286,14 @@ Każde wydanie według procedury z §10.7.
 | R3 | dystrybucje dostaną jądro z tymi zmianami z opóźnieniem | mało testujących poza właścicielem | README i strona mówią wprost, czego potrzeba |
 | R4 | CPU_FAN1 i pompa bez sprawdzonego zapisu (O5, O3; złącze pompy puste) | na MS-7E61 pompa bez sterowania, CPU w 0.3.0 tylko do odczytu, tryb ręczny dopiero po D53, krzywa CPU nigdy | D16, D52, D53, D84, D85 |
 | R5 | temp1 nie nadąża za Tctl albo staje poniżej progu (O10) | B4 spóźnione albo martwe dla procesora | D48, D53; procesor dławi się sam przy Tjmax |
-| R6 | wolne dochodzenie w automacie na CPU (zmierzone ok. 3,3 jednostki/s, ze 124 do 255 w ok. 40 s; pompa niezmierzona, O15) | wolne chłodzenie po B4 | D48 (100 % od razu) |
+| R6 | wolne dochodzenie w automacie na CPU (zmierzone ok. 3,3 jednostki/s, ze 124 do 255 w ok. 40 s; pompa niezmierzona, O15) | wolne chłodzenie po B4 | D48 (100 % od razu) na kanałach sterowanych; CPU_FAN1 w 0.3.0 jest poza blokadą i idzie za krzywą BIOS-u (D85) |
 | R7 | wyładowanie modułu w trybie ręcznym ze sterownikiem bez serii Dahlina (sterownik z `hwmon-next` przywraca automat sam) | stałe wypełnienie bez nadzoru do załadowania albo restartu | minimum B5, D49, ryzyko opisane w §4 |
 | R8 | zawieszenie całego jądra | EC trzyma ostatni tryb | minimum B5 i B14 (ryzyko szczątkowe, §4) |
 | R9 | polkit przez pośrednika Flatpaka działa inaczej niż natywnie (O19) | pytanie o hasło przy każdej zmianie albo brak sterowania z Flatpaka | test w kroku 13, opis w README, instalacja natywna jako zapas |
 | R10 | Flathub nie przyjmie aplikacji zależnej od pakietu gospodarza (D44) | dystrybucja tylko z własnego repozytorium Flatpak i COPR | aplikacja działa bez pomocnika (podgląd) |
 | R11 | koszt CPU wykresów ponad D29 | kryterium M2a niespełnione | pamięć podręczna węzłów, odczyt krzywych co 10 s, bez animacji ciągłych, pomiar w krokach 3 i 4 |
 | R12 | własny widżet słabo dostępny dla czytnika ekranu | gorsza obsługa z Orca | lista punktów jako pełna droga, ogłaszanie zmian, test z Orca w krokach 4 i 17 |
-| R13 | inne programy sterujące wentylatorami (fancontrol, CoolerControl) | wzajemne nadpisywanie | B10 bez nadpisywania; we Flatpaku procesów nie widać (§10.3) |
+| R13 | inne programy sterujące wentylatorami (fancontrol, CoolerControl) | wzajemne nadpisywanie | B10 bez nadpisywania, poza kanałami na 100 % w czasie blokady (D117); we Flatpaku procesów nie widać (§10.3) |
 | R14 | aktualizacja BIOS-u zmienia domyślne krzywe albo zachowanie EC | inne krzywe pierwotne, inne przypisania | zasady nie zależą od wersji BIOS-u, B18 bierze migawkę od nowa; test właściciela po aktualizacji (M5) |
 | R15 | czas właściciela na testy na sprzęcie, każdy za zgodą | wydania się przesuwają | testy zebrane w krokach 13 i 18, z gotowymi poleceniami |
 
@@ -1234,7 +1422,7 @@ Każde wydanie według procedury z §10.7.
 
 ## 10. Dystrybucja
 
-**Zasada (D39).** Aplikację instaluje się przede wszystkim jako Flatpak, docelowo z Flathub, z App ID `me.bojanowski.Baseboard`. Pomocnik systemowy (M2) i reguła udev (M3) nie mogą być w Flatpaku, więc instaluje je osobny pakiet systemowy. Instalacja natywna (`meson install`, RPM) zostaje: do rozwoju i testów na sprzęcie oraz dla dystrybucji.
+**Zasada (D39).** Aplikację instaluje się przede wszystkim jako Flatpak, docelowo z Flathub, z App ID `me.bojanowski.Baseboard`. Pomocnik systemowy (M2) i reguła udev (M3) nie mogą być w Flatpaku, więc instaluje je osobny pakiet systemowy. Instalacja natywna (`meson install`) zostaje: do rozwoju i testów na sprzęcie oraz dla dystrybucji.
 
 ### 10.1 Co widzi piaskownica Flatpak
 
@@ -1287,7 +1475,8 @@ Bez zmian w kodzie: własne nazwy (D22) leżą w `$XDG_DATA_HOME` piaskownicy, c
 |---|---|---|
 | `me.bojanowski.Baseboard` (Flatpak) | aplikacja, profile płyt do nazw i odczytów | Flathub, lokalnie `flatpak-builder` |
 | `baseboard-helper` (pakiet systemowy) | pomocnik, jednostka systemd, aktywacja i polityka D-Bus, akcje polkit, profile płyt w `/usr/share/baseboard/boards`; od M3 reguła udev dla RGB | `meson install` z opcją budowania samego pomocnika, docelowo RPM w COPR |
-| `baseboard` (RPM, opcjonalnie) | aplikacja natywna, zależna od `baseboard-helper` | dla dystrybucji i testów |
+
+Pakietu RPM z samą aplikacją świadomie nie ma, a gdyby był kiedyś potrzebny, będzie to nowa decyzja (D97).
 
 - **Uprawnienie D-Bus:** Flatpak dostaje tylko `--system-talk-name=me.bojanowski.Baseboard.Helper`. Okna polkit pokazuje agent gospodarza, a autoryzacja działa jak przy aplikacji natywnej (do potwierdzenia w M2b, O19).
 - **Brak pomocnika:** podgląd M2a działa bez pomocnika, bo czyta sysfs sam; wydanie 0.2.0 z pomocnikiem w ogóle się nie łączy i nie odsyła do pakietu, którego jeszcze nie ma. Od 0.3.0 przy wejściu na stronę Wentylatory aplikacja odczytuje właściwość `ApiVersion`, co aktywuje pomocnika przez D-Bus (pomocnik kończy się po 30 s bezczynności). Brak odpowiedzi oznacza „Pomocnik nie odpowiada”; przy sterowniku `read-only` strona mówi o sterowniku, nie o pomocniku. Szczegóły: §7 M2, M2.6. Błąd `ServiceUnknown` oznacza, że pomocnik nie jest zainstalowany: strona zostaje w podglądzie i mówi, że sterowanie wymaga pakietu `baseboard-helper`, z odnośnikiem do instrukcji. `AccessDenied` od pośrednika D-Bus Flatpaka oznacza odebrane uprawnienie: strona podaje polecenie, które je przywraca. Strona System ma wiersz „Pomocnik systemowy” (zainstalowany z wersją, brak, niezgodny), a tekst do schowka zawiera wersję pomocnika.
@@ -1298,7 +1487,7 @@ Bez zmian w kodzie: własne nazwy (D22) leżą w `$XDG_DATA_HOME` piaskownicy, c
 ### 10.5 Instalacja natywna
 
 1. M1: `meson setup build --prefix=…` i `meson install`. Do testów wystarczy prefiks w katalogu domowym.
-2. Od M2b: `packaging/rpm/baseboard.spec` budowany lokalnie (`rpmbuild`, potem COPR), z podpakietem `baseboard-helper` (pomocnik, jednostka systemd, pliki D-Bus, akcje polkit). Zależności Rust dołączone przez `cargo vendor`, żeby budowanie działało bez sieci. Przy aktualizacji pakiet uruchamia pomocnika ponownie, a przy odinstalowaniu (nie przy aktualizacji) zatrzymuje go i woła `baseboard-helper --restore-all`: krzywe pierwotne i automat na kanałach zmienionych przez Baseboard (D50). Pomocnik instalowany przez `meson install` wymaga prefiksu `/usr` (polkit czyta akcje tylko z `/usr/share/polkit-1/actions`); meson nie ma skryptów odinstalowania, więc README podaje `baseboard-helper --restore-all` przed `ninja uninstall`.
+2. Od M2b: `packaging/rpm/baseboard-helper.spec`, osobny, bez aplikacji (pomocnik, jednostka systemd, pliki D-Bus, akcje polkit, profile; D96), budowany lokalnie (`rpmbuild`, potem COPR). Pakiet źródłowy robi `packaging/rpm/srpm.sh` (w COPR przez `.copr/Makefile`): wersję bierze z `meson.build`, a zależności Rust samego pomocnika dołącza przez `cargo vendor`, żeby budowanie działało bez sieci. Przy aktualizacji pakiet uruchamia pomocnika ponownie, a przy odinstalowaniu (nie przy aktualizacji) zatrzymuje go i woła `baseboard-helper --restore-all`: krzywe pierwotne i automat na kanałach zmienionych przez Baseboard (D50). Gdy `--restore-all` się nie uda, pakiet i tak się usuwa, a na stderr zostaje komunikat (D96). Pomocnik instalowany przez `meson install` wymaga prefiksu `/usr` (polkit czyta akcje tylko z `/usr/share/polkit-1/actions`); meson nie ma skryptów odinstalowania, więc README podaje `baseboard-helper --restore-all` przed `ninja uninstall`.
 3. Od M3: reguła udev dla RGB w pakiecie `baseboard-helper`, żeby działała też z aplikacją z Flatpaka.
 
 | Ścieżka | Zawartość |
