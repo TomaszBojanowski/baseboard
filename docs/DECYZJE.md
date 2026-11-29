@@ -130,6 +130,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D121 | 2026-11-29 | Dwie opcje meson: `app` i `helper`, obie domyślnie włączone. Sam pomocnik to `-Dapp=false` (pakiet RPM), sama aplikacja `-Dhelper=false` (Flatpak) | §3.6, §10.4, §10.5 |
 | D122 | 2026-11-29 | Brak uprawnienia do pomocnika we Flatpaku (A4.2) aplikacja rozpoznaje z `/.flatpak-info`: nazwy nie ma w polityce magistrali systemowej → A4.2; nazwa w polityce jest, a magistrala jej nie zna → pomocnik nie jest zainstalowany (A4.1). Pośrednik Flatpaka w obu razach odpowiada `ServiceUnknown`, więc sam błąd nie wystarcza | §3.5.8, §10.4 |
 | D123 | 2026-11-29 | `%preun` pakietu pomocnika zostaje z `--restore-all`, bez obejść. Pakietu nie budujemy i nie wydajemy przed krokiem 10, w którym pomocnik dostaje to polecenie | §7 M2 (M2.3 krok 9) |
+| D124 | 2026-11-29 | Warunek wydania: 0.3.0 nie wychodzi przed ukończeniem kroków 9 (pakiet pomocnika) i 10 (zapis, `--restore-all`) | §7 M2 (M2.7), §10.7 |
 
 ## Szczegóły decyzji
 
