@@ -21,7 +21,8 @@ use baseboard_core::units::{self, Numbers, duty_to_percent, percent};
 use gettextrs::gettext;
 use gtk::{glib, pango};
 
-use super::{PageContext, footer_text, legend_items, source_name};
+use super::controls::{self, Access, Controls};
+use super::{PageContext, legend_items, source_name};
 use crate::fan_chart::swatch::Swatch;
 use crate::fan_chart::{ChartCurve, FanChart, Reading};
 use crate::layout::{self, Width};
@@ -48,9 +49,67 @@ struct Columns {
     wide: Cell<Option<bool>>,
 }
 
+/// The two places of the chart: a card of its own, or a row that unfolds
+/// when the curve sets nothing (A2.2).
+struct Curve {
+    own: gtk::Box,
+    folded: gtk::ListBox,
+    row: gtk::ListBoxRow,
+    /// In the row, once placed.
+    in_row: Cell<bool>,
+}
+
+impl Curve {
+    fn new(chart: &gtk::Box) -> Self {
+        let own = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        own.append(chart);
+        let expander = adw::ExpanderRow::builder()
+            .use_markup(false)
+            // Translators: on the page of a fan in manual mode; unfolds the
+            // chart of the curve.
+            .title(gettext("Curve in the board's controller"))
+            // Translators: under "Curve in the board's controller".
+            .subtitle(gettext("Not used in manual mode"))
+            .expanded(true)
+            .build();
+        let row = gtk::ListBoxRow::builder().activatable(false).build();
+        expander.add_row(&row);
+        let folded = boxed_list();
+        folded.append(&expander);
+        folded.set_visible(false);
+        own.append(&folded);
+        Self {
+            own,
+            folded,
+            row,
+            in_row: Cell::new(false),
+        }
+    }
+
+    fn place(&self, chart: &gtk::Box, in_row: bool) {
+        self.folded.set_visible(in_row && chart.get_visible());
+        if self.in_row.replace(in_row) == in_row {
+            return;
+        }
+        if in_row {
+            self.own.remove(chart);
+            chart.remove_css_class("card");
+            self.row.set_child(Some(chart));
+        } else {
+            self.row.set_child(gtk::Widget::NONE);
+            chart.add_css_class("card");
+            self.own.prepend(chart);
+        }
+    }
+}
+
 /// What the list of fans does not show about the header (D62).
 struct HeaderRows {
     mode: gtk::Label,
+    speed_row: adw::ActionRow,
+    speed: gtk::Label,
     manual: adw::ActionRow,
     minimum_row: adw::ActionRow,
     minimum: gtk::Label,
@@ -64,6 +123,11 @@ pub(super) struct CurvePage {
     /// The fan's name and its header in the header bar.
     title: gtk::Label,
     subtitle: gtk::Label,
+    /// That changes stay, with how to take them back (D4).
+    banner: adw::Banner,
+    controls: Controls,
+    /// Where the chart stands: by itself, or folded in manual mode.
+    curve: Curve,
     /// The chart with its legends.
     chart_card: gtk::Box,
     /// In place of the chart: the curve could not be read.
@@ -78,7 +142,9 @@ pub(super) struct CurvePage {
     rows: RefCell<Vec<PointRow>>,
     shown: RefCell<Vec<CurvePoint>>,
     header: HeaderRows,
+    source_group: adw::PreferencesGroup,
     source_row: adw::ActionRow,
+    how: adw::PreferencesGroup,
     /// The chart labels the operating point itself: no legend.
     labelled: Rc<Cell<bool>>,
 }
@@ -279,6 +345,7 @@ fn header_group() -> (gtk::ListBox, gtk::Box, HeaderRows) {
         None,
     );
     let (mode_row, mode) = value_row(&gettext("Mode"), None);
+    let (speed_row, speed) = value_row(&gettext("Speed"), None);
     let manual = info_row(
         "help-about-symbolic",
         // Translators: on the curve page of a fan in manual mode.
@@ -307,11 +374,20 @@ fn header_group() -> (gtk::ListBox, gtk::Box, HeaderRows) {
         &gettext("Not spinning since the app started"),
         &gettext("The header may be empty."),
     );
-    for row in [&mode_row, &manual, &minimum_row, &unverified, &empty] {
+    for row in [
+        &mode_row,
+        &speed_row,
+        &manual,
+        &minimum_row,
+        &unverified,
+        &empty,
+    ] {
         list.append(row);
     }
     let rows = HeaderRows {
         mode,
+        speed_row,
+        speed,
         manual,
         minimum_row,
         minimum,
@@ -420,7 +496,10 @@ impl CurvePage {
         legend.append(&now_item);
         legend.append(&legend_target);
         chart_card.append(&legend);
-        content.append(&chart_card);
+        let controls = Controls::new();
+        content.append(&controls.widget);
+        let curve = Curve::new(&chart_card);
+        content.append(&curve.own);
 
         let unreadable = unreadable_list();
         content.append(&unreadable);
@@ -455,18 +534,9 @@ impl CurvePage {
         side.append(&header_list);
         let (source_group, source_row) = source_group();
         side.append(&source_group);
-        side.append(&how_group());
+        let how = how_group();
+        side.append(&how);
         content.append(&columns);
-        // What this version does, as under the list of fans.
-        content.append(
-            &gtk::Label::builder()
-                .label(footer_text())
-                .wrap(true)
-                .justify(gtk::Justification::Center)
-                .margin_top(24)
-                .css_classes(["caption", "dimmed"])
-                .build(),
-        );
 
         let clamp = adw::Clamp::builder().child(&content).build();
         layout::limit(&clamp);
@@ -476,6 +546,8 @@ impl CurvePage {
             .build();
         let view = adw::ToolbarView::new();
         view.add_top_bar(&header);
+        let banner = super::changes_banner();
+        view.add_top_bar(&banner);
         view.set_content(Some(&scrolled));
         let page = adw::NavigationPage::builder()
             .child(&view)
@@ -499,6 +571,9 @@ impl CurvePage {
             page,
             title,
             subtitle,
+            banner,
+            controls,
+            curve,
             chart_card,
             unreadable,
             chart,
@@ -518,7 +593,9 @@ impl CurvePage {
             rows: RefCell::new(Vec::new()),
             shown: RefCell::new(Vec::new()),
             header: header_rows,
+            source_group,
             source_row,
+            how,
             labelled,
         }
     }
@@ -526,6 +603,7 @@ impl CurvePage {
     /// Two columns under the chart when the page has room for them
     /// (`layout`), one otherwise.
     pub(super) fn set_layout(&self, width: Width) {
+        self.controls.set_narrow(width == Width::Narrow);
         let columns = &self.columns;
         let wide = width.columns();
         if columns.wide.replace(Some(wide)) == Some(wide) {
@@ -559,9 +637,17 @@ impl CurvePage {
 
     /// The values of the header. In manual mode the curve the controller
     /// keeps, with the fixed duty cycle as the point now; a curve that
-    /// could not be read, in words.
-    pub(super) fn update(&self, fan: &Fan, context: &PageContext) {
+    /// could not be read, in words. `changes` says that some fan was set.
+    pub(super) fn update(
+        &self,
+        fan: &Fan,
+        context: &PageContext,
+        view: &controls::View,
+        changes: bool,
+    ) {
         let numbers = context.numbers;
+        self.banner.set_revealed(changes);
+        self.controls.update(view, numbers);
         let name = overview::name(&fan.row.name, numbers);
         self.page.set_title(&name);
         self.title.set_label(&name);
@@ -569,7 +655,10 @@ impl CurvePage {
 
         let data = fan.curve();
         self.chart_card.set_visible(data.is_some());
-        self.unreadable.set_visible(data.is_none());
+        self.curve.place(&self.chart_card, view.manual());
+        self.unreadable.set_visible(fan.curve_unreadable());
+        self.source_group.set_visible(fan.has_details());
+        self.how.set_visible(fan.has_details());
         self.columns.points_header.set_visible(data.is_some());
         self.columns.points.set_visible(data.is_some());
         let source = data.and_then(|d| d.own_source.as_ref()).or(context.source);
@@ -577,7 +666,7 @@ impl CurvePage {
         if let Some(data) = data {
             self.show_curve(fan, data, &name, &source_name, numbers);
         }
-        self.show_header(fan);
+        self.show_header(fan, view, numbers);
         self.show_source(source, &source_name);
     }
 
@@ -629,11 +718,23 @@ impl CurvePage {
     }
 
     /// The mode, the minimum and the notes of the header (D62).
-    fn show_header(&self, fan: &Fan) {
+    fn show_header(&self, fan: &Fan, view: &controls::View, numbers: &Numbers) {
         let rows = &self.header;
-        let mode = fan_mode(fan);
-        set_label(&rows.mode, &mode_text(mode));
-        rows.manual.set_visible(mode == Some(Mode::Manual));
+        set_label(&rows.mode, &mode_text(view.mode));
+        // Where nothing else of the page says it (A3.2).
+        let speed = !fan.has_details() && !view.manual();
+        rows.speed_row.set_visible(speed);
+        if speed {
+            let mut text = numbers.value(Kind::Fan, fan.row.value);
+            if let Some(duty) = fan.duty {
+                text = format!("{text} · {}", percent(duty_to_percent(duty)));
+            }
+            set_label(&rows.speed, &text);
+        }
+        // With the switch, its sentence and the folded chart say it.
+        let said = matches!(view.access, Access::Set { .. });
+        rows.manual
+            .set_visible(view.mode == Some(Mode::Manual) && !said);
         let minimum = fan.min_percent > 0;
         rows.minimum_row.set_visible(minimum);
         if minimum {
@@ -793,6 +894,81 @@ mod tests {
         }
     }
 
+    /// The controls of `fan` with this access, in the mode of its row.
+    fn view(fan: &Fan, access: Access) -> controls::View {
+        controls::View {
+            key: fan.key.clone(),
+            role: fan.role,
+            access,
+            mode: fan_mode(fan),
+            duty: fan.duty,
+            target: None,
+            rpm: fan.row.value,
+            curve: fan.curve().is_some(),
+            notice: None,
+            busy: false,
+            pending: false,
+        }
+    }
+
+    /// Without a helper.
+    fn show(page: &CurvePage, fan: &Fan, context: &PageContext) {
+        page.update(fan, context, &view(fan, Access::Hidden), false);
+    }
+
+    /// With a helper that lets the fan be set.
+    fn show_set(page: &CurvePage, fan: &Fan, context: &PageContext, changes: bool) {
+        let access = Access::Set { min_duty: 0 };
+        page.update(fan, context, &view(fan, access), changes);
+    }
+
+    /// With a switch: in manual mode the chart is folded below it, and what
+    /// the switch says is not said again; back in automatic mode the chart
+    /// is as before. The banner only with changes. Needs a display.
+    #[test]
+    fn with_a_switch() {
+        crate::gtk_test::run("with_a_switch", || {
+            let numbers = Numbers::new(".");
+            let context = PageContext {
+                numbers: &numbers,
+                source: None,
+            };
+            let page = CurvePage::new("pump1");
+            let auto = fan(true, 900.0, 0);
+            let mut manual = auto.clone();
+            if let Subtitle::Header { mode, .. } = &mut manual.row.subtitle {
+                *mode = Some(Mode::Manual);
+            }
+            let in_row = || page.chart_card.parent() == Some(page.curve.row.clone().upcast());
+            for _ in 0..2 {
+                show_set(&page, &auto, &context, false);
+                assert!(!in_row() && page.chart_card.has_css_class("card"));
+                assert!(!page.curve.folded.get_visible());
+                assert!(!page.banner.is_revealed());
+                show_set(&page, &manual, &context, true);
+                assert!(in_row() && !page.chart_card.has_css_class("card"));
+                assert!(page.curve.folded.get_visible());
+                assert!(page.banner.is_revealed());
+                assert!(!page.header.manual.get_visible());
+            }
+            // A driver that does not show the curve (A3.2): the mode and the
+            // speed, and nothing of the curve.
+            let mut bare = auto;
+            bare.kind = FanKind::Full {
+                manual: false,
+                body: Body::NoCurve,
+            };
+            show_set(&page, &bare, &context, false);
+            assert!(!page.chart_card.get_visible() && !page.unreadable.get_visible());
+            assert!(page.header.speed_row.get_visible());
+            assert_eq!(
+                page.header.speed.label(),
+                format!("{} · 100\u{a0}%", numbers.value(Kind::Fan, 900.0))
+            );
+            assert!(!page.source_group.get_visible() && !page.how.get_visible());
+        });
+    }
+
     /// A run of equal points is one row, "4–7", read as "points 4 to 7".
     #[test]
     fn rows_of_points() {
@@ -833,7 +1009,7 @@ mod tests {
                 .chain([(85, 255); 3])
                 .map(|(temp, duty)| CurvePoint { temp, duty })
                 .collect();
-            page.update(&fan, &context);
+            show(&page, &fan, &context);
             let rows = page.rows.borrow();
             let numbers: Vec<String> = rows.iter().map(|r| r.number.label().into()).collect();
             assert_eq!(numbers, ["1", "2", "3", "4–7"]);
@@ -855,7 +1031,7 @@ mod tests {
                 source: None,
             };
             let page = CurvePage::new("pump1");
-            page.update(&fan(true, 900.0, 0), &context);
+            show(&page, &fan(true, 900.0, 0), &context);
             assert!(!page.header.manual.is_visible());
 
             let mut fan = fan(true, 900.0, 0);
@@ -866,7 +1042,7 @@ mod tests {
                 unreachable!();
             };
             *manual = true;
-            page.update(&fan, &context);
+            show(&page, &fan, &context);
             assert_eq!(page.header.mode.label(), "Manual");
             assert!(page.header.manual.is_visible());
             assert_eq!(page.rows.borrow().len(), 1);
@@ -890,7 +1066,7 @@ mod tests {
                 manual: false,
                 body: Body::CurveUnreadable,
             };
-            page.update(&unreadable, &context);
+            show(&page, &unreadable, &context);
             assert!(page.unreadable.get_visible());
             assert!(!page.chart_card.get_visible());
             assert!(!page.columns.points.get_visible());
@@ -898,7 +1074,7 @@ mod tests {
             assert!(page.header.unverified.get_visible());
             assert_eq!(page.header.minimum.label(), "30\u{a0}%");
 
-            page.update(&fan(true, 900.0, 0), &context);
+            show(&page, &fan(true, 900.0, 0), &context);
             assert!(!page.unreadable.get_visible());
             assert!(page.chart_card.get_visible());
             assert!(page.columns.points.get_visible());
@@ -926,7 +1102,7 @@ mod tests {
                 source: None,
             };
             let page = CurvePage::new("pump1");
-            page.update(&fan(false, 0.0, 50), &context);
+            show(&page, &fan(false, 0.0, 50), &context);
             let rows = &page.header;
             assert_eq!(rows.mode.label(), "Automatic BIOS");
             assert!(rows.minimum_row.is_visible());
@@ -934,7 +1110,7 @@ mod tests {
             assert!(rows.unverified.is_visible());
             assert!(rows.empty.is_visible());
 
-            page.update(&fan(true, 900.0, 0), &context);
+            show(&page, &fan(true, 900.0, 0), &context);
             assert!(!rows.minimum_row.is_visible());
             assert!(!rows.unverified.is_visible());
             assert!(!rows.empty.is_visible());

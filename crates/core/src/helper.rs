@@ -3,6 +3,8 @@
 //! The system helper as both programs know it (docs/PROJEKT.md §3.5): its
 //! names on the bus, and what the app makes of its answer (§3.5.8).
 
+pub mod control;
+
 use std::fmt;
 
 pub const NAME: &str = "me.bojanowski.Baseboard.Helper";

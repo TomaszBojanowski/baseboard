@@ -53,6 +53,13 @@ pub(super) struct FanLine {
     pub maybe_empty: bool,
     /// A CPU fan that was spinning and does not spin now (D65).
     pub stopped: bool,
+    /// A system fan that was spinning and does not spin now at a duty cycle
+    /// above 0, which is no warning (D90).
+    pub still: bool,
+    /// At full speed because of an emergency (D91).
+    pub full_speed: bool,
+    /// Another program took it from an emergency (D117).
+    pub taken: bool,
     /// The driver has the curve, but reading it failed.
     pub curve_unreadable: bool,
     /// The line of the small chart, in °C and 0–255; empty without one.
@@ -74,14 +81,24 @@ impl FanLine {
         (target.abs_diff(duty) >= VISIBLE_CHANGE).then_some(target > duty)
     }
 
-    /// The state in plain words, when there is one: a stopped CPU fan, an
-    /// empty header, a curve that could not be read, manual mode, or a
-    /// visible move to the target.
+    /// The state in plain words, when there is one: a stopped fan, what an
+    /// emergency does to it, an empty header, a curve that could not be
+    /// read, manual mode, or a visible move to the target.
     pub(super) fn state(&self) -> Option<String> {
-        if self.stopped {
-            // Translators: under the CPU fan on the Fans page when it was
-            // spinning before and does not spin now.
+        if self.stopped || self.still {
+            // Translators: under a fan on the Fans page when it was spinning
+            // before and does not spin now.
             return Some(pgettext("fan state", "Stopped"));
+        }
+        if self.full_speed {
+            // Translators: under a fan on the Fans page after a temperature
+            // was too high.
+            return Some(pgettext("fan state", "Full speed"));
+        }
+        if self.taken {
+            // Translators: under a fan on the Fans page that another program
+            // changed while a temperature was too high.
+            return Some(pgettext("fan state", "Back in Automatic BIOS"));
         }
         if self.maybe_empty {
             // Translators: under a fan on the Fans page when it has not
@@ -131,6 +148,9 @@ impl FanLine {
         let mut parts = Vec::new();
         if self.stopped {
             parts.push(crate::alert::cpu_fan_stopped());
+        }
+        if self.still || self.full_speed || self.taken {
+            parts.extend(self.state());
         }
         parts.extend([self.header.clone(), numbers.value(Kind::Fan, self.rpm)]);
         if let Some(duty) = self.duty {
@@ -579,11 +599,50 @@ mod tests {
             verified: false,
             maybe_empty: true,
             stopped: false,
+            still: false,
+            full_speed: false,
+            taken: false,
             curve_unreadable: false,
             chart: vec![(40.0, 255.0)],
             now: Some((50.0, 255.0)),
             chart_description: None,
             opens: true,
+        }
+    }
+
+    /// The states of manual mode and of an emergency (A1, A4.5, A4.5c): one
+    /// that stands still at 0 % is manual and nothing more (D88), above it
+    /// it has stopped (D90), which is no warning.
+    #[test]
+    fn states_of_control() {
+        let manual = FanLine {
+            mode: Some(Mode::Manual),
+            maybe_empty: false,
+            ..pump()
+        };
+        let state = |line: &FanLine| line.state().unwrap();
+        assert_eq!(state(&manual), "Manual");
+        let still = FanLine {
+            still: true,
+            ..manual.clone()
+        };
+        assert_eq!(state(&still), "Stopped");
+        let full_speed = FanLine {
+            full_speed: true,
+            ..manual.clone()
+        };
+        assert_eq!(state(&full_speed), "Full speed");
+        let taken = FanLine {
+            taken: true,
+            mode: Some(Mode::Auto),
+            ..manual
+        };
+        assert_eq!(state(&taken), "Back in Automatic BIOS");
+        // A screen reader hears them.
+        let numbers = Numbers::new(".");
+        for line in [still, full_speed, taken] {
+            let description = line.description(&numbers);
+            assert!(description.starts_with(&state(&line)), "{description}");
         }
     }
 

@@ -147,6 +147,15 @@ impl Fan {
         !self.spun() && self.duty != Some(0)
     }
 
+    /// A system fan that was spinning and does not spin now at a duty cycle
+    /// above 0 (D90).
+    pub fn stands_still(&self) -> bool {
+        self.role == FanRole::Sys
+            && self.spun()
+            && self.row.value == 0.0
+            && self.duty.is_some_and(|duty| duty > 0)
+    }
+
     /// The chart, when the curve sets the fan's duty cycle.
     pub fn chart(&self) -> Option<&Chart> {
         match &self.kind {
@@ -730,6 +739,20 @@ mod tests {
         fan.row.range = Some((0.0, 880.0));
         fan.duty = Some(100);
         assert!(fan.spun() && !fan.maybe_empty());
+        // It stands still (D90), but not at 0 %, and not while it turns.
+        assert!(fan.stands_still());
+        fan.duty = Some(0);
+        assert!(!fan.stands_still());
+        fan.duty = Some(100);
+        fan.row.value = 880.0;
+        assert!(!fan.stands_still());
+        // A CPU fan has its own warning (D65), an empty header none.
+        fan.row.value = 0.0;
+        fan.role = FanRole::Cpu;
+        assert!(!fan.stands_still());
+        fan.role = FanRole::Sys;
+        fan.row.range = Some((0.0, 0.0));
+        assert!(!fan.stands_still());
     }
 
     #[test]

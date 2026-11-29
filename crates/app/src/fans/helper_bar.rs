@@ -1,341 +1,445 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The bar above the list of fans when the system helper cannot be used
-//! (docs/PROJEKT.md §3.5.8, D93): how to install it, how to give a Flatpak
-//! its permission back, or to try again. Nothing when it works, and nothing
-//! where Baseboard could not set fans anyway.
+//! The texts of the bar above the list of fans (docs/PROJEKT.md §3.5.6,
+//! §3.5.8, §5.5.3): what `core::helper::control` says of the helper, in
+//! plain words.
 
-use std::cell::Cell;
-
-use adw::prelude::*;
-use baseboard_core::fans::driver::DriverLevel;
-use baseboard_core::helper::{NAME, State};
+use baseboard_core::helper::control::{Bar, Clear, Locked, LockedFans};
+use baseboard_core::units;
 use gettextrs::gettext;
+use gtk::glib::prelude::ToVariant;
 
-use crate::config;
-use crate::widgets::command_block;
+use super::notice::{Button, Look, View};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bar {
-    Install,
-    Permission,
-    NoResponse,
+/// The names of what a bar speaks of.
+pub(super) struct Names<'a> {
+    /// The name of a fan, by its key.
+    pub fan: &'a dyn Fn(&str) -> String,
+    /// The name of a temperature, by its key; none for the processor, which
+    /// has words of its own.
+    pub temp: &'a dyn Fn(&str) -> Temp,
 }
 
-/// The bar for `state`. `control`: the board profile allows fan control
-/// here; to confirm (§3.5.8): no bar on an unverified PCB revision, where
-/// the helper would set nothing. One bar at most stands above the list, so
-/// none while a warning about a `stopped` CPU fan does.
-pub fn bar(state: Option<&State>, level: DriverLevel, control: bool, stopped: bool) -> Option<Bar> {
-    if level == DriverLevel::ReadOnly || !control || stopped {
-        return None;
+/// What a temperature is called.
+pub(super) enum Temp {
+    Processor,
+    Named(String),
+}
+
+fn button(label: String, action: &'static str) -> Button {
+    Button {
+        label,
+        action,
+        target: None,
+        sensitive: true,
     }
-    match state? {
-        State::NotInstalled => Some(Bar::Install),
-        State::NoPermission => Some(Bar::Permission),
-        State::NoResponse(_) => Some(Bar::NoResponse),
-        State::Older { .. } | State::OtherProfile { .. } | State::Working { .. } => None,
+}
+
+pub(super) fn try_again() -> String {
+    // Translators: a button; tries again what did not work.
+    gettext("Try Again")
+}
+
+fn warning() -> View {
+    View {
+        look: Look::Warning,
+        icon: "dialog-warning-symbolic",
+        title: String::new(),
+        text: String::new(),
+        more: String::new(),
+        command: false,
+        button: None,
     }
 }
 
-/// The command that gives the permission back; its lines fit a narrow
-/// window.
-fn permission_command() -> String {
-    format!(
-        "flatpak override --user \\\n  --system-talk-name={NAME} \\\n  {}",
-        config::APP_ID
-    )
-}
-
-/// The widget: hidden until there is something to say.
-pub struct HelperBar {
-    pub widget: gtk::Box,
-    icon: gtk::Image,
-    title: gtk::Label,
-    text: gtk::Label,
-    /// Title, text and, with a narrow window, the button.
-    column: gtk::Box,
-    command: gtk::Box,
-    /// What to do after the command.
-    after: gtk::Label,
-    button: gtk::Button,
-    shown: Cell<Option<Bar>>,
-    narrow: Cell<bool>,
-}
-
-impl HelperBar {
-    pub fn new() -> Self {
-        let label = |classes: &[&str]| {
-            gtk::Label::builder()
-                .xalign(0.0)
-                .wrap(true)
-                .natural_wrap_mode(gtk::NaturalWrapMode::Word)
-                .css_classes(classes.to_vec())
-                .build()
-        };
-        let widget = gtk::Box::builder()
-            .spacing(12)
-            .visible(false)
-            .accessible_role(gtk::AccessibleRole::Group)
-            .build();
-        let icon = gtk::Image::builder()
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        let column = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(2)
-            .hexpand(true)
-            .valign(gtk::Align::Center)
-            .build();
-        let (title, text, after) = (label(&["heading"]), label(&[]), label(&[]));
-        let command = command_block(&permission_command());
-        command.set_margin_top(6);
-        // The permissions of a Flatpak stay as they are while it runs.
-        // Translators: under a command that gives a permission back.
-        after.set_label(&gettext("Then restart Baseboard."));
-        after.set_margin_top(6);
-        let button = gtk::Button::builder().valign(gtk::Align::Center).build();
-        column.append(&title);
-        column.append(&text);
-        column.append(&command);
-        column.append(&after);
-        widget.append(&icon);
-        widget.append(&column);
-        widget.append(&button);
-        widget.update_relation(&[
-            gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()]),
-            gtk::accessible::Relation::DescribedBy(&[text.upcast_ref(), after.upcast_ref()]),
-        ]);
-        Self {
-            widget,
-            icon,
-            title,
-            text,
-            column,
-            command,
-            after,
-            button,
-            shown: Cell::new(None),
-            narrow: Cell::new(false),
-        }
-    }
-
-    /// Shows `bar`; `None` hides it.
-    pub fn set(&self, bar: Option<Bar>) {
-        if self.shown.replace(bar) == bar {
-            return;
-        }
-        self.widget.set_visible(bar.is_some());
-        let Some(bar) = bar else {
-            return;
-        };
-        let (icon, title, text) = match bar {
-            Bar::Install => (
-                "package-x-generic-symbolic",
-                gettext("To set fan speeds, install the system helper"),
-                gettext("Baseboard shows the fans without it."),
-            ),
-            Bar::Permission => (
-                "system-lock-screen-symbolic",
-                gettext("Baseboard may not reach the system helper"),
-                gettext("This permission was removed. This command restores it:"),
-            ),
-            Bar::NoResponse => (
-                "dialog-warning-symbolic",
-                gettext("The system helper does not respond"),
-                gettext("You can see the fans, but not change them."),
-            ),
-        };
-        self.icon.set_icon_name(Some(icon));
-        self.title.set_label(&title);
-        self.text.set_label(&text);
-        self.command.set_visible(bar == Bar::Permission);
-        self.after.set_visible(bar == Bar::Permission);
-        let button = match bar {
+pub(super) fn view(bar: &Bar, names: &Names) -> View {
+    let warning = warning();
+    match bar {
+        Bar::Stopped { back } => View {
+            look: Look::Error,
+            icon: "dialog-error-symbolic",
+            title: gettext("The system helper stopped"),
+            text: if *back {
+                gettext("Fans that were in manual mode are back in Automatic BIOS.")
+            } else {
+                String::new()
+            },
+            button: Some(button(try_again(), "win.ask-helper")),
+            ..warning
+        },
+        Bar::Locked(locked) => locked_view(locked, names),
+        Bar::NoTemperature { back } => View {
+            title: gettext("Baseboard stopped controlling the fans"),
+            text: if *back {
+                gettext("It cannot read the temperature. The fans are in Automatic BIOS.")
+            } else {
+                gettext("It cannot read the temperature.")
+            },
+            ..warning
+        },
+        Bar::NotResumed { key, duty } => View {
+            // Translators: {fan} is the name of a fan, e.g. "System fan 2".
+            title: gettext("{fan} is in Automatic BIOS").replace("{fan}", &(names.fan)(key)),
+            text: gettext("After sleep, Baseboard could not restore its manual speed."),
+            button: Some(Button {
+                // Translators: a button; sets the last speed of a fan again.
+                label: gettext("Set Again"),
+                action: "win.set-fan-manual",
+                target: Some((key.as_str(), *duty).to_variant()),
+                sensitive: true,
+            }),
+            ..warning
+        },
+        Bar::Revision => View {
+            look: Look::Card,
+            icon: "help-about-symbolic",
+            title: read_only(),
+            text: revision(),
+            button: Some(Button {
+                label: gettext("Diagnostics"),
+                action: "win.show-system-view",
+                target: Some("diagnostics".to_variant()),
+                sensitive: true,
+            }),
+            ..warning
+        },
+        Bar::Install => View {
+            look: Look::Card,
+            icon: "package-x-generic-symbolic",
+            title: gettext("To set fan speeds, install the system helper"),
+            text: gettext("Baseboard shows the fans without it."),
             // Translators: a button; it opens how to install the system
             // helper.
-            Bar::Install => Some((gettext("How to Install"), "win.install-helper")),
-            // Translators: a button; asks the system helper again.
-            Bar::NoResponse => Some((gettext("Try Again"), "win.ask-helper")),
-            Bar::Permission => None,
-        };
-        self.button.set_visible(button.is_some());
-        if let Some((label, action)) = button {
-            self.button.set_label(&label);
-            self.button.set_action_name(Some(action));
-        }
-        // Not a warning: the app works without the helper.
-        let warning = bar != Bar::Install;
-        self.widget.set_css_classes(if warning {
-            &["alert-bar"]
-        } else {
-            &["card", "helper-bar"]
-        });
-        self.icon
-            .set_css_classes(if warning { &["warning"] } else { &[] });
+            button: Some(button(gettext("How to Install"), "win.install-helper")),
+            ..warning
+        },
+        Bar::Permission => View {
+            icon: "system-lock-screen-symbolic",
+            title: gettext("Baseboard may not reach the system helper"),
+            text: gettext("This permission was removed. This command restores it:"),
+            command: true,
+            ..warning
+        },
+        Bar::NoResponse => View {
+            title: gettext("The system helper does not respond"),
+            text: gettext("You can see the fans, but not change them."),
+            button: Some(button(try_again(), "win.ask-helper")),
+            ..warning
+        },
     }
+}
 
-    /// In a narrow window the button stands under the text, which has the
-    /// whole width (D93).
-    pub fn set_narrow(&self, narrow: bool) {
-        if self.narrow.replace(narrow) == narrow {
-            return;
+/// The title of what says why a fan cannot be changed.
+pub(super) fn read_only() -> String {
+    // Translators: why a fan cannot be changed follows.
+    gettext("Read only")
+}
+
+pub(super) fn revision() -> String {
+    gettext("The PCB revision of this board was not checked.")
+}
+
+fn locked_view(locked: &Locked, names: &Names) -> View {
+    let reached = reached(locked, names);
+    let automatic = gettext("The fans are in Automatic BIOS.");
+    // Translators: {duty} is "100 %".
+    let full_speed = gettext("Fans you set manually run at {duty} until you clear this.")
+        .replace("{duty}", &units::percent(100));
+    let (title, hot) = match &locked.fans {
+        LockedFans::FullSpeed => (
+            gettext("Manual fans run at full speed"),
+            format!("{reached} {full_speed}"),
+        ),
+        LockedFans::Automatic(sure) => (
+            gettext("Manual mode is locked"),
+            if *sure {
+                format!("{reached} {automatic}")
+            } else {
+                reached
+            },
+        ),
+        LockedFans::Taken(key) => {
+            let keeps = gettext("While it is too hot, Baseboard keeps this fan in Automatic BIOS.");
+            (
+                // Translators: {fan} is the name of a fan.
+                gettext("Another program changes {fan}").replace("{fan}", &(names.fan)(key)),
+                format!("{reached} {keeps}"),
+            )
         }
-        let (from, to) = if narrow {
-            (&self.widget, &self.column)
-        } else {
-            (&self.column, &self.widget)
-        };
-        from.remove(&self.button);
-        to.append(&self.button);
-        let align = if narrow {
-            gtk::Align::Start
-        } else {
-            gtk::Align::Center
-        };
-        self.button.set_halign(align);
-        self.button.set_margin_top(if narrow { 8 } else { 0 });
+    };
+    let (text, more, clears) = match locked.clear {
+        Clear::TooHot { below, now } => {
+            // Translators: when an emergency can be cleared, e.g. "Can be
+            // cleared below 85 °C, now 91 °C."
+            let when = gettext("Can be cleared below {below}, now {now}.")
+                .replace("{below}", &units::degrees(below))
+                .replace("{now}", &units::degrees(now.ceil()));
+            (hot, when, false)
+        }
+        Clear::Unreadable => (
+            hot,
+            gettext(
+                "The temperature cannot be read, so this cannot be cleared. You can clear it \
+                 when the reading comes back and the processor has cooled down. Restarting the \
+                 computer also removes it.",
+            ),
+            false,
+        ),
+        Clear::Now { now } => {
+            let cooled = cooled(locked, names, now);
+            let then = match locked.fans {
+                LockedFans::FullSpeed => {
+                    gettext("After you clear this, they go back to Automatic BIOS.")
+                }
+                _ => gettext("Clear this to set the fans manually again."),
+            };
+            (format!("{cooled} {then}"), String::new(), true)
+        }
+    };
+    View {
+        title,
+        text,
+        more,
+        button: Some(Button {
+            // Translators: a button; ends the lock after a temperature was
+            // too high.
+            label: gettext("Clear"),
+            action: "win.clear-emergency",
+            target: None,
+            sensitive: clears,
+        }),
+        ..warning()
     }
+}
+
+/// What was too hot, in a sentence.
+fn reached(locked: &Locked, names: &Names) -> String {
+    let Some((key, threshold)) = &locked.cause else {
+        return gettext("A temperature was too high.");
+    };
+    match (names.temp)(key) {
+        Temp::Processor => gettext("The processor reached {temperature}."),
+        // Translators: {sensor} is the name of a temperature.
+        Temp::Named(name) => gettext("{sensor} reached {temperature}.").replace("{sensor}", &name),
+    }
+    .replace("{temperature}", &units::degrees(*threshold))
+}
+
+fn cooled(locked: &Locked, names: &Names, now: f64) -> String {
+    let temp = locked.cause.as_ref().map(|(key, _)| (names.temp)(key));
+    match temp {
+        Some(Temp::Processor) => gettext("The processor cooled down to {temperature}."),
+        // Translators: {sensor} is the name of a temperature.
+        Some(Temp::Named(name)) => {
+            gettext("{sensor} cooled down to {temperature}.").replace("{sensor}", &name)
+        }
+        None => gettext("It cooled down to {temperature}."),
+    }
+    .replace("{temperature}", &units::degrees(now.ceil()))
 }
 
 #[cfg(test)]
 mod tests {
-    use baseboard_core::helper::Reason;
-
     use super::*;
 
-    /// Which bar stands above the list (§3.5.8, §5.5.3): only where the
-    /// driver controls fans and the profile allows it, and never two.
-    #[test]
-    fn bar_for_each_state() {
-        let version = || "0.3.0".to_owned();
-        let on = |state: &State| bar(Some(state), DriverLevel::Manual, true, false);
-        assert_eq!(on(&State::NotInstalled), Some(Bar::Install));
-        assert_eq!(on(&State::NoPermission), Some(Bar::Permission));
-        let silent = State::NoResponse(Reason {
-            error: "org.freedesktop.DBus.Error.NoReply".into(),
-            message: String::new(),
-        });
-        assert_eq!(on(&silent), Some(Bar::NoResponse));
-        for state in [
-            State::Older { version: version() },
-            State::OtherProfile { version: version() },
-            State::Working { version: version() },
-        ] {
-            assert_eq!(on(&state), None);
+    fn name(key: &str) -> String {
+        match key {
+            "sys4" => "System fan 4".into(),
+            other => other.to_uppercase(),
         }
-        assert_eq!(bar(None, DriverLevel::Curves, true, false), None);
-        let with =
-            |level, control, stopped| bar(Some(&State::NotInstalled), level, control, stopped);
-        for level in [
-            DriverLevel::Manual,
-            DriverLevel::ManualCurveView,
-            DriverLevel::Curves,
-            DriverLevel::CurvesSource,
-        ] {
-            assert_eq!(with(level, true, false), Some(Bar::Install));
-        }
-        assert_eq!(with(DriverLevel::ReadOnly, true, false), None);
-        assert_eq!(with(DriverLevel::Curves, false, false), None);
-        assert_eq!(with(DriverLevel::Curves, true, true), None);
     }
 
-    /// Each bar has its texts, its button or command, and the look of a
-    /// warning or not. Needs a display.
-    #[test]
-    fn contents_of_the_bars() {
-        crate::gtk_test::run("contents_of_the_bars", || {
-            let bar = HelperBar::new();
-            assert!(!bar.widget.get_visible());
-            let now = |shown: Bar| {
-                bar.set(Some(shown));
-                assert!(bar.widget.get_visible());
-                (
-                    bar.title.label().to_string(),
-                    bar.button.get_visible().then(|| {
-                        let action = bar.button.action_name().unwrap_or_default();
-                        (
-                            bar.button.label().unwrap_or_default().to_string(),
-                            action.to_string(),
-                        )
-                    }),
-                    (
-                        bar.command.get_visible(),
-                        bar.after
-                            .get_visible()
-                            .then(|| bar.after.label().to_string()),
-                    ),
-                    bar.widget.has_css_class("alert-bar"),
-                )
-            };
-            let no_command = (false, None);
-            let button = |label: &str, action: &str| Some((label.to_owned(), action.to_owned()));
-            assert_eq!(
-                now(Bar::Install),
-                (
-                    "To set fan speeds, install the system helper".to_owned(),
-                    button("How to Install", "win.install-helper"),
-                    no_command.clone(),
-                    false
-                )
-            );
-            assert_eq!(
-                now(Bar::Permission),
-                (
-                    "Baseboard may not reach the system helper".to_owned(),
-                    None,
-                    (true, Some("Then restart Baseboard.".to_owned())),
-                    true
-                )
-            );
-            assert_eq!(
-                now(Bar::NoResponse),
-                (
-                    "The system helper does not respond".to_owned(),
-                    button("Try Again", "win.ask-helper"),
-                    no_command,
-                    true
-                )
-            );
-            bar.set(None);
-            assert!(!bar.widget.get_visible());
-            assert_eq!(
-                permission_command(),
-                "flatpak override --user \\\n  \
-                 --system-talk-name=me.bojanowski.Baseboard.Helper \\\n  me.bojanowski.Baseboard"
-            );
-        });
+    fn of(bar: &Bar) -> View {
+        let temp = |key: &str| match key {
+            "cpu" => Temp::Processor,
+            other => Temp::Named(format!("Sensor {other}")),
+        };
+        let names = Names {
+            fan: &name,
+            temp: &temp,
+        };
+        view(bar, &names)
     }
 
-    /// In a narrow window the text has the whole width and the button is
-    /// under it; in a wide one the button is beside it. Needs a display.
+    /// The bar, as title, text and the rest, with simple spaces, and whether
+    /// its button can be clicked.
+    fn said(bar: &Bar) -> (String, String, String, Option<bool>) {
+        let view = of(bar);
+        let button = view.button.map(|button| button.sensitive);
+        let simple = |text: String| text.replace('\u{a0}', " ");
+        (
+            simple(view.title),
+            simple(view.text),
+            simple(view.more),
+            button,
+        )
+    }
+
+    fn locked(fans: LockedFans, clear: Clear) -> Bar {
+        Bar::Locked(Locked {
+            fans,
+            cause: Some(("cpu".into(), 95.0)),
+            clear,
+        })
+    }
+
+    const HOT: Clear = Clear::TooHot {
+        below: 85.0,
+        now: 91.0,
+    };
+    const COOL: Clear = Clear::Now { now: 82.0 };
+
+    /// The bars of an emergency, as their sheets have them (A4.5, A4.5b,
+    /// A4.5c, A4.5d, A4.7, A4.7b).
     #[test]
-    fn button_under_the_text_when_narrow() {
-        crate::gtk_test::run("button_under_the_text_when_narrow", || {
-            let bar = HelperBar::new();
-            bar.set(Some(Bar::Install));
-            let place = |width: i32| {
-                let (_, height, _, _) = bar.widget.measure(gtk::Orientation::Vertical, width);
-                bar.widget.allocate(width, height, -1, None);
-                let bounds = |widget: &gtk::Widget| widget.compute_bounds(&bar.widget).unwrap();
-                (
-                    bounds(bar.text.upcast_ref()),
-                    bounds(bar.button.upcast_ref()),
-                )
-            };
-            let (text, button) = place(900);
-            assert!(button.x() >= text.x() + text.width());
-            bar.set_narrow(true);
-            let (text, button) = place(336);
-            assert!(
-                button.y() >= text.y() + text.height(),
-                "{button:?} {text:?}"
-            );
-            assert_eq!(button.x(), text.x());
-            bar.set_narrow(false);
-            let (text, button) = place(900);
-            assert!(button.x() >= text.x() + text.width());
-        });
+    fn emergencies() {
+        let cases = [
+            (
+                locked(LockedFans::FullSpeed, HOT),
+                "Manual fans run at full speed",
+                "The processor reached 95 °C. Fans you set manually run at 100 % until you \
+                 clear this.",
+                "Can be cleared below 85 °C, now 91 °C.",
+                false,
+            ),
+            (
+                locked(LockedFans::Automatic(true), HOT),
+                "Manual mode is locked",
+                "The processor reached 95 °C. The fans are in Automatic BIOS.",
+                "Can be cleared below 85 °C, now 91 °C.",
+                false,
+            ),
+            (
+                locked(LockedFans::Automatic(false), HOT),
+                "Manual mode is locked",
+                "The processor reached 95 °C.",
+                "Can be cleared below 85 °C, now 91 °C.",
+                false,
+            ),
+            (
+                locked(LockedFans::Taken("sys4".into()), HOT),
+                "Another program changes System fan 4",
+                "The processor reached 95 °C. While it is too hot, Baseboard keeps this fan in \
+                 Automatic BIOS.",
+                "Can be cleared below 85 °C, now 91 °C.",
+                false,
+            ),
+            (
+                locked(LockedFans::FullSpeed, COOL),
+                "Manual fans run at full speed",
+                "The processor cooled down to 82 °C. After you clear this, they go back to \
+                 Automatic BIOS.",
+                "",
+                true,
+            ),
+            (
+                locked(LockedFans::Automatic(true), COOL),
+                "Manual mode is locked",
+                "The processor cooled down to 82 °C. Clear this to set the fans manually again.",
+                "",
+                true,
+            ),
+            (
+                locked(LockedFans::Automatic(true), Clear::Unreadable),
+                "Manual mode is locked",
+                "The processor reached 95 °C. The fans are in Automatic BIOS.",
+                "The temperature cannot be read, so this cannot be cleared. You can clear it \
+                 when the reading comes back and the processor has cooled down. Restarting the \
+                 computer also removes it.",
+                false,
+            ),
+        ];
+        for (bar, title, text, more, clears) in cases {
+            let expected = (title.into(), text.into(), more.into(), Some(clears));
+            assert_eq!(said(&bar), expected);
+            assert_eq!(of(&bar).look, Look::Warning);
+        }
+        // Above the limit by less than a degree is still above it.
+        let close = Clear::TooHot {
+            below: 85.0,
+            now: 85.2,
+        };
+        let more = said(&locked(LockedFans::FullSpeed, close)).2;
+        assert_eq!(more, "Can be cleared below 85 °C, now 86 °C.");
+        // Another sensor, and one that nobody knows.
+        let bar = |cause: Option<(&str, f64)>, clear| {
+            said(&Bar::Locked(Locked {
+                fans: LockedFans::FullSpeed,
+                cause: cause.map(|(key, threshold)| (key.to_owned(), threshold)),
+                clear,
+            }))
+            .1
+        };
+        let vrm = Some(("vrm", 90.0));
+        assert!(bar(vrm, HOT).starts_with("Sensor vrm reached 90 °C. "));
+        assert!(bar(vrm, COOL).starts_with("Sensor vrm cooled down to 82 °C. "));
+        assert!(bar(None, HOT).starts_with("A temperature was too high. "));
+        assert!(bar(None, COOL).starts_with("It cooled down to 82 °C. "));
+    }
+
+    /// The other bars (A3.6, A4.1–A4.3, A4.6, A4.8, A4.10).
+    #[test]
+    fn others() {
+        let line = |bar: &Bar| {
+            let (title, text, more, _) = said(bar);
+            assert!(more.is_empty());
+            (title, text)
+        };
+        let is = |title: &str, text: &str| (title.to_owned(), text.to_owned());
+        assert_eq!(
+            line(&Bar::Stopped { back: true }),
+            is(
+                "The system helper stopped",
+                "Fans that were in manual mode are back in Automatic BIOS."
+            )
+        );
+        let unsure = Bar::Stopped { back: false };
+        assert_eq!(line(&unsure), is("The system helper stopped", ""));
+        assert_eq!(of(&unsure).look, Look::Error);
+        assert_eq!(
+            line(&Bar::NoTemperature { back: true }),
+            is(
+                "Baseboard stopped controlling the fans",
+                "It cannot read the temperature. The fans are in Automatic BIOS."
+            )
+        );
+        assert_eq!(
+            line(&Bar::NoTemperature { back: false }).1,
+            "It cannot read the temperature."
+        );
+        let not_resumed = Bar::NotResumed {
+            key: "sys4".into(),
+            duty: 120,
+        };
+        assert_eq!(
+            line(&not_resumed),
+            is(
+                "System fan 4 is in Automatic BIOS",
+                "After sleep, Baseboard could not restore its manual speed."
+            )
+        );
+        let button = of(&not_resumed).button.unwrap();
+        assert_eq!(button.action, "win.set-fan-manual");
+        assert_eq!(button.target, Some(("sys4", 120_u8).to_variant()));
+        assert_eq!(
+            line(&Bar::Revision),
+            is(
+                "Read only",
+                "The PCB revision of this board was not checked."
+            )
+        );
+        let actions = [
+            (Bar::Stopped { back: true }, "win.ask-helper"),
+            (Bar::Revision, "win.show-system-view"),
+            (Bar::Install, "win.install-helper"),
+            (Bar::NoResponse, "win.ask-helper"),
+        ];
+        for (bar, action) in actions {
+            assert_eq!(of(&bar).button.unwrap().action, action);
+        }
+        let permission = of(&Bar::Permission);
+        assert!(permission.command && permission.button.is_none());
+        assert_eq!(of(&Bar::Install).look, Look::Card);
+        assert_eq!(of(&Bar::NoResponse).look, Look::Warning);
     }
 }

@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use baseboard_core::board::{self, Detection, Dmi, Profiles};
 use baseboard_core::fans::driver::{self, Capabilities, Capability, DriverLevel, FanDriver};
 use baseboard_core::fans::rules::{self, Threshold};
+pub use baseboard_core::helper::control::ReadOnly;
 use baseboard_core::profile::{Fan, Profile, TestedWrite};
 use baseboard_core::system::board_hwmon;
 
@@ -31,32 +32,6 @@ impl Roots {
                 "/etc/baseboard/boards".into(),
             ],
             run: "/run/baseboard".into(),
-        }
-    }
-}
-
-/// Why manual mode cannot be set on a channel, in the order the reasons
-/// count.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReadOnly {
-    /// The PCB revision of the board is not one the profile lists (B9).
-    Revision,
-    /// No hwmon device, or the driver does not control the channel.
-    Driver,
-    /// The profile does not mark the channel controllable.
-    Profile,
-    /// Writing was not checked on this board (D16).
-    Untested,
-}
-
-impl ReadOnly {
-    /// The name over D-Bus.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Revision => "revision",
-            Self::Driver => "driver",
-            Self::Profile => "profile",
-            Self::Untested => "untested",
         }
     }
 }

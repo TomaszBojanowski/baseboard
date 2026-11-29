@@ -6,7 +6,8 @@
 //! tile and row that can be clicked, and checks that each one opens what
 //! its text names, that the status sentence says what the tree shows,
 //! that nothing expected is missing, and that no text of a page or subpage
-//! is cut off; from the main menu it opens
+//! is cut off; with a helper on its bus (`tests/fake_helper.py`) it sets
+//! fans and gives them back; from the main menu it opens
 //! Preferences (a switch, "Visible Readings" and a switch there), the
 //! keyboard shortcuts and About; it copies the system information, checks
 //! the clipboard and quits. It prints a line for each check and
@@ -20,13 +21,15 @@ use std::cell::Cell;
 use std::time::Duration;
 
 use adw::prelude::*;
-use baseboard_core::readings::GroupKind;
+use baseboard_core::profile::FanRole;
+use baseboard_core::readings::{GroupKind, Name};
+use baseboard_core::units::Numbers;
 use gettextrs::{gettext, pgettext};
 use gtk::{gio, glib, pango};
 
 use crate::config;
 use crate::fans::FansPage;
-use crate::overview::{OverviewPage, SensorsView};
+use crate::overview::{self, OverviewPage, SensorsView};
 use crate::system::SystemPage;
 use crate::window::{BaseboardWindow, Page};
 
@@ -59,6 +62,11 @@ fn overview_expected() -> [(String, Opens); 7] {
 /// The tree has a processor close to its limit (`tests/tour.sh`).
 fn hot() -> bool {
     std::env::var_os("BASEBOARD_TOUR_HOT").is_some_and(|hot| !hot.is_empty())
+}
+
+/// The bus of the tour has a helper (`tests/fake_helper.py`).
+fn helper() -> bool {
+    std::env::var_os("BASEBOARD_TOUR_HELPER").is_some_and(|helper| !helper.is_empty())
 }
 
 /// The status sentence of the tree: the processor close to its limit, or
@@ -98,6 +106,9 @@ pub fn start(app: &adw::Application, window: &BaseboardWindow) {
         tour.sidebar().await;
         tour.overview().await;
         tour.fans().await;
+        if helper() {
+            tour.control().await;
+        }
         tour.system().await;
         tour.menu().await;
         tour.copy().await;
@@ -359,14 +370,211 @@ impl Tour {
             expected == Some(opened),
             &format!("{opened} fans open their curve, {expected:?} expected"),
         );
-        // The bus of the tour has no helper (`tests/tour.sh`): a driver
-        // that controls fans says how to install it, the one of the kernel
+        // Without a helper on the bus of the tour (`tests/tour.sh`) a driver
+        // that controls fans says how to install it; the one of the kernel
         // says nothing of it.
-        let bars = expected.map(|curves| usize::from(curves > 0));
+        let bars = expected.map(|curves| usize::from(curves > 0 && !helper()));
         self.check(
             bars == Some(installs),
             &format!("{installs} bars about the system helper, {bars:?} expected"),
         );
+    }
+
+    /// Waits up to five seconds for `there`; the values of the fans come
+    /// once a second.
+    async fn until(&self, what: &str, there: impl Fn() -> bool) -> bool {
+        for _ in 0..100 {
+            if there() {
+                self.check(true, what);
+                return true;
+            }
+            pause(50).await;
+        }
+        self.check(false, what);
+        false
+    }
+
+    /// Opens the page of the fan with this name, over the list.
+    async fn open_fan(&self, name: &str) {
+        let rows = self.open(Page::Fans).await;
+        let row = rows
+            .into_iter()
+            .find(|row| texts(row).iter().any(|text| simple(text) == name));
+        let Some(row) = row else {
+            self.check(false, &format!("the list has {name:?}"));
+            return;
+        };
+        let shown = || self.subpage().is_some_and(|title| simple(&title) == name);
+        let opened = self.click(&row, name, shown).await;
+        self.check(opened == Some(true), &format!("{name:?} opens its page"));
+    }
+
+    /// The widgets of one type on screen.
+    fn mapped<W: IsA<gtk::Widget>>(&self) -> Vec<W> {
+        let mut found = find_all::<W>(self.window.upcast_ref());
+        found.retain(|widget| widget.is_mapped() && widget.height() > 0);
+        found
+    }
+
+    fn says(&self, text: &str) -> bool {
+        let labels = self.mapped::<gtk::Label>();
+        labels.iter().any(|label| label.label() == text)
+    }
+
+    /// The button on screen with this text.
+    fn button(&self, text: &str) -> Option<gtk::Button> {
+        let mut buttons = self.mapped::<gtk::Button>();
+        buttons.retain(|button| texts(button.upcast_ref()).iter().any(|t| t == text));
+        buttons.pop()
+    }
+
+    async fn press(&self, text: &str) {
+        match self.button(text) {
+            Some(button) if button.is_sensitive() => button.emit_clicked(),
+            other => self.check(false, &format!("{text:?} can be clicked: {other:?}")),
+        }
+        pause(200).await;
+    }
+
+    fn choose_mode(&self, name: &str) {
+        match self.mapped::<adw::ToggleGroup>().first() {
+            Some(switch) if switch.is_sensitive() => switch.set_active_name(Some(name)),
+            other => self.check(false, &format!("the switch of the mode: {other:?}")),
+        }
+    }
+
+    /// The switch is at this mode, and no change is under way.
+    fn mode_is(&self, name: &str) -> bool {
+        let switches = self.mapped::<adw::ToggleGroup>();
+        switches.first().is_some_and(|switch| {
+            switch.is_sensitive() && switch.active_name().as_deref() == Some(name)
+        })
+    }
+
+    fn move_slider(&self, percent: f64) {
+        match self.mapped::<gtk::Scale>().first() {
+            Some(scale) if scale.is_sensitive() => scale.set_value(percent),
+            other => self.check(false, &format!("the slider of the speed: {other:?}")),
+        }
+    }
+
+    /// The speed in large type is this.
+    fn speed_is(&self, percent: &str) -> bool {
+        let labels = self.mapped::<gtk::Label>();
+        labels
+            .iter()
+            .any(|label| label.has_css_class("fan-duty") && label.label() == percent)
+    }
+
+    /// With a helper (`tests/fake_helper.py`): the switch, the slider, the
+    /// banner, what cannot be set, what goes wrong, and an emergency.
+    async fn control(&self) {
+        let name = |role, number| {
+            let name = Name::Fan { role, number };
+            simple(&overview::name(&name, &Numbers::new(".")))
+        };
+        let cpu = name(FanRole::Cpu, 1);
+        let (sys1, sys2) = (name(FanRole::Sys, 1), name(FanRole::Sys, 2));
+        self.open(Page::Fans).await;
+        let footer = gettext("Open a system fan to set its speed.");
+        let labels = self.mapped::<gtk::Label>();
+        let there = labels.iter().any(|label| simple(&label.label()) == footer);
+        self.check(there, "the list says what opens the speed of a fan");
+
+        self.open_fan(&cpu).await;
+        let why = gettext("Changing this fan has not been checked on this board.");
+        self.check(
+            self.says(&why) && self.mapped::<adw::ToggleGroup>().is_empty(),
+            "the processor's fan is read only, and its page says why",
+        );
+        self.whole_texts(&cpu);
+
+        self.open_fan(&sys1).await;
+        let automatic = gettext("The board sets the speed from its own curve.");
+        self.check(
+            self.mode_is("auto") && self.says(&automatic),
+            "a system fan has a switch, in automatic mode",
+        );
+        self.whole_texts(&sys1);
+        self.choose_mode("manual");
+        let keeps = gettext("The fan keeps one speed whatever the temperature.");
+        let manual = || self.mode_is("manual") && self.says(&keeps);
+        self.until("the switch sets manual mode", manual).await;
+        self.move_slider(45.0);
+        let moved = || self.speed_is("45");
+        self.until("the slider sets the speed", moved).await;
+        self.until("the banner says that changes stay", || {
+            self.mapped::<adw::Banner>().iter().any(|b| b.is_revealed())
+        })
+        .await;
+        let folded = gettext("Curve in the board's controller");
+        self.check(self.says(&folded), "the curve is folded in manual mode");
+        pause(500).await;
+        self.whole_texts(&format!("{sys1}, manual"));
+
+        self.move_slider(98.0);
+        let refused = gettext("Not changed: permission was not given");
+        let said = || self.says(&refused);
+        self.until("no permission is said", said).await;
+        self.until("the slider goes back without a permission", || {
+            let scales = self.mapped::<gtk::Scale>();
+            scales.first().is_some_and(|scale| scale.value() == 45.0)
+        })
+        .await;
+
+        self.move_slider(99.0);
+        let rejected = gettext("The board's controller did not accept the setting");
+        let said = || self.says(&rejected);
+        self.until("a controller that refuses is said", said).await;
+        let automatic = || self.mode_is("auto");
+        self.until("the fan is automatic again", automatic).await;
+        pause(300).await;
+        self.whole_texts(&format!("{sys1}, refused"));
+        self.press(&gettext("Try Again")).await;
+        self.until("refused again", said).await;
+
+        self.choose_mode("manual");
+        let again = || self.mode_is("manual") && !self.says(&rejected);
+        self.until("manual mode without the notice", again).await;
+        self.press(&gettext("Restore Automatic BIOS")).await;
+        self.until("the banner takes everything back", || {
+            let banners = self.mapped::<adw::Banner>();
+            self.mode_is("auto") && !banners.iter().any(|banner| banner.is_revealed())
+        })
+        .await;
+
+        self.open_fan(&sys2).await;
+        self.choose_mode("manual");
+        let manual = || self.mode_is("manual");
+        self.until("another fan in manual mode", manual).await;
+        self.choose_mode("auto");
+        let other = gettext("Another program changed this fan");
+        let said = || self.says(&other);
+        self.until("another program's change is said", said).await;
+        pause(300).await;
+        self.whole_texts(&format!("{sys2}, changed by another program"));
+        self.choose_mode("auto");
+        pause(1500).await;
+
+        self.open_fan(&sys1).await;
+        self.choose_mode("manual");
+        self.until("manual mode before an emergency", manual).await;
+        self.move_slider(100.0);
+        self.until("full speed", || self.speed_is("100")).await;
+        self.open(Page::Fans).await;
+        let hot = gettext("Manual fans run at full speed");
+        self.until("an emergency is said", || self.says(&hot)).await;
+        let full_speed = pgettext("fan state", "Full speed");
+        let rows = self.mapped::<gtk::Inscription>();
+        let row = rows.iter().any(|line| {
+            let text = line.text();
+            text.is_some_and(|text| text.contains(full_speed.as_str()))
+        });
+        self.check(row, "the row of the fan says full speed");
+        self.whole_texts("the Fans page, an emergency");
+        self.press(&gettext("Clear")).await;
+        let cleared = || !self.says(&hot);
+        self.until("the emergency is cleared", cleared).await;
     }
 
     /// "How to Install" opens its dialog, whose sections unfold and whose
@@ -471,8 +679,8 @@ impl Tour {
         );
     }
 
-    /// "Diagnostics" says that the system helper is not installed: the bus
-    /// of the tour has none (`tests/tour.sh`).
+    /// "Diagnostics" says whether the bus of the tour has a system helper
+    /// (`tests/tour.sh`).
     fn helper_row(&self) {
         let (_, subpage) = self.window.shown();
         let title = gettext("System helper");
@@ -482,9 +690,11 @@ impl Tour {
             .into_iter()
             .find(|row| row.title() == title)
             .and_then(|row| row.subtitle());
+        let not_installed = says.as_deref() == Some(gettext("Not installed").as_str());
+        let version = says.as_deref().is_some_and(|says| says.contains("0.3.0"));
         self.check(
-            says.as_deref() == Some(gettext("Not installed").as_str()),
-            &format!("the system helper is not installed: {says:?}"),
+            not_installed != helper() && version == helper(),
+            &format!("what the system helper is: {says:?}"),
         );
     }
 
@@ -603,11 +813,17 @@ impl Tour {
             copied.is_ok() && text.starts_with("Baseboard ") && text.contains("\nBoard\n"),
             "the system information is copied to the clipboard",
         );
+        let helper = if helper() { "0.3.0" } else { "not installed" };
         self.check(
-            text.ends_with("\n  System helper: not installed\n"),
-            "the copied information says that the system helper is not installed",
+            text.ends_with(&format!("\n  System helper: {helper}\n")),
+            "the copied information says what the system helper is",
         );
     }
+}
+
+/// A text with simple spaces.
+fn simple(text: &str) -> String {
+    text.replace('\u{a0}', " ")
 }
 
 /// The page of the sidebar `widget` is.

@@ -1,65 +1,149 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Asks the system helper what it is (docs/PROJEKT.md §3.5.8), in a worker
-//! thread: all its properties in one call over the system bus, which starts
-//! the helper when it is installed. Only reads.
+//! The system helper on the bus (docs/PROJEKT.md §3.5): what it is and what
+//! it says of the channels, asked in a worker thread; its signals; and the
+//! methods that change something, each in a thread of its own, because it
+//! may wait for a password. The app calls those only after a click (§3.5.4).
 
 use std::collections::HashMap;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use baseboard_core::fans::driver::Mode;
+use baseboard_core::helper::control::{
+    Cause, Channel, ChannelState, Control, Emergency, Lost, ReadOnly,
+};
 use baseboard_core::helper::{Failure, INTERFACE, NAME, PATH, Properties, State};
 use gtk::glib;
-use zbus::connection::Builder;
-use zbus::{DBusError, OwnedVariant};
+use zbus::connection::{Builder, Connection};
+use zbus::export::futures_core::Stream;
+use zbus::export::serde::Serialize;
+use zbus::message::Flags;
+use zbus::zvariant::DynamicType;
+use zbus::{DBusError, Message, MessageStream, OwnedVariant};
 
-/// How long the helper has to answer (§3.5.2).
+/// How long the helper has to answer what only reads (§3.5.2).
 const TIMEOUT: Duration = Duration::from_secs(5);
-/// The `ApiVersion` with everything this app calls: it only reads (§3.5.3).
-const NEEDED: u32 = 1;
+/// The `ApiVersion` with everything this app calls: manual mode (§3.5.3).
+const NEEDED: u32 = 2;
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+const BUS: &str = "org.freedesktop.DBus";
+const ERRORS: &str = "me.bojanowski.Baseboard.Error.";
+
+/// What the worker has found out.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Update {
+    /// What the helper is, and the channels when it can be used.
+    Answer(State, Option<Control>),
+    /// `ChannelChanged`.
+    Changed(ChannelState),
+    /// The emergency began, ended, or says something else.
+    Emergency(Option<Emergency>),
+    /// Nobody has the name of the helper any more.
+    NameLost,
+    /// Somebody has it again.
+    NameBack,
+    /// What became of a change.
+    Done(Change, Result<(), Refused>),
+}
+
+/// What the user wants changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    Manual { key: String, duty: u8 },
+    Auto { key: String },
+    AllAuto,
+    Acknowledge,
+}
+
+/// Why it was not (§3.5.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    /// No password, a wrong one, or no right (A4.4).
+    NotAuthorized,
+    /// The controller or the driver did not take it (A3.8).
+    Rejected,
+    /// What the app knew of the helper is not so any more.
+    Outdated,
+}
+
+impl Refused {
+    fn from_error(error: &zbus::Error) -> Self {
+        let name = match error {
+            zbus::Error::MethodError(name, ..) => name.as_str(),
+            _ => "",
+        };
+        match name.strip_prefix(ERRORS) {
+            Some("NotAuthorized") => Self::NotAuthorized,
+            Some("DriverRejected" | "Timeout" | "HardwareError" | "InvalidArgument") => {
+                Self::Rejected
+            }
+            _ => Self::Outdated,
+        }
+    }
+}
+
+type Deliver = Arc<dyn Fn(Update) + Send + Sync>;
+type Bus = Arc<dyn Fn() -> Builder<'static> + Send + Sync>;
 
 /// The worker thread; it ends when this is dropped.
 pub struct Client {
     questions: mpsc::Sender<()>,
+    bus: Bus,
+    deliver: Deliver,
+}
+
+/// What the worker needs to know.
+struct Setup {
+    timeout: Duration,
+    /// False in a Flatpak that may not call the helper.
+    permitted: bool,
+    needed: u32,
+    /// The SHA-256 of the app's own profile file, empty without a profile.
+    digest: String,
 }
 
 impl Client {
     /// `permitted` is false in a Flatpak that may not call the helper;
     /// `digest` is the SHA-256 of the app's own profile file, empty without
-    /// a profile. `deliver` gets each state in the worker thread.
+    /// a profile. `deliver` gets each update, in some thread.
     pub fn start(
         permitted: bool,
         digest: String,
-        deliver: impl Fn(State) + Send + 'static,
+        deliver: impl Fn(Update) + Send + Sync + 'static,
     ) -> Self {
-        Self::start_on(Builder::system, TIMEOUT, permitted, NEEDED, digest, deliver)
+        let setup = Setup {
+            timeout: TIMEOUT,
+            permitted,
+            needed: NEEDED,
+            digest,
+        };
+        Self::start_on(Arc::new(Builder::system), setup, Arc::new(deliver))
     }
 
-    fn start_on(
-        bus: impl Fn() -> Builder<'static> + Send + 'static,
-        timeout: Duration,
-        permitted: bool,
-        needed: u32,
-        digest: String,
-        deliver: impl Fn(State) + Send + 'static,
-    ) -> Self {
+    fn start_on(bus: Bus, setup: Setup, deliver: Deliver) -> Self {
         let (questions, received) = mpsc::channel();
-        let spawned = std::thread::Builder::new()
-            .name("baseboard-helper".into())
-            .spawn(move || {
-                while received.recv().is_ok() {
-                    // One answer for the questions that came together.
-                    while received.try_recv().is_ok() {}
-                    let answer = properties(bus(), timeout);
-                    let state = State::of(answer, permitted, needed, &digest);
-                    glib::g_debug!("baseboard", "system helper: {state:?}");
-                    deliver(state);
+        let (its_bus, its_deliver) = (bus.clone(), deliver.clone());
+        spawn("baseboard-helper", move || {
+            let mut listening = None;
+            while received.recv().is_ok() {
+                // One answer for the questions that came together.
+                while received.try_recv().is_ok() {}
+                // Before the question, so that no change is missed.
+                if listening.as_ref().is_none_or(Listening::ended) {
+                    listening = Listening::start(&its_bus, &its_deliver);
                 }
-            });
-        if let Err(e) = spawned {
-            eprintln!("baseboard: cannot start asking the system helper: {e}");
+                its_deliver(answer(&its_bus, &setup));
+            }
+        });
+        Self {
+            questions,
+            bus,
+            deliver,
         }
-        Self { questions }
     }
 
     /// Asks now; the answer comes to `deliver`.
@@ -67,25 +151,286 @@ impl Client {
         // A worker that is gone has nothing to do.
         let _ = self.questions.send(());
     }
+
+    /// Has the helper change something, for as long as it takes to type a
+    /// password.
+    pub fn change(&self, change: Change) {
+        let (bus, deliver) = (self.bus.clone(), self.deliver.clone());
+        spawn("baseboard-change", move || {
+            let result = change_now(&bus, &change);
+            if let Err(error) = &result {
+                glib::g_debug!("baseboard", "system helper: {change:?}: {error}");
+            }
+            let result = result.map_err(|error| Refused::from_error(&error));
+            deliver(Update::Done(change, result));
+        });
+    }
 }
 
-/// The properties of the helper. The connection is for this call alone.
-fn properties(bus: Builder<'_>, timeout: Duration) -> Result<Properties, Failure> {
-    let reply = zbus::block_on(async {
-        bus.method_timeout(timeout)
-            .build()
-            .await?
-            .call_method(
-                Some(NAME),
-                PATH,
-                Some("org.freedesktop.DBus.Properties"),
-                "GetAll",
-                &INTERFACE,
-            )
-            .await
+fn spawn(name: &str, work: impl FnOnce() + Send + 'static) {
+    let spawned = std::thread::Builder::new().name(name.into()).spawn(work);
+    if let Err(e) = spawned {
+        eprintln!("baseboard: cannot start the thread {name}: {e}");
+    }
+}
+
+/// What the helper is, and what it says of the channels. The connection is
+/// for these calls alone.
+fn answer(bus: &Bus, setup: &Setup) -> Update {
+    let connection = zbus::block_on(bus().method_timeout(setup.timeout).build());
+    let asked = connection
+        .map_err(|error| failure(&error))
+        .and_then(|connection| Ok((properties(&connection)?, connection)));
+    let (answer, connection) = match asked {
+        Ok((properties, connection)) => (Ok(properties), Some(connection)),
+        Err(failure) => (Err(failure), None),
+    };
+    let state = State::of(answer, setup.permitted, setup.needed, &setup.digest);
+    let usable = matches!(state, State::Working { .. } | State::OtherProfile { .. });
+    let control = connection
+        .filter(|_| usable)
+        .and_then(|connection| control(&connection));
+    glib::g_debug!("baseboard", "system helper: {state:?}");
+    Update::Answer(state, control)
+}
+
+type All = HashMap<String, OwnedVariant>;
+
+/// A call that only reads.
+fn read<T>(connection: &Connection, interface: &str, method: &str, argument: &T) -> Reply
+where
+    T: Serialize + DynamicType,
+{
+    zbus::block_on(connection.call_method(Some(NAME), PATH, Some(interface), method, argument))
+}
+
+type Reply = zbus::Result<Message>;
+
+fn all(connection: &Connection) -> Reply {
+    read(connection, PROPERTIES, "GetAll", &INTERFACE)
+}
+
+/// The properties of the helper.
+fn properties(connection: &Connection) -> Result<Properties, Failure> {
+    let reply = all(connection).map_err(|error| failure(&error))?;
+    known(&reply).ok_or_else(|| Failure::from_error("not the properties of Fans1", ""))
+}
+
+/// `None` when something is missing: not the helper this app knows.
+fn control(connection: &Connection) -> Option<Control> {
+    let mut properties: All = all(connection).ok()?.body().deserialize().ok()?;
+    let channels = read(connection, INTERFACE, "GetChannels", &()).ok()?;
+    let channels: Vec<All> = channels.body().deserialize().ok()?;
+    let states = read(connection, INTERFACE, "GetState", &()).ok()?;
+    let states: Vec<All> = states.body().deserialize().ok()?;
+    let locked: bool = properties.remove("Emergency")?.try_into().ok()?;
+    let reason: All = properties.remove("EmergencyReason")?.try_into().ok()?;
+    Some(Control {
+        board: properties.remove("BoardId")?.try_into().ok()?,
+        channels: channels.into_iter().filter_map(channel).collect(),
+        states: states.into_iter().filter_map(channel_state).collect(),
+        emergency: locked.then(|| emergency(reason)),
+    })
+}
+
+fn text(fields: &mut All, name: &str) -> Option<String> {
+    fields.remove(name)?.try_into().ok()
+}
+
+fn flag(fields: &mut All, name: &str) -> bool {
+    let value = fields.remove(name).and_then(|value| value.try_into().ok());
+    value.unwrap_or(false)
+}
+
+fn byte(fields: &mut All, name: &str) -> Option<u8> {
+    fields.remove(name)?.try_into().ok()
+}
+
+fn number(fields: &mut All, name: &str) -> Option<f64> {
+    fields.remove(name)?.try_into().ok()
+}
+
+fn channel(mut fields: All) -> Option<Channel> {
+    Some(Channel {
+        key: text(&mut fields, "key")?,
+        controllable: flag(&mut fields, "controllable"),
+        read_only: ReadOnly::from_name(&text(&mut fields, "read-only")?),
+        min_duty: byte(&mut fields, "min-duty")?,
+    })
+}
+
+fn channel_state(mut fields: All) -> Option<ChannelState> {
+    let mode = match text(&mut fields, "mode").as_deref() {
+        Some("auto") => Some(Mode::Auto),
+        Some("manual") => Some(Mode::Manual),
+        _ => None,
+    };
+    Some(ChannelState {
+        key: text(&mut fields, "key")?,
+        mode,
+        target: byte(&mut fields, "target"),
+        emergency: flag(&mut fields, "emergency"),
+        lost: Lost::from_name(&text(&mut fields, "lost").unwrap_or_default()),
+        last_target: byte(&mut fields, "last-target"),
+    })
+}
+
+fn emergency(mut fields: All) -> Emergency {
+    let unreadable = fields.remove("unreadable").and_then(|v| v.try_into().ok());
+    let cause = text(&mut fields, "sensor").and_then(|sensor| {
+        Some(Cause {
+            sensor,
+            threshold: number(&mut fields, "threshold")?,
+            clear_below: number(&mut fields, "clear-below")?,
+        })
     });
-    let reply = reply.map_err(|error| failure(&error))?;
-    read(&reply).ok_or_else(|| Failure::from_error("not the properties of Fans1", ""))
+    Emergency {
+        cause,
+        unreadable: unreadable.unwrap_or_default(),
+    }
+}
+
+/// A change, as a call for which somebody may be asked for a password. A
+/// helper that was about to end is called once more (D129).
+fn change_now(bus: &Bus, change: &Change) -> zbus::Result<()> {
+    let connection = zbus::block_on(bus().build())?;
+    let call = |connection: &Connection| match change {
+        Change::Manual { key, duty } => call(connection, "SetManual", &(key.as_str(), *duty)),
+        Change::Auto { key } => call(connection, "SetAuto", &key.as_str()),
+        Change::AllAuto => call(connection, "SetAllAuto", &()),
+        Change::Acknowledge => call(connection, "AcknowledgeEmergency", &()),
+    };
+    match call(&connection) {
+        Err(zbus::Error::MethodError(name, ..))
+            if name.as_str().strip_prefix(ERRORS) == Some("Stopping") =>
+        {
+            call(&connection)
+        }
+        result => result,
+    }
+}
+
+fn call<T>(connection: &Connection, method: &str, argument: &T) -> zbus::Result<()>
+where
+    T: Serialize + DynamicType,
+{
+    let message = Message::method_call(PATH, method)
+        .destination(NAME)
+        .interface(INTERFACE)
+        .with_flags(Flags::ALLOW_INTERACTIVE_AUTH)
+        .build(argument)?;
+    let serial = message.primary_header().serial_num();
+    let mut replies = MessageStream::from(connection);
+    zbus::block_on(connection.send(&message))?;
+    while let Some(reply) = next(&mut replies) {
+        let reply = reply?;
+        if reply.header().reply_serial() == Some(serial) {
+            return match reply.message_type() {
+                zbus::message::Type::Error => Err(reply.into()),
+                _ => Ok(()),
+            };
+        }
+    }
+    Err(zbus::Error::Failure("the bus is gone".into()))
+}
+
+fn next(messages: &mut MessageStream) -> Option<zbus::Result<Message>> {
+    let next = std::future::poll_fn(|context| Pin::new(&mut *messages).poll_next(context));
+    zbus::block_on(next)
+}
+
+/// The thread that hears the signals of the helper, in their order; they
+/// start nobody.
+struct Listening(Arc<AtomicBool>);
+
+impl Listening {
+    fn start(bus: &Bus, deliver: &Deliver) -> Option<Self> {
+        let rules = [
+            format!("type='signal',sender='{NAME}',path='{PATH}'"),
+            format!(
+                "type='signal',sender='{BUS}',interface='{BUS}',member='NameOwnerChanged',\
+                 arg0='{NAME}'"
+            ),
+        ];
+        let connection = zbus::block_on(bus().build()).ok()?;
+        let mut messages = MessageStream::from(&connection);
+        for rule in &rules {
+            ask_bus(&connection, "AddMatch", rule).ok()?;
+        }
+        let owner = ask_bus(&connection, "GetNameOwner", NAME);
+        let mut owner: String = owner
+            .and_then(|reply| reply.body().deserialize())
+            .unwrap_or_default();
+        let ended = Arc::new(AtomicBool::new(false));
+        let (deliver, its_ended) = (deliver.clone(), ended.clone());
+        spawn("baseboard-signals", move || {
+            while let Some(Ok(message)) = next(&mut messages) {
+                if message.message_type() == zbus::message::Type::Signal {
+                    hear(&message, &mut owner, &deliver);
+                }
+            }
+            drop(connection);
+            its_ended.store(true, Ordering::Relaxed);
+        });
+        Some(Self(ended))
+    }
+
+    /// The bus was gone meanwhile.
+    fn ended(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+fn ask_bus(connection: &Connection, method: &str, argument: &str) -> Reply {
+    let path = "/org/freedesktop/DBus";
+    zbus::block_on(connection.call_method(Some(BUS), path, Some(BUS), method, &argument))
+}
+
+/// Passes on a signal of the helper, or that its name has another owner.
+/// Anybody can send the app a signal; only the helper's counts.
+fn hear(signal: &Message, owner: &mut String, deliver: &Deliver) {
+    let header = signal.header();
+    let member = header.member().map_or("", |member| member.as_str());
+    let sender = header.sender().map_or("", |sender| sender.as_str());
+    let body = signal.body();
+    if sender == BUS {
+        // The names of the app's own connection are no news.
+        let changed = body.deserialize::<(String, String, String)>().ok();
+        if let Some((_, _, new)) = changed.filter(|(name, ..)| name == NAME) {
+            let gone = new.is_empty();
+            *owner = new;
+            deliver(if gone {
+                Update::NameLost
+            } else {
+                Update::NameBack
+            });
+        }
+        return;
+    }
+    if sender.is_empty() || sender != owner.as_str() {
+        return;
+    }
+    match member {
+        "ChannelChanged" => {
+            let changed = body.deserialize::<(String, All)>().ok();
+            if let Some(state) = changed.and_then(|(_, fields)| channel_state(fields)) {
+                deliver(Update::Changed(state));
+            }
+        }
+        "PropertiesChanged" => {
+            let changed = body.deserialize::<(String, All, Vec<String>)>().ok();
+            let Some((_, mut changed, _)) = changed.filter(|(name, ..)| name == INTERFACE) else {
+                return;
+            };
+            if changed.contains_key("Emergency") {
+                let locked = flag(&mut changed, "Emergency");
+                let reason = changed.remove("EmergencyReason");
+                let reason: All = reason.and_then(|r| r.try_into().ok()).unwrap_or_default();
+                deliver(Update::Emergency(locked.then(|| emergency(reason))));
+            }
+        }
+        _ => {}
+    }
 }
 
 fn failure(error: &zbus::Error) -> Failure {
@@ -105,8 +450,8 @@ fn failure(error: &zbus::Error) -> Failure {
 }
 
 /// `None` when one of them is missing: not the helper this app knows.
-fn read(reply: &zbus::Message) -> Option<Properties> {
-    let mut all: HashMap<String, OwnedVariant> = reply.body().deserialize().ok()?;
+fn known(reply: &Message) -> Option<Properties> {
+    let mut all: All = reply.body().deserialize().ok()?;
     Some(Properties {
         api_version: all.remove("ApiVersion")?.try_into().ok()?,
         version: all.remove("HelperVersion")?.try_into().ok()?,
@@ -119,283 +464,4 @@ fn read(reply: &zbus::Message) -> Option<Properties> {
 mod bus;
 
 #[cfg(test)]
-mod tests {
-    use std::time::Instant;
-
-    use baseboard_core::helper::{API_VERSION, Reason};
-    use zbus::Connection;
-
-    use super::bus::Bus;
-    use super::*;
-
-    const WAIT: Duration = Duration::from_secs(10);
-
-    /// What the app needs of the helper, with the values the test wants.
-    struct Fake {
-        api_version: u32,
-        digest: &'static str,
-        delay: Duration,
-    }
-
-    #[zbus::interface(name = "me.bojanowski.Baseboard.Fans1")]
-    impl Fake {
-        #[zbus(property)]
-        fn api_version(&self) -> u32 {
-            self.api_version
-        }
-
-        #[zbus(property)]
-        fn helper_version(&self) -> &str {
-            std::thread::sleep(self.delay);
-            "0.3.0"
-        }
-
-        #[zbus(property)]
-        fn profile_digest(&self) -> &str {
-            self.digest
-        }
-
-        /// A property this app does not know.
-        #[zbus(property)]
-        fn later(&self) -> Vec<u32> {
-            vec![self.api_version]
-        }
-    }
-
-    fn serve(bus: &Bus, fake: impl zbus::object_server::Interface) -> Connection {
-        let builder = bus.builder().serve_at(PATH, fake).name(NAME);
-        zbus::block_on(builder.build()).unwrap()
-    }
-
-    /// A `Fans1` without all that the app needs, and with another type.
-    struct Wrong {
-        api_version: &'static str,
-    }
-
-    #[zbus::interface(name = "me.bojanowski.Baseboard.Fans1")]
-    impl Wrong {
-        #[zbus(property)]
-        fn api_version(&self) -> &str {
-            self.api_version
-        }
-    }
-
-    /// The state a client of `address` gets that needs version `needed`, in
-    /// a Flatpak without the permission when not `permitted`.
-    fn ask_as(permitted: bool, needed: u32, address: &str, timeout: Duration) -> State {
-        let (sent, received) = mpsc::channel();
-        let address = address.to_owned();
-        let client = Client::start_on(
-            move || Builder::address(address.as_str()),
-            timeout,
-            permitted,
-            needed,
-            "ab".into(),
-            move |state| {
-                let _ = sent.send(state);
-            },
-        );
-        client.ask();
-        received.recv_timeout(WAIT).unwrap()
-    }
-
-    fn ask(address: &str, timeout: Duration) -> State {
-        ask_as(true, NEEDED, address, timeout)
-    }
-
-    fn version() -> String {
-        "0.3.0".to_owned()
-    }
-
-    /// What the bus says when the state is "does not respond".
-    fn reason(state: State) -> Reason {
-        match state {
-            State::NoResponse(reason) => reason,
-            other => panic!("{other:?}"),
-        }
-    }
-
-    fn fake(api_version: u32, digest: &'static str) -> Fake {
-        Fake {
-            api_version,
-            digest,
-            delay: Duration::ZERO,
-        }
-    }
-
-    /// Every state of §3.5.8 on a private bus: each from what the helper
-    /// answers, none, no permission, no answer in time.
-    #[test]
-    fn every_state() {
-        let Some(bus) = Bus::session("every_state") else {
-            return;
-        };
-        let state = || ask(bus.address(), TIMEOUT);
-        assert_eq!(state(), State::NotInstalled);
-
-        let with = |fake| {
-            let server = serve(&bus, fake);
-            let state = state();
-            drop(server);
-            state
-        };
-        assert_eq!(with(fake(1, "ab")), State::Working { version: version() });
-        assert_eq!(with(fake(2, "ab")), State::Working { version: version() });
-        assert_eq!(with(fake(0, "ab")), State::Older { version: version() });
-        assert_eq!(
-            with(fake(1, "cd")),
-            State::OtherProfile { version: version() }
-        );
-        assert_eq!(
-            with(fake(1, "")),
-            State::OtherProfile { version: version() }
-        );
-        // Gone again.
-        assert_eq!(state(), State::NotInstalled);
-
-        // Somebody else has the name: no `Fans1`, or not the app's.
-        let other = zbus::block_on(bus.builder().name(NAME).build()).unwrap();
-        assert!(!reason(state()).error.is_empty());
-        drop(other);
-        let wrong = serve(&bus, Wrong { api_version: "1" });
-        assert_eq!(reason(state()).error, "not the properties of Fans1");
-        drop(wrong);
-    }
-
-    /// A Flatpak without the permission: the proxy hides the name, so the
-    /// error is the one of a helper that is not installed. An answer counts
-    /// whatever the permission says.
-    #[test]
-    fn no_permission() {
-        let Some(bus) = Bus::session("no_permission") else {
-            return;
-        };
-        let state = |address: &str| ask_as(false, NEEDED, address, TIMEOUT);
-        assert_eq!(state(bus.address()), State::NoPermission);
-        assert_eq!(state("unix:path=/nonexistent/bus"), State::NoPermission);
-        let _server = serve(&bus, fake(1, "ab"));
-        assert_eq!(state(bus.address()), State::Working { version: version() });
-    }
-
-    /// A helper that only reads, as step 7 of the plan has it, and an app
-    /// that needs manual mode: it is older, not working. The app of this
-    /// tree needs nothing that the helper of this tree does not have.
-    #[test]
-    fn older_than_the_app_needs() {
-        let Some(bus) = Bus::session("older_than_the_app_needs") else {
-            return;
-        };
-        let state = |needed, api_version| {
-            let server = serve(&bus, fake(api_version, "ab"));
-            let state = ask_as(true, needed, bus.address(), TIMEOUT);
-            drop(server);
-            state
-        };
-        let reading = 1;
-        let manual = 2;
-        let older = State::Older { version: version() };
-        let working = State::Working { version: version() };
-        assert_eq!(state(manual, reading), older);
-        assert_eq!(state(manual, manual), working);
-        assert_eq!(state(reading, manual), working);
-        assert_eq!(state(API_VERSION + 1, API_VERSION), older);
-        assert_eq!(state(NEEDED, API_VERSION), working);
-    }
-
-    /// The system bus without the policy file of the helper lets nobody
-    /// call it: the helper is there and cannot be reached, for the reason
-    /// the bus gives.
-    #[test]
-    fn no_policy_of_the_bus() {
-        let owner = "<policy context=\"default\"><allow own=\"*\"/></policy>";
-        let policy = format!("<busconfig>{owner}</busconfig>");
-        let Some(bus) = Bus::system("no_policy_of_the_bus", &policy) else {
-            return;
-        };
-        let _server = serve(&bus, fake(1, "ab"));
-        let reason = reason(ask(bus.address(), TIMEOUT));
-        assert_eq!(reason.error, "org.freedesktop.DBus.Error.AccessDenied");
-        assert!(!reason.message.is_empty());
-    }
-
-    /// An error with a name of its own, e.g. of systemd when the start of
-    /// the helper fails, is kept with its message.
-    #[test]
-    fn error_of_a_service() {
-        let call = zbus::Message::method_call(PATH, "GetAll");
-        let error = zbus::Error::MethodError(
-            "org.freedesktop.systemd1.LoadFailed".try_into().unwrap(),
-            Some("why".into()),
-            call.build(&()).unwrap(),
-        );
-        let reason = Reason {
-            error: "org.freedesktop.systemd1.LoadFailed".into(),
-            message: "why".into(),
-        };
-        assert_eq!(failure(&error), Failure::NoResponse(reason));
-    }
-
-    /// A helper that does not answer is not waited for longer than the
-    /// time it has.
-    #[test]
-    fn no_answer_in_time() {
-        let Some(bus) = Bus::session("no_answer_in_time") else {
-            return;
-        };
-        let slow = Fake {
-            delay: Duration::from_secs(4),
-            ..fake(1, "ab")
-        };
-        let _server = serve(&bus, slow);
-        let start = Instant::now();
-        let reason = reason(ask(bus.address(), Duration::from_millis(500)));
-        assert!(!reason.error.is_empty());
-        assert!(start.elapsed() < Duration::from_secs(3));
-    }
-
-    /// No bus at all, e.g. in a container.
-    #[test]
-    fn no_bus() {
-        let reason = reason(ask("unix:path=/nonexistent/bus", TIMEOUT));
-        assert!(!reason.error.is_empty());
-    }
-
-    /// The app has none of the code that writes to sysfs (B1).
-    #[test]
-    fn no_code_that_writes() {
-        let writes = baseboard_core::fans::driver::WRITES;
-        assert!(
-            !writes,
-            "built together with the helper; use `meson test` or `cargo test -p baseboard`"
-        );
-    }
-
-    /// Questions that come together get one answer, later ones another.
-    #[test]
-    fn asks_again() {
-        let Some(bus) = Bus::session("asks_again") else {
-            return;
-        };
-        let address = bus.address().to_owned();
-        let (sent, received) = mpsc::channel();
-        let client = Client::start_on(
-            move || Builder::address(address.as_str()),
-            TIMEOUT,
-            true,
-            NEEDED,
-            String::new(),
-            move |state| {
-                let _ = sent.send(state);
-            },
-        );
-        client.ask();
-        assert_eq!(received.recv_timeout(WAIT).unwrap(), State::NotInstalled);
-        let _server = serve(&bus, fake(1, ""));
-        client.ask();
-        assert_eq!(
-            received.recv_timeout(WAIT).unwrap(),
-            State::Working { version: version() }
-        );
-        assert!(received.recv_timeout(Duration::from_millis(200)).is_err());
-    }
-}
+mod tests;

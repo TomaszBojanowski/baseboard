@@ -10,6 +10,7 @@ use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
 use std::sync::{Mutex, OnceLock};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use gtk::glib;
 
@@ -119,6 +120,15 @@ pub fn notifications(
     f();
     object.disconnect(handler);
     count.get()
+}
+
+/// Lets the main loop of GTK run for `time`, e.g. for a timeout.
+pub fn wait(time: Duration) {
+    let start = Instant::now();
+    while start.elapsed() < time {
+        glib::MainContext::default().iteration(false);
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Runs `test` on the thread of GTK; a failure there fails the test.

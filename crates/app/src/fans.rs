@@ -11,12 +11,15 @@
 //! otherwise their values are set. Samples come from the window's sensor
 //! reader, which reads the fan channels only while this page is shown.
 
+mod controls;
 mod curve_page;
 mod helper_bar;
+mod notice;
 mod row;
 mod spark;
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -25,8 +28,9 @@ use baseboard_core::fans::driver::DriverLevel;
 use baseboard_core::fans::driver::{Mode, Source};
 use baseboard_core::fans::page::{self, Fan, FanKind, Page, SourceRow};
 use baseboard_core::helper;
+use baseboard_core::helper::control::{self, Control, Lost, Session, fan_notice};
 use baseboard_core::history::Histories;
-use baseboard_core::profile::{FanRole, Profile};
+use baseboard_core::profile::{FanRole, Profile, TempRole};
 use baseboard_core::readings::{Name, Row, RowId, Subtitle, Visibility};
 use baseboard_core::summary::{self, HeroKind};
 use baseboard_core::units::Numbers;
@@ -37,12 +41,14 @@ use crate::alert::{self, Alert};
 use crate::config;
 use crate::fan_chart::swatch::Mark;
 use crate::fan_chart::{self, ChartCurve, Reading};
+use crate::helper::{Change, Refused};
 use crate::layout::{self, Width};
 use crate::overview;
 use crate::part_card::PartCard;
 use crate::sampler::Sample;
+use controls::Access;
 use curve_page::{CurvePage, fan_mode};
-use helper_bar::HelperBar;
+use notice::Notice;
 use row::{FanLine, FanRow};
 
 /// What a row and the curve page need besides their fan.
@@ -163,12 +169,21 @@ fn link_icon_place(label: &gtk::Label) -> Option<gdk::Rectangle> {
     ))
 }
 
-/// The footer of the list in version 0.2.0 (D62).
+/// The footer of the list, when some system fan can be set (D94).
 fn footer_text() -> String {
-    keep_last_words(
-        &gettext("For now, Baseboard only shows the fan settings from the BIOS."),
-        3,
-    )
+    keep_last_words(&gettext("Open a system fan to set its speed."), 3)
+}
+
+/// That changes stay, and how to take them back (D4).
+fn changes_banner() -> adw::Banner {
+    adw::Banner::builder()
+        .title(gettext(
+            "Changes stay after you close Baseboard, until the computer restarts.",
+        ))
+        // Translators: a button; gives every fan back to the board.
+        .button_label(gettext("Restore Automatic BIOS"))
+        .action_name("win.set-fans-auto")
+        .build()
 }
 
 /// `text` with its last `count` words held together by no-break spaces,
@@ -206,12 +221,93 @@ fn legend_items() -> [(Mark, String); 4] {
     ]
 }
 
+/// Whether and how the channel `key` of the app's board profile `board` can
+/// be changed.
+fn access(session: &Session, board: &str, key: &str) -> Access {
+    let usable = matches!(
+        session.state,
+        Some(helper::State::Working { .. } | helper::State::OtherProfile { .. })
+    );
+    match session.control.as_ref().filter(|_| usable) {
+        Some(control) => match control.read_only(board, key) {
+            Some(reason) => Access::ReadOnly(reason),
+            None => Access::Set {
+                min_duty: control.min_duty(key),
+            },
+        },
+        None => Access::Hidden,
+    }
+}
+
+/// The changes of fans under way: one at a time for each, and the last one
+/// wanted meanwhile.
+#[derive(Debug, Default)]
+struct Changes {
+    /// The change wanted next, and whether the mode is on its way.
+    under_way: BTreeMap<String, (Option<Change>, bool)>,
+    /// The duty cycle of a change that the helper refused.
+    failed: BTreeMap<String, u8>,
+}
+
+impl Changes {
+    /// The change to have done now, if any. `manual` says whether a channel
+    /// is in manual mode.
+    fn want(&mut self, change: Change, manual: impl Fn(&str) -> bool) -> Option<Change> {
+        let (Change::Manual { key, .. } | Change::Auto { key }) = &change else {
+            self.failed.clear();
+            // No speed that was wanted before comes after it.
+            for (key, (next, switching)) in &mut self.under_way {
+                *next = Some(Change::Auto { key: key.clone() });
+                *switching = true;
+            }
+            return Some(change);
+        };
+        let key = key.clone();
+        let automatic = matches!(change, Change::Auto { .. });
+        self.failed.remove(&key);
+        if let Some((next, switching)) = self.under_way.get_mut(&key) {
+            // No speed takes the place of the way back to automatic.
+            if !*switching {
+                *next = Some(change);
+                *switching = automatic;
+            }
+            return None;
+        }
+        let switching = automatic || !manual(&key);
+        self.under_way.insert(key, (None, switching));
+        Some(change)
+    }
+
+    /// What became of a change; the next one to have done, if any.
+    fn done(&mut self, change: &Change, result: Result<(), Refused>) -> Option<Change> {
+        let (Change::Manual { key, .. } | Change::Auto { key }) = change else {
+            return None;
+        };
+        let (next, _) = self.under_way.remove(key)?;
+        // After a refusal only the way back to automatic is left.
+        let next = next.filter(|next| result.is_ok() || matches!(next, Change::Auto { .. }));
+        if let (Change::Manual { duty, .. }, Err(Refused::Rejected)) = (change, result) {
+            self.failed.insert(key.clone(), *duty);
+        }
+        next
+    }
+}
+
 /// A row of the list for a fan of the model. `temp` is the temperature on
 /// top, in °C, for the point of a fan in manual mode; `stopped` are the
-/// CPU fans that stopped spinning (D65).
-fn fan_line(fan: &Fan, context: &PageContext, temp: Option<f64>, stopped: &[RowId]) -> FanLine {
+/// CPU fans that stopped spinning (D65); `control` is what the helper says.
+fn fan_line(
+    fan: &Fan,
+    context: &PageContext,
+    temp: Option<f64>,
+    stopped: &[RowId],
+    control: Option<&Control>,
+) -> FanLine {
     let numbers = context.numbers;
     let name = overview::name(&fan.row.name, numbers);
+    let state = control.and_then(|control| control.state(&fan.key));
+    let locked = control.is_some_and(|control| control.emergency.is_some());
+    let overridden = state.is_some_and(|state| state.lost == Some(Lost::EmergencyOverridden));
     let has_mode = matches!(fan.kind, FanKind::Full { .. });
     let mode = fan_mode(fan).filter(|_| has_mode);
     let (chart, now, chart_description) = match fan.chart() {
@@ -273,9 +369,13 @@ fn fan_line(fan: &Fan, context: &PageContext, temp: Option<f64>, stopped: &[RowI
         // Overview, its row says nothing about an empty header.
         maybe_empty: fan.maybe_empty() && fan.role != FanRole::Aux,
         stopped: stopped.contains(&fan.row.id),
+        still: fan.stands_still(),
+        full_speed: state.is_some_and(|state| state.emergency),
+        taken: locked && overridden,
         curve_unreadable: fan.curve_unreadable(),
-        // Also in manual mode: the curve stays in the controller.
-        opens: fan.has_details(),
+        // Also in manual mode: the curve stays in the controller. And what
+        // can be set, or why not, is on the page too.
+        opens: fan.has_details() || (has_mode && control.is_some()),
         chart,
         now,
         chart_description,
@@ -312,12 +412,33 @@ fn read_only_line(row: &Row, numbers: &Numbers) -> FanLine {
         verified,
         maybe_empty: false,
         stopped: false,
+        still: false,
+        full_speed: false,
+        taken: false,
         curve_unreadable: false,
         chart: Vec::new(),
         now: None,
         chart_description: None,
         opens: false,
     }
+}
+
+/// The mode of a channel: manual while the helper controls it, else as the
+/// driver says.
+fn mode(session: &Session, model: Option<&Page>, key: &str) -> Option<Mode> {
+    let state = session.control.as_ref().and_then(|c| c.state(key));
+    if state.is_some_and(|state| state.target.is_some()) {
+        return Some(Mode::Manual);
+    }
+    let fan = model?.fans.iter().find(|fan| fan.key == key)?;
+    fan_mode(fan)
+}
+
+/// Whether the banner says that changes stay (D4). Not while manual mode is
+/// locked: the bar above the list has what there is to do then.
+fn changes(session: &Session) -> bool {
+    let control = session.control.as_ref();
+    control.is_some_and(|control| control.active() && control.emergency.is_none())
 }
 
 /// The rows of the list are narrow in a narrow window, and beside the
@@ -375,10 +496,15 @@ mod imp {
         pub(super) histories: OnceCell<Rc<RefCell<Histories>>>,
         /// The warning about a stopped CPU fan (D65).
         pub(super) alert: OnceCell<Alert>,
-        /// What to do about the system helper, when it cannot be used.
-        pub(super) helper_bar: OnceCell<HelperBar>,
-        /// The last answer of the system helper.
-        pub(super) helper: RefCell<Option<helper::State>>,
+        /// What there is to say of the system helper and of an emergency.
+        pub(super) helper_bar: OnceCell<Notice>,
+        /// What is known of the system helper.
+        pub(super) session: RefCell<Session>,
+        pub(super) changes: RefCell<Changes>,
+        #[template_child]
+        pub banner_box: TemplateChild<gtk::Box>,
+        /// That changes stay (D4).
+        pub(super) banner: OnceCell<adw::Banner>,
         /// The board profile; `None` without one.
         pub(super) profile: RefCell<Option<Profile>>,
         /// The profile allows fan control on this PCB revision.
@@ -459,9 +585,12 @@ mod imp {
                 glib::Propagation::Stop
             });
             self.footer.set_label(&footer_text());
-            let bar = HelperBar::new();
+            let bar = Notice::new();
             self.content.prepend(&bar.widget);
             let _ = self.helper_bar.set(bar);
+            let banner = changes_banner();
+            self.banner_box.prepend(&banner);
+            let _ = self.banner.set(banner);
             let alert = Alert::new();
             self.content.prepend(&alert.widget);
             let _ = self.alert.set(alert);
@@ -491,10 +620,35 @@ impl FansPage {
         self.display();
     }
 
-    /// The state of the system helper (§3.5.8), for the bar above the list.
-    pub fn set_helper(&self, state: helper::State) {
-        self.imp().helper.replace(Some(state));
+    /// What is known of the system helper (§3.5.6, §3.5.8).
+    pub fn set_helper(&self, session: &Session) {
+        self.imp().session.replace(session.clone());
         self.display();
+    }
+
+    /// The change to have done now, of what the user wants, if any.
+    pub fn want(&self, change: Change) -> Option<Change> {
+        let imp = self.imp();
+        let change = {
+            let session = imp.session.borrow();
+            let model = imp.model.borrow();
+            let manual = |key: &str| mode(&session, model.as_ref(), key) == Some(Mode::Manual);
+            imp.changes.borrow_mut().want(change, manual)
+        };
+        self.display();
+        change
+    }
+
+    /// What became of a change; the next one to have done, if any.
+    pub fn changed(&self, change: &Change, result: Result<(), Refused>) -> Option<Change> {
+        let next = self.imp().changes.borrow_mut().done(change, result);
+        match next {
+            Some(next) => self.want(next),
+            None => {
+                self.display();
+                None
+            }
+        }
     }
 
     /// The readings turned off in the preferences; their rows go.
@@ -525,20 +679,10 @@ impl FansPage {
         let imp = self.imp();
         let model = imp.model.borrow();
         let model = model.as_ref()?;
-        let fan = model
-            .fans
-            .iter()
-            .find(|f| f.key == key && f.has_details())?;
+        let fan = model.fans.iter().find(|f| f.key == key && self.opens(f))?;
         let curve = CurvePage::new(key);
         curve.set_layout(imp.width.get().unwrap_or_default());
-        let numbers = self.numbers();
-        curve.update(
-            fan,
-            &PageContext {
-                numbers,
-                source: model.source.as_ref(),
-            },
-        );
+        self.show_fan(&curve, fan, model);
         let page = curve.page.clone();
         // Gone back: the page is not updated any more.
         page.connect_hidden(glib::clone!(
@@ -554,6 +698,49 @@ impl FansPage {
         ));
         imp.curve.replace(Some(curve));
         Some(page)
+    }
+
+    /// Whether a fan has a page: its curve, or what the helper says of it.
+    fn opens(&self, fan: &Fan) -> bool {
+        let has_mode = matches!(fan.kind, FanKind::Full { .. });
+        fan.has_details() || (has_mode && self.imp().session.borrow().control.is_some())
+    }
+
+    /// The values of the page of a fan.
+    fn show_fan(&self, page: &CurvePage, fan: &Fan, model: &Page) {
+        let context = PageContext {
+            numbers: self.numbers(),
+            source: model.source.as_ref(),
+        };
+        let session = self.imp().session.borrow();
+        let view = self.controls(fan, &session, model);
+        page.update(fan, &context, &view, changes(&session));
+    }
+
+    /// What changes the fan, as it is now.
+    fn controls(&self, fan: &Fan, session: &Session, model: &Page) -> controls::View {
+        let imp = self.imp();
+        let profile = imp.profile.borrow();
+        let board = profile.as_ref().map_or("", |profile| profile.id.as_str());
+        let changes = imp.changes.borrow();
+        let under_way = changes.under_way.get(&fan.key);
+        let control = session.control.as_ref();
+        let state = control.and_then(|control| control.state(&fan.key));
+        let locked = control.is_some_and(|control| control.emergency.is_some());
+        let switching = under_way.is_some_and(|(_, switching)| *switching);
+        controls::View {
+            key: fan.key.clone(),
+            role: fan.role,
+            access: access(session, board, &fan.key),
+            mode: mode(session, Some(model), &fan.key),
+            duty: fan.duty,
+            target: state.and_then(|state| state.target),
+            rpm: fan.row.value,
+            curve: fan.curve().is_some(),
+            notice: fan_notice(state, changes.failed.get(&fan.key).copied()),
+            busy: locked || switching || !session.may_call(),
+            pending: under_way.is_some(),
+        }
     }
 
     /// Scrolls to the end of the page (debug screenshots).
@@ -701,6 +888,60 @@ impl FansPage {
         imp.model.replace(Some(model));
     }
 
+    /// The bar above the list, if there is something to say.
+    fn bar(&self, session: &Session, model: &Page, sample: &Sample) -> Option<notice::View> {
+        let imp = self.imp();
+        let numbers = self.numbers();
+        let profile = imp.profile.borrow();
+        let profile = profile.as_ref()?;
+        let celsius = |input: u8| {
+            let channel = format!("temp{input}");
+            let rows = sample.groups.iter();
+            let mut rows = rows.flat_map(|group| group.rows.iter().chain(&group.auxiliary));
+            let row = rows.find(|r| r.id.chip == profile.hwmon.name && r.id.channel == channel)?;
+            row.value.is_finite().then_some(row.value)
+        };
+        let temps: Vec<control::Reading> = profile
+            .temps
+            .iter()
+            .filter_map(|temp| {
+                Some(control::Reading {
+                    key: temp.key.clone(),
+                    threshold: f64::from(temp.emergency_c?),
+                    celsius: celsius(temp.input),
+                })
+            })
+            .collect();
+        let driver_mode = |key: &str| {
+            let fan = model.fans.iter().find(|fan| fan.key == key)?;
+            fan_mode(fan)
+        };
+        let page = control::Page {
+            level: model.level,
+            checked: imp.control.get(),
+            mode: &driver_mode,
+            temps: &temps,
+        };
+        let names = helper_bar::Names {
+            fan: &|key| {
+                let fan = model.fans.iter().find(|fan| fan.key == key);
+                fan.map_or_else(|| key.to_owned(), |f| overview::name(&f.row.name, numbers))
+            },
+            temp: &|key| {
+                let temp = profile.temps.iter().find(|temp| temp.key == key);
+                match temp.map(|temp| temp.role) {
+                    Some(TempRole::Cpu) => helper_bar::Temp::Processor,
+                    Some(role) => {
+                        helper_bar::Temp::Named(overview::name(&Name::Temp(role), numbers))
+                    }
+                    None => helper_bar::Temp::Named(key.to_owned()),
+                }
+            },
+        };
+        let bar = control::bar(session, &page)?;
+        Some(helper_bar::view(&bar, &names))
+    }
+
     /// The page for `model` of `sample`.
     fn render(&self, model: &Page, sample: &Sample) {
         let imp = self.imp();
@@ -718,13 +959,12 @@ impl FansPage {
             let (title, why) = (alert::cpu_fan_stopped(), alert::cpu_fan_stopped_why());
             alert.set(alerted.then_some((title.as_str(), why.as_str())));
         }
+        let session = imp.session.borrow();
         if let Some(bar) = imp.helper_bar.get() {
-            bar.set(helper_bar::bar(
-                imp.helper.borrow().as_ref(),
-                model.level,
-                imp.control.get(),
-                alerted,
-            ));
+            bar.set(self.bar(&session, model, sample).filter(|_| !alerted));
+        }
+        if let Some(banner) = imp.banner.get() {
+            banner.set_revealed(changes(&session));
         }
 
         // The rows; a fan in manual mode has its point at the temperature
@@ -735,10 +975,11 @@ impl FansPage {
             .and_then(|t| t.row.as_ref())
             .map(|r| r.value)
             .filter(|v| v.is_finite());
+        let control = session.control.as_ref();
         let mut lines: Vec<FanLine> = model
             .fans
             .iter()
-            .map(|fan| fan_line(fan, &context, value, stopped))
+            .map(|fan| fan_line(fan, &context, value, stopped, control))
             .collect();
         lines.extend(model.read_only.iter().map(|r| read_only_line(r, numbers)));
 
@@ -746,7 +987,14 @@ impl FansPage {
         // do.
         let no_control = model.level == DriverLevel::ReadOnly;
         imp.kernel_box.set_visible(no_control);
-        imp.footer.set_visible(!no_control);
+        let board = imp.profile.borrow();
+        let board = board.as_ref().map_or("", |profile| profile.id.as_str());
+        let can_set = |fan: &Fan| {
+            let access = access(&session, board, &fan.key);
+            fan.role == FanRole::Sys && matches!(access, Access::Set { .. })
+        };
+        imp.footer
+            .set_visible(!no_control && model.fans.iter().any(can_set));
         let speeding = !no_control && row::speeding_up(&lines);
         self.show_card(sample, speeding);
 
@@ -779,10 +1027,10 @@ impl FansPage {
             Some(curve) => match model
                 .fans
                 .iter()
-                .find(|f| f.key == curve.key && f.has_details())
+                .find(|f| f.key == curve.key && self.opens(f))
             {
                 Some(fan) => {
-                    curve.update(fan, &context);
+                    self.show_fan(curve, fan, model);
                     false
                 }
                 None => true,
@@ -850,8 +1098,166 @@ mod tests {
         assert_eq!(keep_last_words("one", 3), "one");
         assert_eq!(
             footer_text(),
-            "For now, Baseboard only shows the fan settings from\u{a0}the\u{a0}BIOS."
+            "Open a system fan to set\u{a0}its\u{a0}speed."
         );
+    }
+
+    fn manual(duty: u8) -> Change {
+        Change::Manual {
+            key: "sys1".into(),
+            duty,
+        }
+    }
+
+    fn auto() -> Change {
+        Change::Auto { key: "sys1".into() }
+    }
+
+    /// One change at a time for a fan: of what is wanted meanwhile the last
+    /// one counts, and it is sent only after a success.
+    #[test]
+    fn one_change_at_a_time() {
+        let mut changes = Changes::default();
+        assert_eq!(changes.want(manual(10), |_| true), Some(manual(10)));
+        assert_eq!(changes.want(manual(20), |_| true), None);
+        assert_eq!(changes.want(manual(30), |_| true), None);
+        // Another fan does not wait.
+        let other = Change::Auto { key: "sys2".into() };
+        assert_eq!(changes.want(other.clone(), |_| true), Some(other.clone()));
+        assert_eq!(changes.done(&other, Ok(())), None);
+        assert_eq!(changes.done(&manual(10), Ok(())), Some(manual(30)));
+        assert!(changes.under_way.is_empty());
+        for refused in [Refused::NotAuthorized, Refused::Outdated, Refused::Rejected] {
+            assert_eq!(changes.want(manual(10), |_| true), Some(manual(10)));
+            assert_eq!(changes.want(manual(20), |_| true), None);
+            assert_eq!(changes.done(&manual(10), Err(refused)), None);
+            assert!(changes.under_way.is_empty());
+        }
+        // Only a controller that refuses is said (A3.8), until the next try.
+        assert_eq!(changes.failed.get("sys1"), Some(&10));
+        changes.want(auto(), |_| true);
+        assert!(changes.failed.is_empty());
+        assert_eq!(changes.done(&auto(), Err(Refused::Rejected)), None);
+        assert!(changes.failed.is_empty());
+        assert_eq!(
+            changes.want(Change::AllAuto, |_| true),
+            Some(Change::AllAuto)
+        );
+        assert_eq!(changes.done(&Change::AllAuto, Ok(())), None);
+    }
+
+    /// Automatic, chosen while a speed is on its way (and may wait for a
+    /// password), comes after it, whatever became of it; no speed takes its
+    /// place.
+    #[test]
+    fn automatic_is_never_dropped() {
+        for result in [
+            Ok(()),
+            Err(Refused::NotAuthorized),
+            Err(Refused::Outdated),
+            Err(Refused::Rejected),
+        ] {
+            let mut changes = Changes::default();
+            changes.want(manual(10), |_| true);
+            changes.want(manual(20), |_| true);
+            assert_eq!(changes.want(auto(), |_| true), None);
+            assert!(changes.under_way["sys1"].1);
+            assert_eq!(changes.want(manual(30), |_| true), None);
+            assert_eq!(changes.done(&manual(10), result), Some(auto()));
+
+            // The banner, for every fan at once.
+            let mut changes = Changes::default();
+            changes.want(manual(10), |_| true);
+            changes.want(manual(20), |_| true);
+            let all = changes.want(Change::AllAuto, |_| true);
+            assert_eq!(all, Some(Change::AllAuto));
+            assert!(changes.under_way["sys1"].1);
+            assert_eq!(changes.done(&manual(10), result), Some(auto()));
+        }
+    }
+
+    /// Another mode on its way holds up the switch; another speed does not.
+    #[test]
+    fn what_holds_up_the_switch() {
+        let switching = |change: Change, is_manual: bool| {
+            let mut changes = Changes::default();
+            changes.want(change, |_| is_manual);
+            changes.under_way["sys1"].1
+        };
+        assert!(switching(manual(10), false));
+        assert!(!switching(manual(10), true));
+        assert!(switching(auto(), true));
+    }
+
+    /// What may be changed (A3, A4.1, D112): by what the helper says, and
+    /// nothing is said here without one.
+    #[test]
+    fn access_of_a_fan() {
+        let version = || "0.3.0".to_owned();
+        let channel = |key: &str, read_only| control::Channel {
+            key: key.into(),
+            controllable: true,
+            read_only,
+            min_duty: 0,
+        };
+        let untested = Some(control::ReadOnly::Untested);
+        let control = Control {
+            board: "ms-7e61".into(),
+            channels: vec![channel("sys1", None), channel("cpu1", untested)],
+            ..Control::default()
+        };
+        let mut session = Session::default();
+        let of = |session: &Session, key| access(session, "ms-7e61", key);
+        assert_eq!(of(&session, "sys1"), Access::Hidden);
+        for state in [
+            helper::State::Working { version: version() },
+            helper::State::OtherProfile { version: version() },
+        ] {
+            session.answered(state, Some(control.clone()));
+            assert_eq!(of(&session, "sys1"), Access::Set { min_duty: 0 });
+            let read_only = Access::ReadOnly(control::ReadOnly::Untested);
+            assert_eq!(of(&session, "cpu1"), read_only);
+            assert_eq!(of(&session, "sys9"), read_only);
+            assert_eq!(access(&session, "other", "sys1"), read_only);
+        }
+        for state in [
+            helper::State::Older { version: version() },
+            helper::State::NotInstalled,
+            helper::State::NoPermission,
+        ] {
+            session.answered(state, Some(control.clone()));
+            assert_eq!(of(&session, "sys1"), Access::Hidden);
+        }
+    }
+
+    /// The banner only while something is set, and not while manual mode is
+    /// locked.
+    #[test]
+    fn banner_with_changes() {
+        let state = control::ChannelState {
+            key: "sys1".into(),
+            mode: Some(Mode::Manual),
+            target: Some(120),
+            emergency: false,
+            lost: None,
+            last_target: None,
+        };
+        let mut control = Control {
+            states: vec![state],
+            ..Control::default()
+        };
+        let shown = |control: &Control| {
+            let mut session = Session::default();
+            session.answered(helper::State::NotInstalled, Some(control.clone()));
+            (changes(&session), mode(&session, None, "sys1"))
+        };
+        assert_eq!(shown(&control), (true, Some(Mode::Manual)));
+        control.emergency = Some(control::Emergency::default());
+        assert_eq!(shown(&control), (false, Some(Mode::Manual)));
+        control.emergency = None;
+        control.states[0].target = None;
+        // Without the helper the driver says the mode.
+        assert_eq!(shown(&control), (false, None));
     }
 
     /// In a wide window the list stands beside the card as wide as in GNOME

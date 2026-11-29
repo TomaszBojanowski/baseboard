@@ -4,11 +4,13 @@
 
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use baseboard_core::board::{self, Detection, Dmi};
 use baseboard_core::helper::State;
+use baseboard_core::helper::control::{RESTART, Session};
 use baseboard_core::history::{Histories, Moment};
 use baseboard_core::readings::RowId;
 use gettextrs::{gettext, ngettext};
@@ -16,7 +18,7 @@ use gtk::{gio, glib};
 
 use crate::config;
 use crate::fans::FansPage;
-use crate::helper;
+use crate::helper::{self, Change, Refused, Update};
 use crate::helper_dialog;
 use crate::layout;
 use crate::overview::OverviewPage;
@@ -110,10 +112,10 @@ mod imp {
         pub labels_file: RefCell<Option<PathBuf>>,
         /// The sensor reader of the Overview and Fans pages.
         pub worker: RefCell<Option<Worker>>,
-        /// Asks the system helper what it is.
+        /// Asks the system helper, and has it change the fans.
         pub helper: RefCell<Option<helper::Client>>,
-        /// The last answer was that it is not installed.
-        pub helper_missing: Cell<bool>,
+        /// What is known of it.
+        pub session: RefCell<Session>,
         /// What the reader was last told to read of the fan channels.
         pub fan_reads: Cell<Option<FanReads>>,
         /// What the reader was last told to read while the window is not
@@ -239,6 +241,7 @@ mod imp {
                 move |_, _| obj.ask_helper()
             ));
             obj.add_action(&ask_helper);
+            obj.add_fan_actions();
 
             // The fans row of the Overview: the Fans page.
             let show_fans = gio::SimpleAction::new("show-fans", None);
@@ -391,6 +394,8 @@ impl BaseboardWindow {
     /// "details".
     fn show_system_view(&self, view: &str) {
         let imp = self.imp();
+        // Also from the Fans page: the view is read with its page.
+        imp.sidebar.set_selected(Page::System.index());
         let page = match view {
             "diagnostics" => imp.system.diagnostics_page(),
             "details" => imp.system.details_page(),
@@ -457,14 +462,11 @@ impl BaseboardWindow {
         let window = glib::SendWeakRef::from(self.downgrade());
         // The permissions of a Flatpak stay as they are while it runs.
         let permitted = config::sandbox().is_none_or(|sandbox| sandbox.helper);
-        let client = helper::Client::start(permitted, digest, move |state| {
+        let client = helper::Client::start(permitted, digest, move |update| {
             let window = window.clone();
             glib::idle_add_once(move || {
                 if let Some(window) = window.upgrade() {
-                    let imp = window.imp();
-                    imp.helper_missing.set(state == State::NotInstalled);
-                    imp.fans.set_helper(state.clone());
-                    imp.system.set_helper(state);
+                    window.hear_helper(update);
                 }
             });
         });
@@ -472,10 +474,158 @@ impl BaseboardWindow {
         self.ask_helper();
         // Installed in a terminal meanwhile: noticed on the way back (D93).
         self.connect_is_active_notify(|window| {
-            if window.is_active() && window.imp().helper_missing.get() {
+            let missing = window.imp().session.borrow().state == Some(State::NotInstalled);
+            if window.is_active() && missing {
                 window.ask_helper();
             }
         });
+    }
+
+    /// What changes the fans: the switch, the slider and the buttons of the
+    /// Fans page and of the page of a fan.
+    fn add_fan_actions(&self) {
+        type Read = fn(&glib::Variant) -> Option<Change>;
+        let actions: [(&str, Option<&str>, Read); 4] = [
+            ("set-fan-manual", Some("(sy)"), |target| {
+                let (key, duty) = target.get()?;
+                Some(Change::Manual { key, duty })
+            }),
+            ("set-fan-auto", Some("s"), |target| {
+                Some(Change::Auto { key: target.get()? })
+            }),
+            ("set-fans-auto", None, |_| Some(Change::AllAuto)),
+            ("clear-emergency", None, |_| Some(Change::Acknowledge)),
+        ];
+        for (name, kind, read) in actions {
+            let kind = kind.and_then(|kind| glib::VariantTy::new(kind).ok());
+            let action = gio::SimpleAction::new(name, kind);
+            action.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, target| {
+                    let none = ().to_variant();
+                    if let Some(change) = read(target.unwrap_or(&none)) {
+                        window.change_fans(change);
+                    }
+                }
+            ));
+            self.add_action(&action);
+        }
+    }
+
+    /// Something new of the system helper (§3.5.6).
+    fn hear_helper(&self, update: Update) {
+        let imp = self.imp();
+        let mut session = imp.session.borrow_mut();
+        match update {
+            Update::Answer(state, control) => {
+                imp.system.set_helper(state.clone());
+                session.answered(state, control);
+            }
+            Update::Changed(state) => {
+                if let Some(control) = &mut session.control {
+                    control.changed(state);
+                }
+            }
+            Update::Emergency(emergency) => {
+                if let Some(control) = &mut session.control {
+                    control.emergency = emergency;
+                }
+            }
+            Update::NameLost => {
+                session.name_lost(Instant::now());
+                if !session.may_call() {
+                    glib::timeout_add_local_once(
+                        RESTART + Duration::from_millis(100),
+                        glib::clone!(
+                            #[weak(rename_to = window)]
+                            self,
+                            move || window.helper_stayed_away()
+                        ),
+                    );
+                }
+            }
+            Update::NameBack => {
+                if session.name_back() {
+                    if let Some(helper) = imp.helper.borrow().as_ref() {
+                        helper.ask();
+                    }
+                    self.tell(&gettext(
+                        // Translators: a short message after an update of
+                        // the system helper.
+                        "The system helper was restarted. Manual fans are back in Automatic BIOS.",
+                    ));
+                }
+            }
+            Update::Done(change, result) => {
+                drop(session);
+                self.changed_by_helper(&change, result);
+                return;
+            }
+        }
+        drop(session);
+        self.show_helper();
+    }
+
+    /// The helper did not come back in time (D105).
+    fn helper_stayed_away(&self) {
+        if self.imp().session.borrow_mut().tick(Instant::now()) {
+            self.show_helper();
+        }
+    }
+
+    /// Shows what is known of the helper.
+    fn show_helper(&self) {
+        let imp = self.imp();
+        imp.fans.set_helper(&imp.session.borrow());
+    }
+
+    /// What became of a change the user wanted.
+    fn changed_by_helper(&self, change: &Change, result: Result<(), Refused>) {
+        match result {
+            Ok(()) => {}
+            Err(Refused::NotAuthorized) => {
+                // Translators: a short message when no password was given
+                // for changing a fan.
+                self.tell(&gettext("Not changed: permission was not given"));
+            }
+            Err(Refused::Rejected | Refused::Outdated) => self.ask_helper(),
+        }
+        // What the slider was moved to meanwhile.
+        if let Some(next) = self.imp().fans.changed(change, result) {
+            self.send_change(next);
+        }
+    }
+
+    /// Has the helper change something: only after a click of the user
+    /// (§3.5.4).
+    fn change_fans(&self, change: Change) {
+        if !self.imp().session.borrow().may_call() {
+            return;
+        }
+        if let Some(change) = self.imp().fans.want(change) {
+            self.send_change(change);
+        }
+    }
+
+    fn send_change(&self, change: Change) {
+        if let Some(helper) = self.imp().helper.borrow().as_ref() {
+            helper.change(change);
+        }
+    }
+
+    /// A short message over the page; in a narrow window it breaks rather
+    /// than being cut (D67).
+    fn tell(&self, text: &str) {
+        let label = gtk::Label::builder()
+            .label(text)
+            .wrap(true)
+            .natural_wrap_mode(gtk::NaturalWrapMode::Word)
+            .justify(gtk::Justification::Center)
+            .css_classes(["heading"])
+            .build();
+        let toast = adw::Toast::builder().custom_title(&label).build();
+        self.imp().toasts.add_toast(toast);
     }
 
     /// Opens how to install the system helper.
@@ -488,7 +638,7 @@ impl BaseboardWindow {
     /// page, not only its "Diagnostics", because the copied information has
     /// the helper's version too.
     fn ask_helper(&self) {
-        if self.page() == Page::Overview {
+        if self.page() == Page::Overview || !self.imp().session.borrow().may_call() {
             return;
         }
         if let Some(helper) = self.imp().helper.borrow().as_ref() {
@@ -674,8 +824,7 @@ impl BaseboardWindow {
         };
         self.clipboard().set_text(&text);
         glib::g_debug!("baseboard", "system information copied:\n{text}");
-        imp.toasts
-            .add_toast(adw::Toast::new(&gettext("System information copied")));
+        self.tell(&gettext("System information copied"));
     }
 
     /// Shows the detected board in the sidebar footer: its name alone

@@ -159,6 +159,10 @@ row.monospace-value .subtitle {
   background-color: color-mix(in srgb, var(--warning-bg-color) 18%, transparent);
 }
 
+.alert-bar.error {
+  background-color: color-mix(in srgb, var(--error-bg-color) 16%, transparent);
+}
+
 /* What to do about the system helper: a card with the same room. */
 .helper-bar {
   padding: 12px 14px;
@@ -210,6 +214,25 @@ row.monospace-value .subtitle {
 /* The legend of the large chart on the curve page (D60, D62). */
 .fan-chart-legend {
   margin-bottom: 4px;
+}
+
+/* The speed of a fan in manual mode (D87, D88). */
+.fan-manual {
+  padding: 20px 24px 22px;
+}
+
+.fan-duty {
+  font-size: 3.4em;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+.fan-duty-unit {
+  font-size: 1.6em;
+}
+
+.fan-duty-rpm {
+  font-size: 1.3em;
 }
 
 /* ---------- curve page ---------- */

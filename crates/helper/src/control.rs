@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 use baseboard_core::fans::driver::{FanWriter, Mode, ReadError, SysfsDriver, WriteError};
 use baseboard_core::fans::reads::FailedReads;
 use baseboard_core::fans::rules::{PumpStops, accepted_duty, next_duty};
+pub use baseboard_core::helper::control::Lost;
 use baseboard_core::profile::Fan;
 pub use emergency::Reason;
 use emergency::{Lock, Sensor};
@@ -92,46 +93,6 @@ impl fmt::Display for Refusal {
             Self::DriverRejected(what) | Self::TimedOut(what) | Self::Hardware(what) => {
                 f.write_str(what)
             }
-        }
-    }
-}
-
-/// Why the helper stopped controlling a channel (`ControlLost`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lost {
-    /// Another program changed the channel; it stays as that left it.
-    ExternalChange,
-    /// The driver does not give back what was written.
-    ReadBackFailed,
-    /// The driver refused a write, or reads of the channel fail.
-    DriverError,
-    /// The driver was loaded again (D49).
-    DriverReloaded,
-    /// A temperature with a threshold cannot be read (D116).
-    SensorError,
-    /// The speed of a channel it controls cannot be read (D116).
-    SpeedError,
-    /// A fan that has to turn stands still (B11).
-    Stall,
-    /// Another program took the channel from the emergency (D117).
-    EmergencyOverridden,
-    /// It could not be set again after sleep (B12).
-    ResumeFailed,
-}
-
-impl Lost {
-    /// The name over D-Bus.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::ExternalChange => "external-change",
-            Self::ReadBackFailed => "read-back-failed",
-            Self::DriverError => "driver-error",
-            Self::DriverReloaded => "driver-reloaded",
-            Self::SensorError => "sensor-error",
-            Self::SpeedError => "speed-error",
-            Self::Stall => "stall",
-            Self::EmergencyOverridden => "emergency-overridden",
-            Self::ResumeFailed => "resume-failed",
         }
     }
 }
