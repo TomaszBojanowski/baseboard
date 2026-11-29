@@ -7,5 +7,9 @@
 # Names are written with their module, e.g. `sensors::inode`.
 #
 # name  reason
+fans::rules::accepted_duty  step 10: manual mode (B5, B6)
+fans::rules::next_duty  step 10: manual mode (B8)
+fans::rules::cooled  step 11: clearing an emergency (D102)
+fans::rules::thresholds  step 11: emergencies (B4, D109)
 fans::reads::count_step  step 11: three failed reads in a row (D116), counted by the steps of the supervision
 sensors::inode  read by the derived comparison of `sensors::Device`, which notices a driver loaded again (§5.1)
