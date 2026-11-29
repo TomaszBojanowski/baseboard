@@ -126,7 +126,7 @@ impl FanDriver for ModelDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fans::driver::{DriverLevel, read};
+    use crate::fans::driver::DriverLevel;
 
     fn curve(points: &[(u8, u8)]) -> Vec<CurvePoint> {
         points
@@ -205,20 +205,18 @@ mod tests {
                 },
             )
             .with_channel(16, hwmon_next());
-        let fedora = read(&driver, 1);
-        assert_eq!(fedora.duty, Some(Ok(124)));
-        assert_eq!(
-            (fedora.mode, fedora.curve, fedora.source),
-            (None, None, None)
-        );
+        // As with Fedora's driver.
+        assert_eq!(driver.duty(1), Ok(124));
+        assert_eq!(driver.mode(1), Err(ReadError::Missing));
+        assert_eq!(driver.curve(1), Err(ReadError::Missing));
+        assert_eq!(driver.source(1), Err(ReadError::Missing));
 
-        let next = read(&driver, 16);
-        assert_eq!(next.mode, Some(Ok(Mode::Auto)));
+        assert_eq!(driver.mode(16), Ok(Mode::Auto));
         assert_eq!(
-            next.curve.unwrap().unwrap()[2],
+            driver.curve(16).unwrap()[2],
             CurvePoint { temp: 84, duty: 99 }
         );
-        assert_eq!(next.source, Some(Ok(Source::Temp(1))));
+        assert_eq!(driver.source(16), Ok(Source::Temp(1)));
     }
 
     #[test]
@@ -226,11 +224,10 @@ mod tests {
         let mut driver = ModelDriver::new().with_channel(16, hwmon_next());
         driver.channel_mut(16).unwrap().failing =
             vec![(Attribute::Curve, 5), (Attribute::Duty, 110)];
-        let reading = read(&driver, 16);
-        assert_eq!(reading.curve, Some(Err(ReadError::Os(5))));
-        assert_eq!(reading.duty, Some(Err(ReadError::Os(110))));
+        assert_eq!(driver.curve(16), Err(ReadError::Os(5)));
+        assert_eq!(driver.duty(16), Err(ReadError::Os(110)));
         // Other attributes still read.
-        assert_eq!(reading.mode, Some(Ok(Mode::Auto)));
+        assert_eq!(driver.mode(16), Ok(Mode::Auto));
         // A failing read does not change the capabilities.
         assert_eq!(driver.capabilities(16).curve_points(), 7);
     }

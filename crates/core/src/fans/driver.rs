@@ -283,16 +283,6 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
-/// What one channel reports now. `None`: the driver does not have the
-/// attribute; `Some(Err(…))`: it has it, but the read failed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reading {
-    pub mode: Option<Result<Mode, ReadError>>,
-    pub duty: Option<Result<u8, ReadError>>,
-    pub curve: Option<Result<Vec<CurvePoint>, ReadError>>,
-    pub source: Option<Result<Source, ReadError>>,
-}
-
 /// The fan attributes of the driver, for one hwmon device (§3.7). The app,
 /// the helper, the rules of §4 and the tests use only this trait, so a
 /// change of the driver ABI touches only its implementations.
@@ -302,28 +292,11 @@ pub trait FanDriver {
     fn mode(&self, pwm: u8) -> Result<Mode, ReadError>;
     fn duty(&self, pwm: u8) -> Result<u8, ReadError>;
     /// The n points of the curve, n from [`Capabilities::curve_points`];
-    /// [`ReadError::Missing`] without `CurveRead`.
+    /// [`ReadError::Missing`] without `CurveRead`. Each point read goes to
+    /// the controller, outside the driver's cache, so callers read curves
+    /// seldom (§7 M2, M2.4).
     fn curve(&self, pwm: u8) -> Result<Vec<CurvePoint>, ReadError>;
     fn source(&self, pwm: u8) -> Result<Source, ReadError>;
-}
-
-/// Reads everything channel `pwm` has. Every attribute is read once, and
-/// the curve only when the driver reports one; each read of a curve point
-/// goes to the controller, outside the driver's cache, so callers read
-/// curves seldom (§7 M2, M2.4).
-pub fn read(driver: &dyn FanDriver, pwm: u8) -> Reading {
-    fn present<T>(result: Result<T, ReadError>) -> Option<Result<T, ReadError>> {
-        match result {
-            Err(ReadError::Missing) => None,
-            other => Some(other),
-        }
-    }
-    Reading {
-        mode: present(driver.mode(pwm)),
-        duty: present(driver.duty(pwm)),
-        curve: present(driver.curve(pwm)),
-        source: present(driver.source(pwm)),
-    }
 }
 
 /// The temperature of `profile` that a curve follows, when the source is
@@ -699,7 +672,6 @@ mod tests {
         hwmon.curve_values(1, &five);
         assert_eq!(hwmon.caps(1).curve_points(), 5);
         assert_eq!(hwmon.driver().curve(1), Ok(points(&five)));
-        assert_eq!(read(&hwmon.driver(), 1).curve, Some(Ok(points(&five))));
         // Points 1, 2 and 4: no curve, neither of two points nor of four.
         hwmon.curve_values(2, &five[..2]);
         hwmon.write("pwm2_auto_point4_temp", "60000\n");
@@ -707,7 +679,6 @@ mod tests {
         assert_eq!(hwmon.caps(2).curve_points(), 0);
         assert!(!hwmon.caps(2).contains(Capability::CurveRead));
         assert_eq!(hwmon.driver().curve(2), Err(ReadError::Missing));
-        assert_eq!(read(&hwmon.driver(), 2).curve, None);
     }
 
     #[test]
@@ -833,16 +804,11 @@ mod tests {
             .write("pwm16_enable", "2\n")
             .write("pwm16_auto_channels_temp", "1\n")
             .curve_values(16, &SYS1);
-        let reading = read(&hwmon.driver(), 16);
-        assert_eq!(
-            reading,
-            Reading {
-                mode: Some(Ok(Mode::Auto)),
-                duty: Some(Ok(98)),
-                curve: Some(Ok(points(&SYS1))),
-                source: Some(Ok(Source::Temp(1))),
-            }
-        );
+        let driver = hwmon.driver();
+        assert_eq!(driver.mode(16), Ok(Mode::Auto));
+        assert_eq!(driver.duty(16), Ok(98));
+        assert_eq!(driver.curve(16), Ok(points(&SYS1)));
+        assert_eq!(driver.source(16), Ok(Source::Temp(1)));
         hwmon.write("pwm16_enable", "1\n");
         assert_eq!(hwmon.driver().mode(16), Ok(Mode::Manual));
         // Whitespace around the number does not matter.
@@ -916,19 +882,16 @@ mod tests {
     #[test]
     fn missing_and_unreadable_attributes() {
         let hwmon = Hwmon::new("missing");
-        let none = Reading {
-            mode: None,
-            duty: None,
-            curve: None,
-            source: None,
-        };
-        assert_eq!(read(&hwmon.driver(), 1), none);
+        let driver = hwmon.driver();
+        assert_eq!(driver.mode(1), Err(ReadError::Missing));
+        assert_eq!(driver.duty(1), Err(ReadError::Missing));
+        assert_eq!(driver.curve(1), Err(ReadError::Missing));
+        assert_eq!(driver.source(1), Err(ReadError::Missing));
         // A folder in place of the file: the read fails, the rest is read.
         std::fs::create_dir(hwmon.0.join("pwm1")).unwrap();
         hwmon.write("pwm1_enable", "2\n");
-        let reading = read(&hwmon.driver(), 1);
-        assert!(matches!(reading.duty, Some(Err(ReadError::Os(_)))));
-        assert_eq!(reading.mode, Some(Ok(Mode::Auto)));
+        assert!(matches!(driver.duty(1), Err(ReadError::Os(_))));
+        assert_eq!(driver.mode(1), Ok(Mode::Auto));
         // A curve without every point is no curve.
         hwmon.curve_values(1, &SYS1);
         std::fs::remove_file(hwmon.0.join("pwm1_auto_point5_pwm")).unwrap();

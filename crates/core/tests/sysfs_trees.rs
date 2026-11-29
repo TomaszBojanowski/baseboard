@@ -11,7 +11,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use baseboard_core::fans::driver::{
-    self, Capability, CurvePoint, DriverLevel, FanDriver, Mode, Source, SysfsDriver,
+    self, Capability, CurvePoint, DriverLevel, FanDriver, Mode, ReadError, Source, SysfsDriver,
 };
 use baseboard_core::profile::{self, Profile};
 use baseboard_core::readings;
@@ -268,14 +268,17 @@ fn fedora_reads_duty_cycles_only() {
     let hwmon = tree.board_chip().path;
     let driver = SysfsDriver::new(&hwmon);
     for channel in tree.channels() {
-        let reading = driver::read(&driver, channel.pwm);
-        assert_eq!(reading.mode, None, "{}", channel.key);
-        assert_eq!(reading.curve, None, "{}", channel.key);
-        assert_eq!(reading.source, None, "{}", channel.key);
-        let expected = [1, 2, 4]
-            .contains(&channel.pwm)
-            .then(|| Ok(u8::try_from(cat(&hwmon, &format!("pwm{}", channel.pwm))).unwrap()));
-        assert_eq!(reading.duty, expected, "{}", channel.key);
+        let pwm = channel.pwm;
+        let missing = Some(ReadError::Missing);
+        assert_eq!(driver.mode(pwm).err(), missing, "{}", channel.key);
+        assert_eq!(driver.curve(pwm).err(), missing, "{}", channel.key);
+        assert_eq!(driver.source(pwm).err(), missing, "{}", channel.key);
+        let expected = if [1, 2, 4].contains(&pwm) {
+            Ok(u8::try_from(cat(&hwmon, &format!("pwm{pwm}"))).unwrap())
+        } else {
+            Err(ReadError::Missing)
+        };
+        assert_eq!(driver.duty(pwm), expected, "{}", channel.key);
     }
 }
 
@@ -291,29 +294,19 @@ fn hwmon_next_and_v1_read_curves_and_sources() {
         let hwmon = tree.board_chip().path;
         let driver = SysfsDriver::new(&hwmon);
         for channel in tree.channels() {
-            let reading = driver::read(&driver, channel.pwm);
-            let duty = u8::try_from(cat(&hwmon, &format!("pwm{}", channel.pwm))).unwrap();
-            assert_eq!(reading.duty, Some(Ok(duty)), "{name} {}", channel.key);
+            let pwm = channel.pwm;
+            let what = format!("{name} {}", channel.key);
+            let duty = u8::try_from(cat(&hwmon, &format!("pwm{pwm}"))).unwrap();
+            assert_eq!(driver.duty(pwm), Ok(duty), "{what}");
             if channel.key == "ezconn" {
-                assert_eq!(
-                    (reading.mode, reading.curve, reading.source),
-                    (None, None, None)
-                );
+                assert_eq!(driver.mode(pwm), Err(ReadError::Missing));
+                assert_eq!(driver.curve(pwm), Err(ReadError::Missing));
+                assert_eq!(driver.source(pwm), Err(ReadError::Missing));
                 continue;
             }
-            assert_eq!(reading.mode, Some(Ok(Mode::Auto)), "{name} {}", channel.key);
-            assert_eq!(
-                reading.curve,
-                Some(Ok(cat_curve(&hwmon, channel.pwm))),
-                "{name} {}",
-                channel.key
-            );
-            assert_eq!(
-                reading.source,
-                Some(Ok(Source::Temp(1))),
-                "{name} {}",
-                channel.key
-            );
+            assert_eq!(driver.mode(pwm), Ok(Mode::Auto), "{what}");
+            assert_eq!(driver.curve(pwm), Ok(cat_curve(&hwmon, pwm)), "{what}");
+            assert_eq!(driver.source(pwm), Ok(Source::Temp(1)), "{what}");
         }
 
         // Known curves from §6.3: CPU_FAN1 and SYS_FAN1 with the owner's
@@ -352,42 +345,34 @@ fn this_machine_reads_like_cat() {
         .clone();
     let driver = SysfsDriver::new(&hwmon);
     for channel in driver::channels(&profile, &hwmon) {
-        let pwm = channel.pwm;
-        let reading = driver::read(&driver, pwm);
+        let (pwm, key) = (channel.pwm, &channel.key);
+        let (mode, duty) = (driver.mode(pwm), driver.duty(pwm));
+        let (curve, source) = (driver.curve(pwm), driver.source(pwm));
+        println!("{key}: {mode:?}, {duty:?}, {curve:?}, {source:?}");
         let exists = |attribute: &str| hwmon.join(attribute).exists();
         if exists(&format!("pwm{pwm}_enable")) {
             let expected = match cat(&hwmon, &format!("pwm{pwm}_enable")) {
                 1 => Mode::Manual,
                 _ => Mode::Auto,
             };
-            assert_eq!(reading.mode, Some(Ok(expected)), "{}", channel.key);
+            assert_eq!(mode, Ok(expected), "{key}");
         } else {
-            assert_eq!(reading.mode, None, "{}", channel.key);
+            assert_eq!(mode, Err(ReadError::Missing), "{key}");
         }
         if channel.capabilities.contains(Capability::CurveRead) {
-            assert_eq!(
-                reading.curve,
-                Some(Ok(cat_curve(&hwmon, pwm))),
-                "{}",
-                channel.key
-            );
+            assert_eq!(curve, Ok(cat_curve(&hwmon, pwm)), "{key}");
             let bits = cat(&hwmon, &format!("pwm{pwm}_auto_channels_temp"));
-            assert_eq!(bits, 1, "{}: the BIOS curves follow temp1", channel.key);
-            assert_eq!(reading.source, Some(Ok(Source::Temp(1))), "{}", channel.key);
+            assert_eq!(bits, 1, "{key}: the BIOS curves follow temp1");
+            assert_eq!(source, Ok(Source::Temp(1)), "{key}");
         } else {
-            assert_eq!(reading.curve, None, "{}", channel.key);
+            assert_eq!(curve, Err(ReadError::Missing), "{key}");
         }
         // The duty cycle may move between the two reads in automatic mode.
-        if let Some(duty) = &reading.duty {
-            let read = i64::from(*duty.as_ref().unwrap());
+        if duty != Err(ReadError::Missing) {
+            let read = i64::from(duty.unwrap());
             let file = cat(&hwmon, &format!("pwm{pwm}"));
-            assert!(
-                (read - file).abs() <= 5,
-                "{}: {read} and {file}",
-                channel.key
-            );
+            assert!((read - file).abs() <= 5, "{key}: {read} and {file}");
         }
-        println!("{}: {:?}", channel.key, reading);
     }
 }
 
