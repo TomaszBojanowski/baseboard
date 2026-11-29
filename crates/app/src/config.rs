@@ -65,6 +65,8 @@ pub struct Sandbox {
     /// The host's `/etc` is shared (`host-etc`): lm-sensors configuration
     /// and the administrator's profiles can be read.
     pub host_etc: bool,
+    /// The system helper may be called (§3.5.8).
+    pub helper: bool,
 }
 
 /// `Some` inside a Flatpak sandbox, which has `/.flatpak-info`.
@@ -73,6 +75,7 @@ pub fn sandbox() -> Option<Sandbox> {
     Some(Sandbox {
         runtime: baseboard_core::system::flatpak_runtime(&info),
         host_etc: Path::new(HOST_ETC).is_dir(),
+        helper: baseboard_core::helper::flatpak_permits(&info),
     })
 }
 

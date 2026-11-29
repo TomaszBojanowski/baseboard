@@ -21,10 +21,9 @@ pub struct Properties {
 /// Why the properties could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
-    /// Nobody has the name and nothing starts the helper.
-    NotInstalled,
-    /// The bus, or the proxy of Flatpak, does not let the app call it.
-    NoPermission,
+    /// Nobody has the name and nothing starts the helper. The proxy of
+    /// Flatpak answers the same when it hides the name.
+    Unknown,
     /// No answer in time, a start that failed, or no `Fans1`.
     NoResponse,
 }
@@ -33,18 +32,43 @@ impl Failure {
     /// From the name of a D-Bus error.
     pub fn from_error_name(name: &str) -> Self {
         match name {
-            "org.freedesktop.DBus.Error.ServiceUnknown" => Self::NotInstalled,
-            "org.freedesktop.DBus.Error.AccessDenied" => Self::NoPermission,
+            "org.freedesktop.DBus.Error.ServiceUnknown" => Self::Unknown,
             _ => Self::NoResponse,
         }
     }
 }
 
+/// Whether a Flatpak with this `/.flatpak-info` may call the helper: the
+/// policy of its system bus gives the name, or a prefix of it, `talk` or
+/// `own` (flatpak-metadata(5)).
+pub fn flatpak_permits(info: &str) -> bool {
+    let mut policy = false;
+    info.lines().map(str::trim).any(|line| {
+        if line.starts_with('[') {
+            policy = line == "[System Bus Policy]";
+        }
+        policy
+            && line.split_once('=').is_some_and(|(name, access)| {
+                let named = match name.trim().strip_suffix(".*") {
+                    Some(prefix) => {
+                        NAME == prefix
+                            || NAME
+                                .strip_prefix(prefix)
+                                .is_some_and(|rest| rest.starts_with('.'))
+                    }
+                    None => name.trim() == NAME,
+                };
+                named && matches!(access.trim(), "talk" | "own")
+            })
+    })
+}
+
 /// The state of the helper, always one (§3.5.8).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum State {
-    NotInstalled,
+    /// A Flatpak whose permission for the helper's name was taken away.
     NoPermission,
+    NotInstalled,
     NoResponse,
     /// Its `ApiVersion` is below the one this app uses.
     Older {
@@ -60,12 +84,14 @@ pub enum State {
 }
 
 impl State {
-    /// `digest` is the SHA-256 of the app's own profile file, empty without
-    /// a profile. The first state that fits counts.
-    pub fn of(answer: Result<Properties, Failure>, digest: &str) -> Self {
+    /// `permitted` is false in a Flatpak that may not call the helper
+    /// ([`flatpak_permits`]); `digest` is the SHA-256 of the app's own
+    /// profile file, empty without a profile. The first state that fits
+    /// counts.
+    pub fn of(answer: Result<Properties, Failure>, permitted: bool, digest: &str) -> Self {
         match answer {
-            Err(Failure::NotInstalled) => Self::NotInstalled,
-            Err(Failure::NoPermission) => Self::NoPermission,
+            Err(_) if !permitted => Self::NoPermission,
+            Err(Failure::Unknown) => Self::NotInstalled,
             Err(Failure::NoResponse) => Self::NoResponse,
             Ok(helper) if helper.api_version < API_VERSION => Self::Older {
                 version: helper.version,
@@ -91,7 +117,7 @@ mod tests {
             version: "0.3.0".into(),
             profile_digest: helper.into(),
         };
-        State::of(Ok(properties), app)
+        State::of(Ok(properties), true, app)
     }
 
     #[test]
@@ -111,20 +137,60 @@ mod tests {
         // Older counts before another profile.
         assert_eq!(answer(API_VERSION - 1, "cd", "ab"), older);
         for (failure, state) in [
-            (Failure::NotInstalled, State::NotInstalled),
-            (Failure::NoPermission, State::NoPermission),
+            (Failure::Unknown, State::NotInstalled),
             (Failure::NoResponse, State::NoResponse),
         ] {
-            assert_eq!(State::of(Err(failure), "ab"), state);
+            assert_eq!(State::of(Err(failure), true, "ab"), state);
+            // Whatever the proxy says without the permission.
+            assert_eq!(State::of(Err(failure), false, "ab"), State::NoPermission);
         }
+    }
+
+    /// The policy of the system bus in `/.flatpak-info`.
+    #[test]
+    fn permission_of_a_flatpak() {
+        let info = |policy: &str| {
+            format!(
+                "[Application]\nname=me.bojanowski.Baseboard\n\
+                 runtime=runtime/org.gnome.Platform/x86_64/51\n\n\
+                 [Context]\nshared=ipc;\nfilesystems=/run/udev:ro;\n\n{policy}\
+                 [Environment]\nSENSORS_SYSFS_ROOT=/sys\n"
+            )
+        };
+        let system =
+            |entries: &str| flatpak_permits(&info(&format!("[System Bus Policy]\n{entries}\n\n")));
+        assert!(system("me.bojanowski.Baseboard.Helper=talk"));
+        assert!(system("me.bojanowski.Baseboard.Helper=own"));
+        assert!(system(
+            "org.example.Other=talk\nme.bojanowski.Baseboard.Helper=talk"
+        ));
+        assert!(system("me.bojanowski.Baseboard.*=talk"));
+        assert!(system("me.bojanowski.Baseboard.Helper.*=talk"));
+        for entries in [
+            "",
+            "me.bojanowski.Baseboard.Helper=none",
+            "me.bojanowski.Baseboard.Helper=see",
+            "me.bojanowski.Baseboard=talk",
+            "me.bojanowski.Baseboard.Helper2=talk",
+            "me.bojanowski.Baseboard.Help.*=talk",
+            "org.example.Other=talk",
+        ] {
+            assert!(!system(entries), "{entries}");
+        }
+        assert!(!flatpak_permits(&info("")));
+        // The same name on the session bus gives nothing.
+        assert!(!flatpak_permits(&info(
+            "[Session Bus Policy]\nme.bojanowski.Baseboard.Helper=talk\n\n"
+        )));
+        assert!(!flatpak_permits(""));
     }
 
     #[test]
     fn errors_by_name() {
         let error = |name| Failure::from_error_name(&format!("org.freedesktop.DBus.Error.{name}"));
-        assert_eq!(error("ServiceUnknown"), Failure::NotInstalled);
-        assert_eq!(error("AccessDenied"), Failure::NoPermission);
+        assert_eq!(error("ServiceUnknown"), Failure::Unknown);
         for name in [
+            "AccessDenied",
             "NoReply",
             "Timeout",
             "TimedOut",

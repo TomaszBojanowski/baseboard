@@ -22,15 +22,21 @@ pub struct Client {
 }
 
 impl Client {
+    /// `permitted` is false in a Flatpak that may not call the helper;
     /// `digest` is the SHA-256 of the app's own profile file, empty without
     /// a profile. `deliver` gets each state in the worker thread.
-    pub fn start(digest: String, deliver: impl Fn(State) + Send + 'static) -> Self {
-        Self::start_on(Builder::system, TIMEOUT, digest, deliver)
+    pub fn start(
+        permitted: bool,
+        digest: String,
+        deliver: impl Fn(State) + Send + 'static,
+    ) -> Self {
+        Self::start_on(Builder::system, TIMEOUT, permitted, digest, deliver)
     }
 
     fn start_on(
         bus: impl Fn() -> Builder<'static> + Send + 'static,
         timeout: Duration,
+        permitted: bool,
         digest: String,
         deliver: impl Fn(State) + Send + 'static,
     ) -> Self {
@@ -42,7 +48,7 @@ impl Client {
                     // One answer for the questions that came together.
                     while received.try_recv().is_ok() {}
                     let answer = properties(bus(), timeout);
-                    let state = State::of(answer, &digest);
+                    let state = State::of(answer, permitted, &digest);
                     glib::g_debug!("baseboard", "system helper: {state:?}");
                     deliver(state);
                 }
@@ -165,13 +171,15 @@ mod tests {
         }
     }
 
-    /// The state a client of `address` gets.
-    fn ask(address: &str, timeout: Duration) -> State {
+    /// The state a client of `address` gets, in a Flatpak without the
+    /// permission when not `permitted`.
+    fn ask_as(permitted: bool, address: &str, timeout: Duration) -> State {
         let (sent, received) = mpsc::channel();
         let address = address.to_owned();
         let client = Client::start_on(
             move || Builder::address(address.as_str()),
             timeout,
+            permitted,
             "ab".into(),
             move |state| {
                 let _ = sent.send(state);
@@ -179,6 +187,10 @@ mod tests {
         );
         client.ask();
         received.recv_timeout(WAIT).unwrap()
+    }
+
+    fn ask(address: &str, timeout: Duration) -> State {
+        ask_as(true, address, timeout)
     }
 
     fn version() -> String {
@@ -232,17 +244,37 @@ mod tests {
         drop(wrong);
     }
 
-    /// The system bus without a policy for the helper lets nobody call it,
-    /// as after the permission of a Flatpak is taken away.
+    /// A Flatpak without the permission: the proxy hides the name, so the
+    /// error is the one of a helper that is not installed. An answer counts
+    /// whatever the permission says.
     #[test]
     fn no_permission() {
+        let Some(bus) = Bus::session("no_permission") else {
+            return;
+        };
+        assert_eq!(ask_as(false, bus.address(), TIMEOUT), State::NoPermission);
+        assert_eq!(
+            ask_as(false, "unix:path=/nonexistent/bus", TIMEOUT),
+            State::NoPermission
+        );
+        let _server = serve(&bus, fake(1, "ab"));
+        assert_eq!(
+            ask_as(false, bus.address(), TIMEOUT),
+            State::Working { version: version() }
+        );
+    }
+
+    /// The system bus without the policy file of the helper lets nobody
+    /// call it: the helper is there and cannot be reached.
+    #[test]
+    fn no_policy_of_the_bus() {
         let owner = "<policy context=\"default\"><allow own=\"*\"/></policy>";
         let policy = format!("<busconfig>{owner}</busconfig>");
-        let Some(bus) = Bus::system("no_permission", &policy) else {
+        let Some(bus) = Bus::system("no_policy_of_the_bus", &policy) else {
             return;
         };
         let _server = serve(&bus, fake(1, "ab"));
-        assert_eq!(ask(bus.address(), TIMEOUT), State::NoPermission);
+        assert_eq!(ask(bus.address(), TIMEOUT), State::NoResponse);
     }
 
     /// A helper that does not answer is not waited for longer than the
@@ -285,6 +317,7 @@ mod tests {
         let client = Client::start_on(
             move || Builder::address(address.as_str()),
             TIMEOUT,
+            true,
             String::new(),
             move |state| {
                 let _ = sent.send(state);

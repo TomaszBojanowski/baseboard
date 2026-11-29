@@ -455,7 +455,9 @@ impl BaseboardWindow {
     /// SHA-256 of the app's own profile file.
     pub fn start_helper(&self, digest: String) {
         let window = glib::SendWeakRef::from(self.downgrade());
-        let client = helper::Client::start(digest, move |state| {
+        // The permissions of a Flatpak stay as they are while it runs.
+        let permitted = config::sandbox().is_none_or(|sandbox| sandbox.helper);
+        let client = helper::Client::start(permitted, digest, move |state| {
             let window = window.clone();
             glib::idle_add_once(move || {
                 if let Some(window) = window.upgrade() {
