@@ -142,7 +142,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </tbody>
 </table>
 </div>
-<p>Zmiany w <code>hwmon-next</code> przyjął opiekun podsystemu hwmon, ale nie ma ich jeszcze w wydanym jądrze. Jeśli jak zwykle trafią do najbliższego okna scalania, powinny wejść do Linuksa 7.5, którego wydanie spodziewane jest pod koniec lutego albo na początku marca 2027 r.; to przewidywanie, nie obietnica, a dystrybucje dostaną je dopiero po tym wydaniu. Dopóki te zmiany nie trafią do jądra Fedory, sterowanie wentylatorami i podgląd krzywych działają tylko z modułem testowym sterownika. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Kod wentylatorów z <code>hwmon-next</code> przetestowano na MAG B850M MORTAR WIFI 15 listopada 2026 r., przed przyjęciem łatki z wyborem temperatury: zapis krzywych wentylatorów i powrót do sterowania automatycznego działają.</p>
+<p>Zmiany w <code>hwmon-next</code> przyjął opiekun podsystemu hwmon, ale nie ma ich jeszcze w wydanym jądrze. Nie wiadomo jeszcze, w którym wydaniu Linuksa się pojawią, a dystrybucje dostaną je dopiero po tym wydaniu. Dopóki te zmiany nie trafią do jądra Fedory, sterowanie wentylatorami i podgląd krzywych działają tylko z modułem testowym sterownika. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Kod wentylatorów z <code>hwmon-next</code> przetestowano na MAG B850M MORTAR WIFI 15 listopada 2026 r., przed przyjęciem łatki z wyborem temperatury i trzech następnych: zapis krzywych wentylatorów i powrót do sterowania automatycznego działają.</p>
 </section>
 
 <section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul">
@@ -182,18 +182,10 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
 <li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">z dokumentacją</span></span></li>
 <li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" hreflang="en" lang="en">Document manual mode on unload and MSI-only fan curves</a></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" hreflang="en" lang="en">Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">z dokumentacją</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me" hreflang="en" lang="en">Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">z dokumentacją</span></span></li>
 <li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/" hreflang="en">cztery zmiany w sterowniku <code>msi_mystic_light</code></a><span class="row-note">przetestowane na tej płycie</span></span></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-review">Wysłane, czekają na decyzję</span><span class="vh">,</span> <span class="head-note">na liście dyskusyjnej hwmon</span></h3>
-<p class="subsys">hwmon (czujniki i wentylatory)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a></span></li>
 </ul>
 </div>
 </section>

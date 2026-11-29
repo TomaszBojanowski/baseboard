@@ -18,12 +18,9 @@
     --code: #f0f0f3;
     /* Cards and boxed lists, as in libadwaita. */
     --shadow: 0 1px 3px rgb(0 0 6 / 0.07), 0 2px 8px rgb(0 0 6 / 0.04);
-    /* State pills: GNOME Blue 3 at 14 % on the card with Blue 5, and
-       Yellow 5 at 20 % on the card with Brown 4. */
+    /* State pill: GNOME Blue 3 at 14 % on the card with Blue 5. */
     --pill-blue-bg: #e3eefb;
     --pill-blue-fg: #1a5fb4;
-    --pill-amber-bg: #faedce;
-    --pill-amber-fg: #865e3c;
     /* As on the openExpress website: the band at the top of the page, a
        tint of the icon's green lit from behind the icon; its commands and
        the line that Baseboard is not MSI's; the shadow under the
@@ -55,11 +52,9 @@
         --badge-fg: #8ff0a4;
         --code: #2a2a2f;
         --shadow: 0 1px 3px rgb(0 0 6 / 0.35);
-        /* Blue 3 at 25 % with Blue 1, Yellow 5 at 20 % with Yellow 4. */
+        /* Blue 3 at 25 % with Blue 1. */
         --pill-blue-bg: #30445f;
         --pill-blue-fg: #99c1f1;
-        --pill-amber-bg: #53462b;
-        --pill-amber-fg: #f5c211;
         /* The icon's green in the middle, its dark grey around it. */
         --hero-bg: #1b2520;
         --hero-glow: radial-gradient(ellipse 560px 400px at 50% 50%,
@@ -462,11 +457,6 @@ h3 {
 .pill-next {
     background: var(--pill-blue-bg);
     color: var(--pill-blue-fg);
-}
-
-.pill-review {
-    background: var(--pill-amber-bg);
-    color: var(--pill-amber-fg);
 }
 
 .state-note {

@@ -142,7 +142,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </tbody>
 </table>
 </div>
-<p>The changes in <code>hwmon-next</code> are accepted by the hwmon maintainer, but they are not in a released kernel yet. If they go into the next merge window as usual, they are expected in Linux 7.5, whose release is expected in late February or early March 2027; this is a forecast, not a promise, and distributions follow after that release. Until these changes reach Fedora’s kernel, fan control and the curve view work only with a test module of the driver. Control of the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, is not in the kernel at all yet. The fan code from <code>hwmon-next</code> was tested on the MAG B850M MORTAR WIFI on 15 November 2026, before the temperature source patch was accepted: writing fan curves and going back to automatic control work.</p>
+<p>The changes in <code>hwmon-next</code> are accepted by the hwmon maintainer, but they are not in a released kernel yet. It is not known yet which Linux release will have them, and distributions follow after that release. Until these changes reach Fedora’s kernel, fan control and the curve view work only with a test module of the driver. Control of the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, is not in the kernel at all yet. The fan code from <code>hwmon-next</code> was tested on the MAG B850M MORTAR WIFI on 15 November 2026, before the temperature source patch and the three patches after it were accepted: writing fan curves and going back to automatic control work.</p>
 </section>
 
 <section id="kernel-work" aria-labelledby="kernel-work-title">
@@ -182,18 +182,10 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
 <li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">with documentation</span></span></li>
 <li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/">Document manual mode on unload and MSI-only fan curves</a></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/">Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">with documentation</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me">Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">with documentation</span></span></li>
 <li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/">four changes to the <code>msi_mystic_light</code> driver</a><span class="row-note">tested on this board</span></span></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-review">Sent, waiting for a decision</span><span class="vh">,</span> <span class="head-note">on the hwmon mailing list</span></h3>
-<p class="subsys">hwmon (sensors and fans)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a></span></li>
 </ul>
 </div>
 </section>
