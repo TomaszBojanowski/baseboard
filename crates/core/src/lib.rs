@@ -12,7 +12,6 @@
 #![warn(unused_crate_dependencies)]
 
 pub mod board;
-pub mod digest;
 pub mod fans;
 pub mod heat;
 pub mod helper;

@@ -9,7 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::digest::sha256_hex;
+use sha2::{Digest, Sha256};
+
 use crate::profile::{self, Profile, ProfileError};
 
 /// The only DMI files this module opens, relative to `class/dmi/id`.
@@ -248,7 +249,10 @@ pub fn profile_digest(dirs: &[PathBuf], profile: Option<&Profile>) -> String {
     profile
         .and_then(|profile| profile_file(dirs, &profile.id))
         .and_then(|path| std::fs::read(path).ok())
-        .map(|content| sha256_hex(&content))
+        .map(|content| {
+            let digest = Sha256::digest(content);
+            digest.iter().map(|byte| format!("{byte:02x}")).collect()
+        })
         .unwrap_or_default()
 }
 
@@ -747,6 +751,13 @@ mod tests {
         std::fs::remove_dir_all(base).unwrap();
     }
 
+    /// What `sha256sum` says of a file.
+    fn sha256sum(file: &Path) -> String {
+        let output = std::process::Command::new("sha256sum").arg(file).output();
+        let text = String::from_utf8(output.expect("sha256sum of coreutils").stdout).unwrap();
+        text.split_whitespace().next().unwrap().to_owned()
+    }
+
     /// The file of a profile is the one its content came from: the
     /// administrator's when it is valid, else the shipped one.
     #[test]
@@ -763,13 +774,14 @@ mod tests {
         std::fs::write(file(&dirs[1]), MS_7E61).unwrap();
         assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[1])));
         let loaded = |dirs: &[PathBuf]| Profiles::load(dirs).profiles.pop().unwrap();
-        let shipped = sha256_hex(MS_7E61.as_bytes());
+        let shipped = sha256sum(&file(&dirs[0]));
+        assert_eq!(shipped.len(), 64);
         assert_eq!(profile_digest(&dirs, Some(&loaded(&dirs))), shipped);
         // Any change of the file counts, also one of a comment.
         let changed = format!("{MS_7E61}# Another version.\n");
         std::fs::write(file(&dirs[1]), &changed).unwrap();
         let digest = profile_digest(&dirs, Some(&loaded(&dirs)));
-        assert_eq!(digest, sha256_hex(changed.as_bytes()));
+        assert_eq!(digest, sha256sum(&file(&dirs[1])));
         assert_ne!(digest, shipped);
         std::fs::write(file(&dirs[1]), "schema = 1\n").unwrap();
         assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[0])));

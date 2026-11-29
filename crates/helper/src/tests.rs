@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
@@ -150,8 +151,11 @@ fn properties() {
     let Some(helper) = Helper::start("properties", board(&tree)) else {
         return;
     };
-    let profile = std::fs::read(shipped_profiles().join("ms-7e61.toml")).unwrap();
-    let digest = baseboard_core::digest::sha256_hex(&profile);
+    let sha256sum = Command::new("sha256sum")
+        .arg(shipped_profiles().join("ms-7e61.toml"))
+        .output();
+    let sum = String::from_utf8(sha256sum.unwrap().stdout).unwrap();
+    let digest = sum.split_whitespace().next().unwrap();
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(
         shown(&helper.properties()),

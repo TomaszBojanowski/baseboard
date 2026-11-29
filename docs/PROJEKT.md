@@ -114,7 +114,7 @@ Linuksowy odpowiednik tych funkcji oprogramowania producenta, które dotyczą sa
 
 ### 3.2 Aplikacja
 
-- **Język i biblioteki:** Rust (edycja 2024), gtk4-rs, libadwaita-rs, zbus (D-Bus), gettext-rs, serde + toml (profile). libsensors przez FFI, ładowany w czasie działania przez `dlopen` (`libsensors.so.5`, potem `.so.4` jak w Fedorze; crate `libc`), żeby brak biblioteki nie blokował startu. Baza udev tak samo przez `dlopen("libudev.so.1")` (D21). Cały kod `unsafe` siedzi w jednym module na bibliotekę (libsensors, libudev, ioctl hidraw), we wspólnym module `dl`, który otwiera biblioteki przez `dlopen` dla libsensors i libudev (D76), i w module lokalizacji `i18n` (`setlocale`, `nl_langinfo`, D24).
+- **Język i biblioteki:** Rust (edycja 2024), gtk4-rs, libadwaita-rs, zbus (D-Bus), gettext-rs, serde + toml (profile), sha2 (skrót profilu, D125). libsensors przez FFI, ładowany w czasie działania przez `dlopen` (`libsensors.so.5`, potem `.so.4` jak w Fedorze; crate `libc`), żeby brak biblioteki nie blokował startu. Baza udev tak samo przez `dlopen("libudev.so.1")` (D21). Cały kod `unsafe` siedzi w jednym module na bibliotekę (libsensors, libudev, ioctl hidraw), we wspólnym module `dl`, który otwiera biblioteki przez `dlopen` dla libsensors i libudev (D76), i w module lokalizacji `i18n` (`setlocale`, `nl_langinfo`, D24).
 - **Budowanie:** meson wywołuje cargo i instaluje pliki danych: `.desktop`, metainfo, ikony, schemat GSettings, tłumaczenia, profile płyt.
 - **Uprawnienia:** brak roota. Aplikacja czyta sysfs, otwiera hidraw dzięki ACL z reguły udev i rozmawia z usługami przez D-Bus.
 - **Wątki:** interfejs w wątku głównym GTK. Odczyt czujników i operacje hidraw w wątkach roboczych z przekazywaniem wyników do pętli GLib. `SET_FEATURE` potrafi blokować przez kilka sekund, więc nigdy nie wykonujemy go w wątku interfejsu.
@@ -127,7 +127,7 @@ Linuksowy odpowiednik tych funkcji oprogramowania producenta, które dotyczą sa
 - Osobny program `baseboard-helper` w `/usr/libexec`, uruchamiany przez systemd na żądanie z D-Bus system bus (`Type=dbus`), działa jako root.
 - **Jedyny** element z prawem zapisu do `pwmN`, `pwmN_enable`, `pwmN_auto_point*` i `pwmN_auto_channels_temp`. Aplikacja nigdy nie pisze do sysfs.
 - **Autoryzacja:** polkit (`CheckAuthorization` przez D-Bus, bez libpolkit).
-- **Zależności (D119):** Rust z `core`, `zbus` (usługa D-Bus, własny wykonawca zbus, bez tokio) i od kroku 10 `serde_json` (pliki w `/run/baseboard`, §3.5.7). SHA-256 dla `ProfileDigest` liczy `core::digest` (FIPS 180-4), bez osobnej zależności.
+- **Zależności (D119):** Rust z `core`, `zbus` (usługa D-Bus, własny wykonawca zbus, bez tokio) i od kroku 10 `serde_json` (pliki w `/run/baseboard`, §3.5.7). SHA-256 dla `ProfileDigest` liczy w `core`, wspólnie dla pomocnika i aplikacji, crate `sha2` (D125).
 - **Wejście:** wyłącznie klucze kanałów z profilu płyty (np. `sys1`), nigdy ścieżki. Ścieżki sysfs pomocnik wylicza sam: urządzenie hwmon znajduje po atrybucie `name` i ścieżce urządzenia, a nie po numerze `hwmonN`, który zmienia się między startami.
 - **Profile** wczytuje tylko z katalogów systemowych (`/usr/share/baseboard/boards`, `/etc/baseboard/boards`), nigdy z katalogu użytkownika.
 - **Czas życia:** startuje na żądanie. Kończy się po 30 s bezczynności, ale tylko wtedy, gdy żaden kanał nie jest w trybie ręcznym ustawionym przez pomocnika i nie ma blokady awaryjnej (D91). Krzywe w EC nie potrzebują działającego pomocnika. Zamknięcie aplikacji nie zmienia ustawień wentylatorów. Blokada awaryjna (B4) jest zapisana w `/run/baseboard/emergency`, więc trwa po wyjściu i restarcie pomocnika, aż do jawnego zdjęcia albo restartu komputera (D48). Przy aktualizacji pakietu pomocnik jest uruchamiany ponownie (B3 a), a przy odinstalowaniu przywraca krzywe pierwotne i automat (`--restore-all`, D50).
@@ -392,7 +392,6 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - `GetState` czyta tylko tryb i wypełnienie; `target`, `last-target` i powód w `lost` przyjdą z trybem ręcznym (kroki 10 i 11).
 - Jednostka nie ma `ExecStopPost`, a pomocnik nie przyjmuje `--restore-auto` ani `--restore-all` (krok 10). Ma za to `ProtectKernelTunables=yes`, czyli `/sys` tylko do odczytu; krok 10 musi to zwęzić do katalogu urządzenia hwmon (§3.3).
 - `WATCHDOG=1` wysyła pętla, która czeka na bezczynność, co sekundę.
-- SHA-256 profilu liczy własny kod w `core` (§3.3), bez nowej zależności.
 
 ### 3.6 Planowana struktura repozytorium
 
@@ -963,7 +962,7 @@ Domyślna krzywa CPU z BIOS-u łamie minimum B5. Krzywą pierwotną aplikacja pr
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 250 słów, bez przebiegu prac, który jest w historii gita):
 - **Wydane:** 0.1.0 (M1; Flatpak w repozytorium flatpak.bojanowski.me; strona projektu); 0.2.0 (2026-11-14, M2a, D70; tag `v0.2.0` na `975456a`); 0.2.1 (2026-11-16, zakres D76, D77–D79; tag `v0.2.1` na `218a403`, w repozytorium Flatpak `5c4a220`); 0.2.2 (2026-11-27): podpisany tag `v0.2.2` na `befdcbe`, wydanie na GitHubie z pakietem `.flatpak` (SHA-256 `a1e6fbcf1d3fb843ca32d963714464136caa0da9ac5126ec0e37560d5917567a`), w repozytorium Flatpak commit `3d54e69` (Baseboard `43785b2eedc1`, opis repozytorium ogólny, D71). W nim wykresy historii w jednej skali 0–100 °C z limitem części, rosnące z oknem, procesor AMD bez przerw po ukryciu okna (D80, D81), zakres obrotów na kafelku w jednym wierszu (D82), nowe zrzuty (D83); pomiar CPU spełnia D29 (0,29–0,40 %).
-- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Kroki 7 i 8 w kodzie, do odbioru (założenia: §3.5.8, §3.5.9): instalacja i `busctl` u właściciela. Następny: 10, potem 9 (D123).
+- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Kroki 7 i 8 w kodzie, do odbioru (założenia: §3.5.8, §3.5.9): instalacja i `busctl` u właściciela, `cargo-sources.json` czeka na generator. Następny: 10, potem 9 (D123).
 - **Otwarte na 0.3.0:** pomocnik `baseboard-helper` (COPR) i tryb ręczny, CPU_FAN1 tylko do odczytu (D85); polskie powody błędów libsensors (D76, D95); nowe zrzuty z kompozytorem (D75).
 - **Później:** znak towarowy w bazach (D1, D79); `cargo deny` przy zgłoszeniu na Flathub (F3); edytor krzywych (0.4.0), M2c (łatka 5 w `hwmon-next` od 2026-11-28, czeka dowód sprzętowy), M3–M5.
 

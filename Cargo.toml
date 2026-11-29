@@ -23,6 +23,8 @@ libc = "0.2.191"
 # `display` feature, which writes TOML.
 serde = { version = "1.0.229", features = ["derive"] }
 toml = { version = "1.2.1", default-features = false, features = ["std", "serde", "parse"] }
+# The SHA-256 of a board profile, which the app and the helper compare.
+sha2 = { version = "0.11.2", default-features = false }
 # The helper's D-Bus service and the app's call of it, on the runtime of
 # zbus itself.
 zbus = { version = "6.5.0", default-features = false, features = ["default-rt", "service"] }
