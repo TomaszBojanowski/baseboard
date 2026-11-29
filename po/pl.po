@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 01:39+0100\n"
+"POT-Creation-Date: 2026-11-29 10:04+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -690,7 +690,7 @@ msgstr "Odczyt czujników…"
 #. Translators: the title of the page "Technical Details" in
 #. a narrow window, where the whole one does not fit.
 #: crates/app/src/fans.ui:28 crates/app/src/overview.ui:21
-#: crates/app/src/system.rs:301 crates/app/src/window.rs:604
+#: crates/app/src/system.rs:301 crates/app/src/window.rs:606
 msgid "Details"
 msgstr "Szczegóły"
 
@@ -831,38 +831,43 @@ msgstr "Teraz: {temperature}, {duty}"
 msgid "Target: {duty}"
 msgstr "Cel: {duty}"
 
-#: crates/app/src/fans/helper_bar.rs:128
+#. Translators: under a command that gives a permission back.
+#: crates/app/src/fans/helper_bar.rs:96
+msgid "Then restart Baseboard."
+msgstr "Potem uruchom Baseboard ponownie."
+
+#: crates/app/src/fans/helper_bar.rs:136
 msgid "To set fan speeds, install the system helper"
 msgstr "Żeby ustawiać obroty, zainstaluj pomocnika systemowego"
 
-#: crates/app/src/fans/helper_bar.rs:129
+#: crates/app/src/fans/helper_bar.rs:137
 msgid "Baseboard shows the fans without it."
 msgstr "Wentylatory widać także bez niego."
 
-#: crates/app/src/fans/helper_bar.rs:133
+#: crates/app/src/fans/helper_bar.rs:141
 msgid "Baseboard may not reach the system helper"
 msgstr "Baseboard nie ma dostępu do pomocnika systemowego"
 
-#: crates/app/src/fans/helper_bar.rs:134
+#: crates/app/src/fans/helper_bar.rs:142
 msgid "This permission was removed. This command restores it:"
 msgstr "To uprawnienie odebrano. Przywraca je polecenie:"
 
-#: crates/app/src/fans/helper_bar.rs:138
+#: crates/app/src/fans/helper_bar.rs:146
 msgid "The system helper does not respond"
 msgstr "Pomocnik systemowy nie odpowiada"
 
-#: crates/app/src/fans/helper_bar.rs:139
+#: crates/app/src/fans/helper_bar.rs:147
 msgid "You can see the fans, but not change them."
 msgstr "Wentylatory widać, ale nie można ich zmieniać."
 
 #. Translators: a button; it opens how to install the system
 #. helper.
-#: crates/app/src/fans/helper_bar.rs:149
+#: crates/app/src/fans/helper_bar.rs:158
 msgid "How to Install"
 msgstr "Jak zainstalować"
 
 #. Translators: a button; asks the system helper again.
-#: crates/app/src/fans/helper_bar.rs:151
+#: crates/app/src/fans/helper_bar.rs:160
 msgid "Try Again"
 msgstr "Spróbuj ponownie"
 
@@ -920,7 +925,7 @@ msgstr "tryb: {mode}"
 msgid "minimum {duty}"
 msgstr "minimum {duty}"
 
-#: crates/app/src/helper_dialog.rs:29
+#: crates/app/src/helper_dialog.rs:30
 msgid ""
 "The helper is a small system service that changes fan speeds for Baseboard. "
 "It asks for your password, and puts the fans back to Automatic BIOS when it "
@@ -930,23 +935,23 @@ msgstr ""
 "Baseboard. Prosi o hasło, a gdy kończy pracę, przywraca wentylatorom automat "
 "BIOS."
 
-#: crates/app/src/helper_dialog.rs:41
+#: crates/app/src/helper_dialog.rs:42
 msgid "Baseboard notices the helper by itself."
 msgstr "Baseboard sam zauważy pomocnika."
 
-#: crates/app/src/helper_dialog.rs:44
+#: crates/app/src/helper_dialog.rs:45
 msgid "Remove it completely"
 msgstr "Całkowite usunięcie"
 
-#: crates/app/src/helper_dialog.rs:46
+#: crates/app/src/helper_dialog.rs:47
 msgid "The fans go back to Automatic BIOS first."
 msgstr "Wentylatory najpierw wracają do automatu BIOS."
 
-#: crates/app/src/helper_dialog.rs:49
+#: crates/app/src/helper_dialog.rs:50
 msgid "Installed from source"
 msgstr "Instalacja ze źródeł"
 
-#: crates/app/src/helper_dialog.rs:64
+#: crates/app/src/helper_dialog.rs:65
 msgid "Install the System Helper"
 msgstr "Instalacja pomocnika systemowego"
 
@@ -1571,7 +1576,7 @@ msgstr "Sterownik nct6683 jest załadowany, ale nie znalazł układu {}"
 msgid "Other fan control programs are running"
 msgstr "Działają inne programy sterujące wentylatorami"
 
-#: crates/app/src/system/sections.rs:363 crates/app/src/window.rs:597
+#: crates/app/src/system/sections.rs:363 crates/app/src/window.rs:599
 #, rust-format
 msgid "{} file skipped because of errors"
 msgid_plural "{} files skipped because of errors"
@@ -1867,37 +1872,37 @@ msgid "No permission to reach it"
 msgstr "Brak uprawnienia do połączenia z nim"
 
 #. Translators: the system helper gave no answer.
-#: crates/app/src/system/sections.rs:932
+#: crates/app/src/system/sections.rs:933
 msgid "Does not respond"
 msgstr "Nie odpowiada"
 
-#: crates/app/src/system/sections.rs:934
+#: crates/app/src/system/sections.rs:937
 msgid "Older than Baseboard: update the package"
 msgstr "Starszy niż Baseboard: zaktualizuj pakiet"
 
-#: crates/app/src/system/sections.rs:938
+#: crates/app/src/system/sections.rs:941
 msgid "Uses another version of the board profile"
 msgstr "Używa innej wersji profilu płyty"
 
 #. Translators: {} is the version of the system helper, e.g. 0.3.0.
-#: crates/app/src/system/sections.rs:943
+#: crates/app/src/system/sections.rs:946
 #, rust-format
 msgid "Version {}, working"
 msgstr "Wersja {}, działa"
 
-#: crates/app/src/system/sections.rs:955
+#: crates/app/src/system/sections.rs:958
 msgid "Manual mode"
 msgstr "Tryb ręczny"
 
-#: crates/app/src/system/sections.rs:956
+#: crates/app/src/system/sections.rs:959
 msgid "Manual mode and curve preview"
 msgstr "Tryb ręczny i podgląd krzywych"
 
-#: crates/app/src/system/sections.rs:957
+#: crates/app/src/system/sections.rs:960
 msgid "Curves in the board's controller"
 msgstr "Krzywe w kontrolerze płyty"
 
-#: crates/app/src/system/sections.rs:959
+#: crates/app/src/system/sections.rs:962
 msgid "Curves in the board's controller with a choice of temperature"
 msgstr "Krzywe w kontrolerze płyty z wyborem temperatury"
 
@@ -1915,11 +1920,11 @@ msgstr "Skopiowano polecenie"
 msgid "Overview"
 msgstr "Przegląd"
 
-#: crates/app/src/window.rs:676
+#: crates/app/src/window.rs:678
 msgid "System information copied"
 msgstr "Skopiowano informacje o systemie"
 
-#: crates/app/src/window.rs:685
+#: crates/app/src/window.rs:687
 msgid "Unknown board"
 msgstr "Nieznana płyta"
 

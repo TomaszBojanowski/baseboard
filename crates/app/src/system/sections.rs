@@ -928,8 +928,11 @@ fn system_helper(state: Option<&helper::State>) -> Line {
             gettext("No permission to reach it"),
             Status::Warning,
         ),
-        // Translators: the system helper gave no answer.
-        helper::State::NoResponse => (gettext("Does not respond"), Status::Warning),
+        helper::State::NoResponse(reason) => (
+            // Translators: the system helper gave no answer.
+            format!("{}\n{reason}", gettext("Does not respond")),
+            Status::Warning,
+        ),
         helper::State::Older { .. } => (
             gettext("Older than Baseboard: update the package"),
             Status::Warning,
@@ -1276,8 +1279,12 @@ mod tests {
                 Status::Warning,
             ),
             (
-                Some(helper::State::NoResponse),
-                "Does not respond",
+                Some(helper::State::NoResponse(helper::Reason {
+                    error: "org.freedesktop.DBus.Error.AccessDenied".into(),
+                    message: "Sender is not authorized".into(),
+                })),
+                "Does not respond\norg.freedesktop.DBus.Error.AccessDenied: \
+                 Sender is not authorized",
                 Status::Warning,
             ),
             (

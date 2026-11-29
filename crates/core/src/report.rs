@@ -179,7 +179,7 @@ fn helper_text(state: &helper::State) -> String {
     match state {
         helper::State::NotInstalled => "not installed".to_owned(),
         helper::State::NoPermission => "no permission".to_owned(),
-        helper::State::NoResponse => "does not respond".to_owned(),
+        helper::State::NoResponse(reason) => format!("does not respond ({})", reason.error),
         helper::State::Older { version } => format!("{version}, older than Baseboard"),
         helper::State::OtherProfile { version } => format!("{version}, another board profile"),
         helper::State::Working { version } => version.clone(),

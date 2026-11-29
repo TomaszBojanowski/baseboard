@@ -13,8 +13,9 @@ use crate::widgets::command_block;
 const INSTALL: &str =
     "sudo dnf copr enable tbojanowski/baseboard\nsudo dnf install baseboard-helper";
 const REMOVE: &str = "sudo dnf remove baseboard-helper\nsudo dnf copr remove tbojanowski/baseboard";
+// With the build folder of the README.
 const REMOVE_SOURCE: &str =
-    "sudo /usr/libexec/baseboard-helper --restore-all\nsudo ninja -C build uninstall";
+    "sudo /usr/libexec/baseboard-helper --restore-all\nsudo ninja -C build/helper uninstall";
 
 pub fn dialog() -> adw::Dialog {
     let content = gtk::Box::builder()
@@ -104,4 +105,30 @@ fn plain_row(child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
         .focusable(false)
         .child(child)
         .build()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The dialog and the README remove the same installation, and the
+    /// README says only what the helper of this tree can do.
+    #[test]
+    fn same_build_folder_as_the_readme() {
+        let readme = include_str!("../../../README.md");
+        let uninstall = REMOVE_SOURCE.lines().last().unwrap();
+        let folder = uninstall
+            .strip_prefix("sudo ninja -C ")
+            .and_then(|rest| rest.strip_suffix(" uninstall"))
+            .unwrap();
+        for line in [
+            uninstall.to_owned(),
+            format!("meson compile -C {folder}"),
+            format!("sudo meson install -C {folder} --no-rebuild"),
+        ] {
+            assert!(readme.lines().any(|l| l == line), "{line}");
+        }
+        assert!(readme.contains(&format!("\nmeson setup {folder} -Dapp=false ")));
+        assert!(!readme.contains("--restore-all"));
+    }
 }

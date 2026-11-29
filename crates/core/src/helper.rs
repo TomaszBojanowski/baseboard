@@ -3,6 +3,8 @@
 //! The system helper as both programs know it (docs/PROJEKT.md §3.5): its
 //! names on the bus, and what the app makes of its answer (§3.5.8).
 
+use std::fmt;
+
 pub const NAME: &str = "me.bojanowski.Baseboard.Helper";
 pub const PATH: &str = "/me/bojanowski/Baseboard/Helper";
 pub const INTERFACE: &str = "me.bojanowski.Baseboard.Fans1";
@@ -19,22 +21,47 @@ pub struct Properties {
 }
 
 /// Why the properties could not be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     /// Nobody has the name and nothing starts the helper. The proxy of
     /// Flatpak answers the same when it hides the name.
     Unknown,
-    /// No answer in time, a start that failed, or no `Fans1`.
-    NoResponse,
+    /// No answer in time, a start that failed, a bus that refuses, or no
+    /// `Fans1`.
+    NoResponse(Reason),
 }
 
 impl Failure {
-    /// From the name of a D-Bus error.
-    pub fn from_error_name(name: &str) -> Self {
+    /// From the name and the message of a D-Bus error.
+    pub fn from_error(name: &str, message: &str) -> Self {
         match name {
             "org.freedesktop.DBus.Error.ServiceUnknown" => Self::Unknown,
-            _ => Self::NoResponse,
+            _ => Self::NoResponse(Reason {
+                error: name.to_owned(),
+                // Some end in a new line.
+                message: message.trim().to_owned(),
+            }),
         }
+    }
+}
+
+/// What went wrong, as the bus says it; not translated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reason {
+    /// The name of the D-Bus error, or what it is without one.
+    pub error: String,
+    /// Can be empty. A bus may name the program and its path here, so the
+    /// copied information does without it.
+    pub message: String,
+}
+
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.error)?;
+        if !self.message.is_empty() {
+            write!(f, ": {}", self.message)?;
+        }
+        Ok(())
     }
 }
 
@@ -69,7 +96,7 @@ pub enum State {
     /// A Flatpak whose permission for the helper's name was taken away.
     NoPermission,
     NotInstalled,
-    NoResponse,
+    NoResponse(Reason),
     /// Its `ApiVersion` is below the one this app needs.
     Older {
         version: String,
@@ -97,7 +124,7 @@ impl State {
         match answer {
             Err(_) if !permitted => Self::NoPermission,
             Err(Failure::Unknown) => Self::NotInstalled,
-            Err(Failure::NoResponse) => Self::NoResponse,
+            Err(Failure::NoResponse(reason)) => Self::NoResponse(reason),
             Ok(helper) if helper.api_version < needed => Self::Older {
                 version: helper.version,
             },
@@ -142,11 +169,15 @@ mod tests {
         assert_eq!(answer(1, "ab", "ab"), older);
         // Older counts before another profile.
         assert_eq!(answer(1, "cd", "ab"), older);
+        let reason = || Reason {
+            error: "org.freedesktop.DBus.Error.NoReply".into(),
+            message: "no reply".into(),
+        };
         for (failure, state) in [
             (Failure::Unknown, State::NotInstalled),
-            (Failure::NoResponse, State::NoResponse),
+            (Failure::NoResponse(reason()), State::NoResponse(reason())),
         ] {
-            assert_eq!(State::of(Err(failure), true, 2, "ab"), state);
+            assert_eq!(State::of(Err(failure.clone()), true, 2, "ab"), state);
             // Whatever the proxy says without the permission.
             assert_eq!(State::of(Err(failure), false, 2, "ab"), State::NoPermission);
         }
@@ -191,11 +222,14 @@ mod tests {
         assert!(!flatpak_permits(""));
     }
 
+    /// Every error but the one of a name that is not there keeps what the
+    /// bus says.
     #[test]
     fn errors_by_name() {
-        let error = |name| Failure::from_error_name(&format!("org.freedesktop.DBus.Error.{name}"));
-        assert_eq!(error("ServiceUnknown"), Failure::Unknown);
-        for name in [
+        let name = |name: &str| format!("org.freedesktop.DBus.Error.{name}");
+        let error = |short: &str, message: &str| Failure::from_error(&name(short), message);
+        assert_eq!(error("ServiceUnknown", "x"), Failure::Unknown);
+        for short in [
             "AccessDenied",
             "NoReply",
             "Timeout",
@@ -207,7 +241,14 @@ mod tests {
             "Spawn.ServiceNotValid",
             "Disconnected",
         ] {
-            assert_eq!(error(name), Failure::NoResponse, "{name}");
+            let why = format!("{}: why", name(short));
+            for (message, text) in [("why", &why), ("why\n", &why), ("", &name(short))] {
+                let Failure::NoResponse(reason) = error(short, message) else {
+                    panic!("{short}");
+                };
+                assert_eq!(reason.error, name(short));
+                assert_eq!(reason.to_string(), *text);
+            }
         }
     }
 }

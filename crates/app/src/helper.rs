@@ -85,15 +85,20 @@ fn properties(bus: Builder<'_>, timeout: Duration) -> Result<Properties, Failure
             .await
     });
     let reply = reply.map_err(|error| failure(&error))?;
-    read(&reply).ok_or(Failure::NoResponse)
+    read(&reply).ok_or_else(|| Failure::from_error("not the properties of Fans1", ""))
 }
 
 fn failure(error: &zbus::Error) -> Failure {
     let failure = match error {
-        zbus::Error::MethodError(name, ..) => Failure::from_error_name(name.as_str()),
-        zbus::Error::FDO(error) => Failure::from_error_name(error.name().as_str()),
+        zbus::Error::MethodError(name, message, _) => {
+            Failure::from_error(name.as_str(), message.as_deref().unwrap_or_default())
+        }
+        zbus::Error::FDO(error) => Failure::from_error(
+            error.name().as_str(),
+            error.description().unwrap_or_default(),
+        ),
         // No bus, or no answer in time.
-        _ => Failure::NoResponse,
+        _ => Failure::from_error(&error.to_string(), ""),
     };
     glib::g_debug!("baseboard", "system helper: {error}");
     failure
@@ -117,7 +122,7 @@ mod bus;
 mod tests {
     use std::time::Instant;
 
-    use baseboard_core::helper::API_VERSION;
+    use baseboard_core::helper::{API_VERSION, Reason};
     use zbus::Connection;
 
     use super::bus::Bus;
@@ -202,6 +207,14 @@ mod tests {
         "0.3.0".to_owned()
     }
 
+    /// What the bus says when the state is "does not respond".
+    fn reason(state: State) -> Reason {
+        match state {
+            State::NoResponse(reason) => reason,
+            other => panic!("{other:?}"),
+        }
+    }
+
     fn fake(api_version: u32, digest: &'static str) -> Fake {
         Fake {
             api_version,
@@ -242,10 +255,10 @@ mod tests {
 
         // Somebody else has the name: no `Fans1`, or not the app's.
         let other = zbus::block_on(bus.builder().name(NAME).build()).unwrap();
-        assert_eq!(state(), State::NoResponse);
+        assert!(!reason(state()).error.is_empty());
         drop(other);
         let wrong = serve(&bus, Wrong { api_version: "1" });
-        assert_eq!(state(), State::NoResponse);
+        assert_eq!(reason(state()).error, "not the properties of Fans1");
         drop(wrong);
     }
 
@@ -290,7 +303,8 @@ mod tests {
     }
 
     /// The system bus without the policy file of the helper lets nobody
-    /// call it: the helper is there and cannot be reached.
+    /// call it: the helper is there and cannot be reached, for the reason
+    /// the bus gives.
     #[test]
     fn no_policy_of_the_bus() {
         let owner = "<policy context=\"default\"><allow own=\"*\"/></policy>";
@@ -299,7 +313,26 @@ mod tests {
             return;
         };
         let _server = serve(&bus, fake(1, "ab"));
-        assert_eq!(ask(bus.address(), TIMEOUT), State::NoResponse);
+        let reason = reason(ask(bus.address(), TIMEOUT));
+        assert_eq!(reason.error, "org.freedesktop.DBus.Error.AccessDenied");
+        assert!(!reason.message.is_empty());
+    }
+
+    /// An error with a name of its own, e.g. of systemd when the start of
+    /// the helper fails, is kept with its message.
+    #[test]
+    fn error_of_a_service() {
+        let call = zbus::Message::method_call(PATH, "GetAll");
+        let error = zbus::Error::MethodError(
+            "org.freedesktop.systemd1.LoadFailed".try_into().unwrap(),
+            Some("why".into()),
+            call.build(&()).unwrap(),
+        );
+        let reason = Reason {
+            error: "org.freedesktop.systemd1.LoadFailed".into(),
+            message: "why".into(),
+        };
+        assert_eq!(failure(&error), Failure::NoResponse(reason));
     }
 
     /// A helper that does not answer is not waited for longer than the
@@ -315,20 +348,16 @@ mod tests {
         };
         let _server = serve(&bus, slow);
         let start = Instant::now();
-        assert_eq!(
-            ask(bus.address(), Duration::from_millis(500)),
-            State::NoResponse
-        );
+        let reason = reason(ask(bus.address(), Duration::from_millis(500)));
+        assert!(!reason.error.is_empty());
         assert!(start.elapsed() < Duration::from_secs(3));
     }
 
     /// No bus at all, e.g. in a container.
     #[test]
     fn no_bus() {
-        assert_eq!(
-            ask("unix:path=/nonexistent/bus", TIMEOUT),
-            State::NoResponse
-        );
+        let reason = reason(ask("unix:path=/nonexistent/bus", TIMEOUT));
+        assert!(!reason.error.is_empty());
     }
 
     /// The app has none of the code that writes to sysfs (B1).

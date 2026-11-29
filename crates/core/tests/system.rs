@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use baseboard_core::board::{self, Detection, Dmi};
 use baseboard_core::fans::driver::DriverLevel;
-use baseboard_core::helper::State;
+use baseboard_core::helper::{Reason, State};
 use baseboard_core::profile::{self, Profile};
 use baseboard_core::report::Report;
 use baseboard_core::system::{
@@ -860,7 +860,14 @@ fn report_names_the_helper() {
         (None, "unknown"),
         (Some(State::NotInstalled), "not installed"),
         (Some(State::NoPermission), "no permission"),
-        (Some(State::NoResponse), "does not respond"),
+        (
+            // Without the message, which can name a path.
+            Some(State::NoResponse(Reason {
+                error: "org.freedesktop.DBus.Error.AccessDenied".into(),
+                message: "comm=\"/home/somebody/baseboard\"".into(),
+            })),
+            "does not respond (org.freedesktop.DBus.Error.AccessDenied)",
+        ),
         (
             Some(State::Older { version: version() }),
             "0.3.0, older than Baseboard",

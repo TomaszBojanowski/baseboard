@@ -33,7 +33,7 @@ pub fn bar(state: Option<&State>, level: DriverLevel, control: bool, stopped: bo
     match state? {
         State::NotInstalled => Some(Bar::Install),
         State::NoPermission => Some(Bar::Permission),
-        State::NoResponse => Some(Bar::NoResponse),
+        State::NoResponse(_) => Some(Bar::NoResponse),
         State::Older { .. } | State::OtherProfile { .. } | State::Working { .. } => None,
     }
 }
@@ -56,6 +56,8 @@ pub struct HelperBar {
     /// Title, text and, with a narrow window, the button.
     column: gtk::Box,
     command: gtk::Box,
+    /// What to do after the command.
+    after: gtk::Label,
     button: gtk::Button,
     shown: Cell<Option<Bar>>,
     narrow: Cell<bool>,
@@ -86,19 +88,24 @@ impl HelperBar {
             .hexpand(true)
             .valign(gtk::Align::Center)
             .build();
-        let (title, text) = (label(&["heading"]), label(&[]));
+        let (title, text, after) = (label(&["heading"]), label(&[]), label(&[]));
         let command = command_block(&permission_command());
         command.set_margin_top(6);
+        // The permissions of a Flatpak stay as they are while it runs.
+        // Translators: under a command that gives a permission back.
+        after.set_label(&gettext("Then restart Baseboard."));
+        after.set_margin_top(6);
         let button = gtk::Button::builder().valign(gtk::Align::Center).build();
         column.append(&title);
         column.append(&text);
         column.append(&command);
+        column.append(&after);
         widget.append(&icon);
         widget.append(&column);
         widget.append(&button);
         widget.update_relation(&[
             gtk::accessible::Relation::LabelledBy(&[title.upcast_ref()]),
-            gtk::accessible::Relation::DescribedBy(&[text.upcast_ref()]),
+            gtk::accessible::Relation::DescribedBy(&[text.upcast_ref(), after.upcast_ref()]),
         ]);
         Self {
             widget,
@@ -107,6 +114,7 @@ impl HelperBar {
             text,
             column,
             command,
+            after,
             button,
             shown: Cell::new(None),
             narrow: Cell::new(false),
@@ -143,6 +151,7 @@ impl HelperBar {
         self.title.set_label(&title);
         self.text.set_label(&text);
         self.command.set_visible(bar == Bar::Permission);
+        self.after.set_visible(bar == Bar::Permission);
         let button = match bar {
             // Translators: a button; it opens how to install the system
             // helper.
@@ -192,6 +201,8 @@ impl HelperBar {
 
 #[cfg(test)]
 mod tests {
+    use baseboard_core::helper::Reason;
+
     use super::*;
 
     /// Which bar stands above the list (§3.5.8, §5.5.3): only where the
@@ -202,7 +213,11 @@ mod tests {
         let on = |state: &State| bar(Some(state), DriverLevel::Manual, true, false);
         assert_eq!(on(&State::NotInstalled), Some(Bar::Install));
         assert_eq!(on(&State::NoPermission), Some(Bar::Permission));
-        assert_eq!(on(&State::NoResponse), Some(Bar::NoResponse));
+        let silent = State::NoResponse(Reason {
+            error: "org.freedesktop.DBus.Error.NoReply".into(),
+            message: String::new(),
+        });
+        assert_eq!(on(&silent), Some(Bar::NoResponse));
         for state in [
             State::Older { version: version() },
             State::OtherProfile { version: version() },
@@ -245,17 +260,23 @@ mod tests {
                             action.to_string(),
                         )
                     }),
-                    bar.command.get_visible(),
+                    (
+                        bar.command.get_visible(),
+                        bar.after
+                            .get_visible()
+                            .then(|| bar.after.label().to_string()),
+                    ),
                     bar.widget.has_css_class("alert-bar"),
                 )
             };
+            let no_command = (false, None);
             let button = |label: &str, action: &str| Some((label.to_owned(), action.to_owned()));
             assert_eq!(
                 now(Bar::Install),
                 (
                     "To set fan speeds, install the system helper".to_owned(),
                     button("How to Install", "win.install-helper"),
-                    false,
+                    no_command.clone(),
                     false
                 )
             );
@@ -264,7 +285,7 @@ mod tests {
                 (
                     "Baseboard may not reach the system helper".to_owned(),
                     None,
-                    true,
+                    (true, Some("Then restart Baseboard.".to_owned())),
                     true
                 )
             );
@@ -273,7 +294,7 @@ mod tests {
                 (
                     "The system helper does not respond".to_owned(),
                     button("Try Again", "win.ask-helper"),
-                    false,
+                    no_command,
                     true
                 )
             );
