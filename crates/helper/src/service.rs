@@ -11,15 +11,24 @@ use baseboard_core::helper::{API_VERSION, NAME, PATH};
 use baseboard_core::profile::{FanRole, TestedWrite};
 use baseboard_core::units::duty_from_percent;
 use zbus::connection::{Builder, Connection};
-use zbus::{Variant, interface};
+use zbus::{Variant, fdo, interface};
 
 use crate::board::{Board, Channel, ReadOnly, State};
+use crate::hardware::{Gone, Hardware};
 
 /// One channel over D-Bus (`a{sv}`).
 type Fields = HashMap<&'static str, Variant<'static>>;
 
 pub struct Fans {
-    board: Board,
+    hardware: Hardware,
+    board_id: String,
+    profile_digest: String,
+}
+
+impl From<Gone> for fdo::Error {
+    fn from(_: Gone) -> Self {
+        Self::Failed("the helper is ending".to_owned())
+    }
 }
 
 #[expect(
@@ -40,19 +49,19 @@ impl Fans {
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn board_id(&self) -> &str {
-        self.board.id()
+        &self.board_id
     }
 
     #[zbus(property(emits_changed_signal = "const"))]
     fn profile_digest(&self) -> &str {
-        self.board.digest()
+        &self.profile_digest
     }
 
     // Read when asked for. Nothing here watches the driver, so there is no
     // signal for a change.
     #[zbus(property(emits_changed_signal = "false"))]
-    fn driver_level(&self) -> &str {
-        self.board.level().as_str()
+    async fn driver_level(&self) -> fdo::Result<&str> {
+        Ok(self.hardware.ask(|board| board.level().as_str()).await?)
     }
 
     // Nothing here sets manual mode, so there is nothing to lock. To
@@ -68,23 +77,26 @@ impl Fans {
     }
 
     #[zbus(out_args("channels"))]
-    fn get_channels(&self) -> Vec<Fields> {
-        self.board.channels().iter().map(channel_fields).collect()
+    async fn get_channels(&self) -> fdo::Result<Vec<Fields>> {
+        let read = |board: &Board| board.channels().iter().map(channel_fields).collect();
+        Ok(self.hardware.ask(read).await?)
     }
 
     #[zbus(out_args("states"))]
-    fn get_state(&self) -> Vec<Fields> {
-        self.board.state().iter().map(state_fields).collect()
+    async fn get_state(&self) -> fdo::Result<Vec<Fields>> {
+        let read = |board: &Board| board.state().iter().map(state_fields).collect();
+        Ok(self.hardware.ask(read).await?)
     }
 }
 
 /// Serves the board on the bus of `builder`, under [`NAME`].
 pub async fn serve(builder: Builder<'_>, board: Board) -> zbus::Result<Connection> {
-    builder
-        .serve_at(PATH, Fans { board })
-        .name(NAME)
-        .build()
-        .await
+    let fans = Fans {
+        board_id: board.id().to_owned(),
+        profile_digest: board.digest().to_owned(),
+        hardware: Hardware::start(board)?,
+    };
+    builder.serve_at(PATH, fans).name(NAME).build().await
 }
 
 fn channel_fields(channel: &Channel<'_>) -> Fields {

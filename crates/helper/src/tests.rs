@@ -10,17 +10,21 @@ mod bus;
 mod polkit;
 mod process;
 
-use std::collections::{BTreeMap, HashMap};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
 use crate::board::{Board, Roots};
+use crate::hardware::Hardware;
 use crate::watchdog::Watchdog;
 use crate::{life, service};
 use bus::Bus;
@@ -525,6 +529,113 @@ fn reading_never_asks_polkit() {
     .deserialize()
     .unwrap();
     assert!(!asked);
+}
+
+/// A file of the tree whose reading hangs, as the controller of the board
+/// can, until [`Hang::end`] or at the latest for [`Hang::LIMIT`]: a test
+/// that waits for what hangs fails then.
+struct Hang(PathBuf);
+
+impl Hang {
+    const LIMIT: Duration = Duration::from_secs(8);
+
+    fn at(path: PathBuf) -> Self {
+        const O_NONBLOCK: i32 = 0o4000;
+        std::fs::remove_file(&path).unwrap();
+        let made = Command::new("mkfifo").arg(&path).status().unwrap();
+        assert!(made.success());
+        let file = path.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Self::LIMIT);
+            let mut writer = std::fs::OpenOptions::new();
+            let _ = writer.write(true).custom_flags(O_NONBLOCK).open(file);
+        });
+        Self(path)
+    }
+
+    /// Returns once somebody reads the file, who then gets `content`.
+    fn end(&self, content: &str) {
+        std::fs::write(&self.0, content).unwrap();
+    }
+}
+
+/// A read that hangs holds up neither the bus nor what needs no hardware;
+/// what does need it waits for its turn.
+#[test]
+fn hanging_read() {
+    let tree = Tree::new(V1, &[]);
+    let hang = Hang::at(hwmon(&tree).join("pwm16"));
+    let Some(helper) = Helper::start("hanging_read", board(&tree)) else {
+        return;
+    };
+    let state = {
+        let client = helper.client.clone();
+        std::thread::spawn(move || call(&client, INTERFACE, "GetState"))
+    };
+    let channels = {
+        let client = connect(&helper.bus);
+        std::thread::spawn(move || call(&client, INTERFACE, "GetChannels"))
+    };
+    std::thread::sleep(Duration::from_millis(300));
+    let start = Instant::now();
+    let other = connect(&helper.bus);
+    call(&other, "org.freedesktop.DBus.Peer", "Ping").unwrap();
+    let version = zbus::block_on(other.call_method(
+        Some(NAME),
+        PATH,
+        Some(PROPERTIES),
+        "Get",
+        &(INTERFACE, "ApiVersion"),
+    ));
+    let version: OwnedVariant = version.unwrap().body().deserialize().unwrap();
+    assert_eq!(show(&version), "u 1");
+    assert!(start.elapsed() < Hang::LIMIT / 2, "{:?}", start.elapsed());
+    assert!(!state.is_finished() && !channels.is_finished());
+
+    hang.end("98\n");
+    let states: Vec<Fields> = state.join().unwrap().unwrap().body().deserialize().unwrap();
+    assert_eq!(by_key(&states, "sys1")["duty"], "y 98");
+    channels.join().unwrap().unwrap();
+}
+
+/// The hardware has one owner: its jobs come one after another, in one
+/// thread, however many ask at once.
+#[test]
+fn one_job_at_a_time() {
+    let tree = Tree::new(V1, &[]);
+    let hardware = Hardware::start(board(&tree)).unwrap();
+    let inside = Arc::new(AtomicUsize::new(0));
+    let most = Arc::new(AtomicUsize::new(0));
+    let job = || {
+        let (inside, most) = (inside.clone(), most.clone());
+        move |board: &Board| {
+            most.fetch_max(inside.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+            assert_eq!(board.id(), "ms-7e61");
+            std::thread::sleep(Duration::from_millis(1));
+            inside.fetch_sub(1, Ordering::SeqCst);
+            std::thread::current().id()
+        }
+    };
+    let threads: HashSet<ThreadId> = std::thread::scope(|scope| {
+        let callers: Vec<_> = (0..8)
+            .map(|_| {
+                let jobs: Vec<_> = (0..20).map(|_| job()).collect();
+                let hardware = &hardware;
+                scope.spawn(move || -> Vec<ThreadId> {
+                    jobs.into_iter()
+                        .map(|job| zbus::block_on(hardware.ask(job)).unwrap())
+                        .collect()
+                })
+            })
+            .collect();
+        callers
+            .into_iter()
+            .flat_map(|caller| caller.join().unwrap())
+            .collect()
+    });
+    assert_eq!(most.load(Ordering::SeqCst), 1);
+    assert_eq!(threads.len(), 1);
+    assert!(!threads.contains(&std::thread::current().id()));
 }
 
 /// The helper ends after a while without a call, and not before.

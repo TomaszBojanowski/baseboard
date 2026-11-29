@@ -28,6 +28,9 @@ sha2 = { version = "0.11.2", default-features = false }
 # The helper's D-Bus service and the app's call of it, on the runtime of
 # zbus itself.
 zbus = { version = "6.5.0", default-features = false, features = ["default-rt", "service"] }
+# That runtime, which zbus brings along: how the helper's calls wait for the
+# thread that has the hardware.
+zruntime = { version = "0.2.4", default-features = false, features = ["mpmc"] }
 
 [workspace.lints.rust]
 # Unsafe code is allowed only in FFI modules, each of which opts in with

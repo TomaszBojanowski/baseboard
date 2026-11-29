@@ -9,6 +9,7 @@
 #![warn(unused_crate_dependencies)]
 
 mod board;
+mod hardware;
 mod life;
 mod service;
 #[cfg(test)]
