@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The only writes to the hardware (docs/PROJEKT.md §3.5.5, D127): what the
+//! driver takes is checked by reading it back (B10). Nothing else in the
+//! helper calls [`FanWriter`]; a test looks for it.
+
+use std::fmt;
+
+use baseboard_core::fans::driver::{FanWriter, Mode, ReadError, WriteError};
+
+/// Why a channel is not as it should be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failed {
+    Write(WriteError),
+    Read(ReadError),
+    /// The mode is another one than the one just written.
+    Mode(Mode),
+}
+
+impl fmt::Display for Failed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Write(error) => write!(f, "{error}"),
+            Self::Read(error) => write!(f, "not read back: {error}"),
+            Self::Mode(Mode::Auto) => write!(f, "still in automatic mode"),
+            Self::Mode(Mode::Manual) => write!(f, "still in manual mode"),
+        }
+    }
+}
+
+/// Gives the channel back to the curve of the board. Nothing is written to
+/// one that has it already.
+pub fn to_auto(driver: &mut dyn FanWriter, pwm: u8) -> Result<(), Failed> {
+    if driver.mode(pwm) == Ok(Mode::Auto) {
+        return Ok(());
+    }
+    set_mode(driver, pwm, Mode::Auto)
+}
+
+fn set_mode(driver: &mut dyn FanWriter, pwm: u8, mode: Mode) -> Result<(), Failed> {
+    driver.set_mode(pwm, mode).map_err(Failed::Write)?;
+    match driver.mode(pwm).map_err(Failed::Read)? {
+        now if now == mode => Ok(()),
+        other => Err(Failed::Mode(other)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use baseboard_core::fans::driver::FanDriver;
+    use baseboard_core::fans::driver::model::{Attribute, ModelChannel, ModelDriver};
+
+    use super::*;
+
+    fn manual(channel: ModelChannel) -> ModelDriver {
+        let channel = ModelChannel {
+            mode: Some(Mode::Manual),
+            duty: Some(98),
+            ..channel
+        };
+        ModelDriver::new().with_channel(16, channel)
+    }
+
+    /// Back in automatic mode only when the driver says so.
+    #[test]
+    fn automatic_mode_is_read_back() {
+        let mut driver = manual(ModelChannel::default());
+        assert_eq!(to_auto(&mut driver, 16), Ok(()));
+        assert_eq!(driver.mode(16), Ok(Mode::Auto));
+        let mut deaf = manual(ModelChannel {
+            ignored_writes: vec![Attribute::Mode],
+            ..ModelChannel::default()
+        });
+        assert_eq!(to_auto(&mut deaf, 16), Err(Failed::Mode(Mode::Manual)));
+        let mut blind = manual(ModelChannel {
+            failing: vec![(Attribute::Mode, 5)],
+            ..ModelChannel::default()
+        });
+        assert_eq!(to_auto(&mut blind, 16), Err(Failed::Read(ReadError::Io)));
+        let mut refusing = manual(ModelChannel {
+            failing_writes: vec![(Attribute::Mode, 110)],
+            ..ModelChannel::default()
+        });
+        assert_eq!(
+            to_auto(&mut refusing, 16),
+            Err(Failed::Write(WriteError::TimedOut))
+        );
+        // One that cannot be written is fine when it has nothing to do.
+        refusing.channel_mut(16).unwrap().mode = Some(Mode::Auto);
+        assert_eq!(to_auto(&mut refusing, 16), Ok(()));
+        assert_eq!(
+            to_auto(&mut refusing, 3),
+            Err(Failed::Write(WriteError::Missing))
+        );
+    }
+}

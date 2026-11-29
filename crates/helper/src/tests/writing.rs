@@ -3,20 +3,9 @@
 //! The writes of the driver layer, on the fake sysfs trees: the tests of
 //! the helper are the ones that are built with them (B1).
 
-use std::path::Path;
-
 use baseboard_core::fans::driver::{FanDriver, FanWriter, Mode, SysfsDriver, WriteError};
 
-use super::{Tree, V1, hwmon, snapshot};
-
-/// The files of `tree` that are not as in `before`, by their names.
-fn changed(tree: &Tree, before: &super::Snapshot) -> Vec<String> {
-    let name = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
-    let after = snapshot(&tree.root);
-    assert_eq!(after.len(), before.len(), "a file came or went");
-    let changed = after.iter().filter(|(path, now)| before[*path].3 != now.3);
-    changed.map(|(path, _)| name(path)).collect()
-}
+use super::{Tree, V1, changed, hwmon, snapshot};
 
 /// A write changes its own attribute and nothing else.
 #[test]

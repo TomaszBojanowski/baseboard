@@ -3,8 +3,8 @@
 # The system helper alone, without the app (docs/PROJEKT.md §10.4, §10.5).
 # `sh packaging/rpm/srpm.sh OUTDIR` makes the source package.
 #
-# Not to be built or released before step 10 of docs/PROJEKT.md §7 (D123):
-# %%preun calls --restore-all, which the helper does not have until then.
+# Not to be built or released before step 10 of docs/PROJEKT.md §7 is done
+# (D123): what %%preun calls is there, manual mode is not yet.
 
 Name:           baseboard-helper
 # srpm.sh puts the version of meson.build here.
@@ -14,7 +14,7 @@ Summary:        System helper of Baseboard that sets fan speeds
 
 # The helper is GPL-3.0-or-later; the rest are the crates linked into it.
 # %%cargo_license_summary prints them during the build.
-License:        GPL-3.0-or-later AND MIT AND (MIT OR Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT)
+License:        GPL-3.0-or-later AND MIT AND (MIT OR Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Unlicense OR MIT)
 URL:            https://baseboard.bojanowski.me
 Source0:        https://github.com/TomaszBojanowski/baseboard/archive/v%{version}/baseboard-%{version}.tar.gz
 # The crates of the helper from crates.io in the versions of Cargo.lock,

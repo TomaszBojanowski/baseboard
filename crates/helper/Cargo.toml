@@ -2,7 +2,7 @@
 
 [package]
 name = "baseboard-helper"
-description = "The system helper of Baseboard: reads the fan channels of the board over D-Bus"
+description = "The system helper of Baseboard: the fan channels of the board over D-Bus"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ publish.workspace = true
 
 [dependencies]
 baseboard-core = { path = "../core", features = ["write"] }
+serde.workspace = true
+serde_json.workspace = true
 zbus.workspace = true
 zruntime.workspace = true
 

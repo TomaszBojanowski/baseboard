@@ -21,6 +21,8 @@ pub struct Roots {
     pub sysfs: PathBuf,
     /// Profile folders, the later ones replacing the earlier (§6.2).
     pub boards: Vec<PathBuf>,
+    /// What outlives the process (§3.5.7).
+    pub run: PathBuf,
 }
 
 impl Roots {
@@ -31,6 +33,7 @@ impl Roots {
                 "/usr/share/baseboard/boards".into(),
                 "/etc/baseboard/boards".into(),
             ],
+            run: "/run/baseboard".into(),
         }
     }
 }
@@ -232,7 +235,7 @@ impl Board {
 
     /// The folder of the hwmon device of the profile, which has to say not
     /// only its name but which device it is (B9).
-    fn hwmon(&self) -> Option<PathBuf> {
+    pub fn hwmon(&self) -> Option<PathBuf> {
         let hwmon = &self.profile()?.hwmon;
         hwmon.device.as_ref()?;
         board_hwmon(&self.sysfs, hwmon)

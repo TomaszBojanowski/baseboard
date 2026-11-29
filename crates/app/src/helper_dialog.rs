@@ -111,24 +111,26 @@ fn plain_row(child: &impl IsA<gtk::Widget>) -> adw::PreferencesRow {
 mod tests {
     use super::*;
 
-    /// The dialog and the README remove the same installation, and the
-    /// README says only what the helper of this tree can do.
+    /// The dialog and the README remove the same installation, the fans
+    /// first.
     #[test]
     fn same_build_folder_as_the_readme() {
         let readme = include_str!("../../../README.md");
-        let uninstall = REMOVE_SOURCE.lines().last().unwrap();
+        let place = |line: &str| {
+            let place = readme.lines().position(|l| l == line);
+            place.unwrap_or_else(|| panic!("{line}"))
+        };
+        let [restore, uninstall] = REMOVE_SOURCE.split('\n').collect::<Vec<_>>()[..] else {
+            panic!("{REMOVE_SOURCE}");
+        };
         let folder = uninstall
             .strip_prefix("sudo ninja -C ")
             .and_then(|rest| rest.strip_suffix(" uninstall"))
             .unwrap();
-        for line in [
-            uninstall.to_owned(),
-            format!("meson compile -C {folder}"),
-            format!("sudo meson install -C {folder} --no-rebuild"),
-        ] {
-            assert!(readme.lines().any(|l| l == line), "{line}");
-        }
+        place(&format!("meson compile -C {folder}"));
+        place(&format!("sudo meson install -C {folder} --no-rebuild"));
         assert!(readme.contains(&format!("\nmeson setup {folder} -Dapp=false ")));
-        assert!(!readme.contains("--restore-all"));
+        assert!(place("sudo systemctl stop baseboard-helper.service") < place(restore));
+        assert!(place(restore) < place(uninstall));
     }
 }

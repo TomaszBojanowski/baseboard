@@ -41,6 +41,8 @@ pub struct ModelChannel {
     pub failing: Vec<(Attribute, i32)>,
     /// Writes of these attributes fail with the errno and change nothing.
     pub failing_writes: Vec<(Attribute, i32)>,
+    /// Writes of these attributes are taken and change nothing.
+    pub ignored_writes: Vec<Attribute>,
     /// The duty cycle that the controller goes to in automatic mode; the
     /// one of the moment without it.
     pub auto_duty: Option<u8>,
@@ -103,6 +105,9 @@ impl FanWriter for ModelDriver {
         if channel.mode.is_none() {
             return Err(WriteError::Missing);
         }
+        if channel.ignored_writes.contains(&Attribute::Mode) {
+            return Ok(());
+        }
         channel.mode = Some(mode);
         if mode == Mode::Auto {
             channel.duty = channel.auto_duty.or(channel.duty);
@@ -114,6 +119,9 @@ impl FanWriter for ModelDriver {
         let channel = self.get_for_write(pwm, Attribute::Duty)?;
         if channel.mode != Some(Mode::Manual) {
             return Err(WriteError::Busy);
+        }
+        if channel.ignored_writes.contains(&Attribute::Duty) {
+            return Ok(());
         }
         channel.duty = Some(duty);
         Ok(())
@@ -302,6 +310,15 @@ mod tests {
         assert_eq!(driver.set_mode(16, Mode::Manual), Err(WriteError::Io));
         assert_eq!(driver.set_duty(16, 1), Err(WriteError::TimedOut));
         assert_eq!((driver.mode(16), driver.duty(16)), (Ok(Mode::Auto), Ok(98)));
+
+        let channel = driver.channel_mut(16).unwrap();
+        channel.failing_writes.clear();
+        channel.ignored_writes = vec![Attribute::Mode, Attribute::Duty];
+        driver.set_mode(16, Mode::Manual).unwrap();
+        assert_eq!(driver.mode(16), Ok(Mode::Auto));
+        driver.channel_mut(16).unwrap().mode = Some(Mode::Manual);
+        driver.set_duty(16, 1).unwrap();
+        assert_eq!(driver.duty(16), Ok(98));
     }
 
     #[test]

@@ -10,6 +10,7 @@ mod bus;
 mod ending;
 mod polkit;
 mod process;
+mod restoring;
 mod unit;
 mod writing;
 
@@ -40,15 +41,40 @@ const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
 
 type Fields = HashMap<String, OwnedVariant>;
 
+/// An empty folder, removed at the end of the test.
+pub struct Folder(pub PathBuf);
+
+impl Folder {
+    pub fn new(test: &str) -> Self {
+        let name = format!("baseboard-helper-{}-{test}", std::process::id());
+        let dir = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 fn shipped_profiles() -> PathBuf {
     Path::new(DATA).join("boards")
 }
 
-fn board(tree: &Tree) -> Board {
-    Board::load(&Roots {
+/// The fake tree with the shipped profiles.
+fn roots(tree: &Tree) -> Roots {
+    Roots {
         sysfs: tree.root.clone(),
         boards: vec![shipped_profiles()],
-    })
+        run: "/nonexistent".into(),
+    }
+}
+
+fn board(tree: &Tree) -> Board {
+    Board::load(&roots(tree))
 }
 
 /// How often the loop has a step in the tests.
@@ -404,8 +430,8 @@ fn another_device_of_the_same_name() {
     assert_ne!(without, text);
     std::fs::write(dir.join("ms-7e61.toml"), without).unwrap();
     untouched(&mut Board::load(&Roots {
-        sysfs: tree.root.clone(),
         boards: vec![dir],
+        ..roots(&tree)
     }));
 }
 
@@ -489,8 +515,8 @@ fn reasons_for_read_only() {
     let changed = format!("{}{}{}", &text[..start], without, &text[end..]);
     std::fs::write(dir.join("ms-7e61.toml"), changed).unwrap();
     let admin = Board::load(&Roots {
-        sysfs: tree.root.clone(),
         boards: vec![shipped_profiles(), dir.clone()],
+        ..roots(&tree)
     });
     let admin_reasons = reasons(&admin);
     assert_eq!(of(&admin_reasons, "sys1"), "profile");
@@ -558,8 +584,8 @@ fn state() {
 fn without_a_profile() {
     let tree = Tree::new(V1, &[]);
     let board = Board::load(&Roots {
-        sysfs: tree.root.clone(),
         boards: Vec::new(),
+        ..roots(&tree)
     });
     let Some(helper) = Helper::start("without_a_profile", board) else {
         return;
@@ -596,6 +622,16 @@ fn snapshot(root: &Path) -> Snapshot {
         }
     }
     all
+}
+
+/// The files of `tree` with another content than in `before`, by their
+/// names.
+fn changed(tree: &Tree, before: &Snapshot) -> Vec<String> {
+    let name = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+    let after = snapshot(&tree.root);
+    assert_eq!(after.len(), before.len(), "a file came or went");
+    let changed = after.iter().filter(|(path, now)| before[*path].3 != now.3);
+    changed.map(|(path, _)| name(path)).collect()
 }
 
 /// The helper changes nothing under sysfs, also where every file can be

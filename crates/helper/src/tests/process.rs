@@ -138,6 +138,7 @@ fn child() {
     let roots = Roots {
         sysfs: std::env::var_os(SYSFS).unwrap().into(),
         boards: vec![shipped_profiles()],
+        run: "/nonexistent".into(),
     };
     let bus = Builder::address(address.as_str()).serve_at("/broken", Broken);
     let tick = Duration::from_millis(50);

@@ -168,6 +168,7 @@ To remove it completely, with the same build directory:
 
 ```sh
 sudo systemctl stop baseboard-helper.service
+sudo /usr/libexec/baseboard-helper --restore-all
 sudo ninja -C build/helper uninstall
 sudo systemctl daemon-reload
 sudo systemctl reload dbus.service

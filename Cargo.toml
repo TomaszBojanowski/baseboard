@@ -23,6 +23,8 @@ libc = "0.2.191"
 # `display` feature, which writes TOML.
 serde = { version = "1.0.229", features = ["derive"] }
 toml = { version = "1.2.1", default-features = false, features = ["std", "serde", "parse"] }
+# The helper's files in /run/baseboard (D119).
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 # The SHA-256 of a board profile, which the app and the helper compare.
 sha2 = { version = "0.11.2", default-features = false }
 # The helper's D-Bus service and the app's call of it, on the runtime of

@@ -9,6 +9,8 @@ Documentation=https://baseboard.bojanowski.me
 Type=dbus
 BusName=me.bojanowski.Baseboard.Helper
 ExecStart=@libexecdir@/baseboard-helper
+# After each end, also a crash: the fans it had go back to the board.
+ExecStopPost=@libexecdir@/baseboard-helper --restore-auto
 NotifyAccess=main
 # The supervision loop tells systemd every second that it runs.
 WatchdogSec=10
@@ -21,13 +23,10 @@ RuntimeDirectoryPreserve=yes
 UMask=0022
 
 # The helper runs as root, because the fan files belong to root, but with no
-# capability, and it only reads: ProtectKernelTunables keeps /sys read-only.
-# The step that writes takes the next line in, and no other path of /sys
-# (docs/PROJEKT.md §3.5.5): the folder of the device itself is another one
-# after its driver was loaded again, and only the folder above it stays.
-#ReadWritePaths=/sys/devices/platform
-# To confirm (docs/PROJEKT.md §3.5.9): no ExecStopPost, because there is
-# nothing to take back.
+# capability. ProtectKernelTunables keeps /sys read-only but for this one
+# path (docs/PROJEKT.md §3.5.5): the folder of the device itself is another
+# one after its driver was loaded again, and only the folder above it stays.
+ReadWritePaths=/sys/devices/platform
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

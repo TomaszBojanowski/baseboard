@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `baseboard-helper`: the system service of Baseboard, started over D-Bus
-//! and run as root (docs/PROJEKT.md §3.3, §3.5). It only reads: which fan
-//! channels the board profile and the driver give, and their state. There
-//! is no code here that writes to the hardware.
+//! and run as root (docs/PROJEKT.md §3.3, §3.5). It tells which fan channels
+//! the board profile and the driver give, and their state. With an option
+//! it gives back the channels that a service before it left, and ends.
 
 // Every dependency is used (docs/PROJEKT.md §8, Z4).
 #![warn(unused_crate_dependencies)]
@@ -12,12 +12,16 @@ mod board;
 mod calls;
 mod hardware;
 mod life;
+mod output;
 mod reads;
+mod restore;
+mod run;
 mod service;
 #[cfg(test)]
 mod tests;
 mod watchdog;
 
+use std::ffi::OsString;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -37,16 +41,50 @@ const IDLE: Duration = Duration::from_secs(30);
 /// often the helper looks whether it is idle.
 const TICK: Duration = Duration::from_secs(1);
 
-fn main() -> ExitCode {
-    if std::env::args_os().len() > 1 {
-        eprintln!("baseboard-helper takes no arguments; systemd starts it over D-Bus");
-        return ExitCode::from(2);
-    }
-    let bus = Builder::system();
-    run(&Roots::system(), bus, IDLE, TICK, Watchdog::from_env())
+/// What the program is started for (§3.5.4).
+#[derive(Debug, PartialEq, Eq)]
+enum Task {
+    /// To be the service: systemd starts it, over D-Bus.
+    Serve,
+    /// To give the channels back; with `all` before Baseboard is removed.
+    Restore { all: bool },
 }
 
-/// The whole life of the process, on `bus`.
+impl Task {
+    fn from_args(args: &[OsString]) -> Option<Self> {
+        match args {
+            [] => Some(Self::Serve),
+            [option] if option == "--restore-auto" => Some(Self::Restore { all: false }),
+            [option] if option == "--restore-all" => Some(Self::Restore { all: true }),
+            _ => None,
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let roots = Roots::system();
+    match Task::from_args(&args) {
+        Some(Task::Serve) => run(&roots, Builder::system(), IDLE, TICK, Watchdog::from_env()),
+        Some(Task::Restore { all }) => restore(&roots, all),
+        None => {
+            eprintln!("usage: baseboard-helper [--restore-auto | --restore-all]");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn restore(roots: &Roots, all: bool) -> ExitCode {
+    match restore::restore(roots, all) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The whole life of the service, on `bus`.
 fn run(
     roots: &Roots,
     bus: Builder<'_>,
@@ -62,6 +100,10 @@ fn run(
             return ExitCode::FAILURE;
         }
     };
+    // What a service before this one left, before anybody can call.
+    if let Err(error) = restore::restore(roots, false) {
+        eprintln!("{error}");
+    }
     let board = Board::load(roots);
     eprintln!("{}", board.summary());
     let (hardware, owner) = match Hardware::start(board, tick, watchdog) {
