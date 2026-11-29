@@ -9,6 +9,7 @@
 #![warn(unused_crate_dependencies)]
 
 mod board;
+mod calls;
 mod hardware;
 mod life;
 mod service;
@@ -21,6 +22,7 @@ use std::time::Duration;
 
 use baseboard_core::helper::NAME;
 use board::{Board, Roots};
+use calls::Calls;
 use hardware::Hardware;
 use watchdog::Watchdog;
 use zbus::connection::Builder;
@@ -58,13 +60,14 @@ fn run(
             return ExitCode::FAILURE;
         }
     };
-    let connection = match zbus::block_on(service::serve(bus, hardware)) {
+    let calls = Calls::default();
+    let connection = match zbus::block_on(service::serve(bus, hardware, calls.clone())) {
         Ok(connection) => connection,
         Err(error) => {
             eprintln!("cannot serve {NAME} on the bus: {error}");
             return ExitCode::FAILURE;
         }
     };
-    life::run(connection, idle, tick);
+    life::run(connection, &calls, idle, tick);
     ExitCode::SUCCESS
 }

@@ -11,23 +11,57 @@ use baseboard_core::helper::{API_VERSION, NAME, PATH};
 use baseboard_core::profile::{FanRole, TestedWrite};
 use baseboard_core::units::duty_from_percent;
 use zbus::connection::{Builder, Connection};
-use zbus::{Variant, fdo, interface};
+use zbus::{DBusError, Variant, interface};
 
 use crate::board::{Board, Channel, ReadOnly, State};
+use crate::calls::{Calls, Ending};
 use crate::hardware::{Gone, Hardware};
 
 /// One channel over D-Bus (`a{sv}`).
 type Fields = HashMap<&'static str, Variant<'static>>;
 
 pub struct Fans {
+    calls: Calls,
     hardware: Hardware,
     board_id: String,
     profile_digest: String,
 }
 
-impl From<Gone> for fdo::Error {
+/// The errors of §3.5.3.
+#[derive(Debug, DBusError)]
+#[zbus(prefix = "me.bojanowski.Baseboard.Error")]
+pub enum Error {
+    /// The helper is ending and did nothing for the call; calling again
+    /// starts it.
+    Stopping(String),
+}
+
+impl Error {
+    fn stopping() -> Self {
+        Self::Stopping("the helper is ending; nothing was done, call again".to_owned())
+    }
+}
+
+impl From<Ending> for Error {
+    fn from(_: Ending) -> Self {
+        Self::stopping()
+    }
+}
+
+impl From<Gone> for Error {
     fn from(_: Gone) -> Self {
-        Self::Failed("the helper is ending".to_owned())
+        Self::stopping()
+    }
+}
+
+impl Fans {
+    /// What `job` gives; the call is under way until then.
+    async fn ask<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Board) -> T + Send + 'static,
+    ) -> Result<T, Error> {
+        let call = self.calls.begin()?;
+        Ok(self.hardware.ask(&call, job).await?)
     }
 }
 
@@ -60,8 +94,8 @@ impl Fans {
     // Read when asked for. Nothing here watches the driver, so there is no
     // signal for a change.
     #[zbus(property(emits_changed_signal = "false"))]
-    async fn driver_level(&self) -> fdo::Result<&str> {
-        Ok(self.hardware.ask(|board| board.level().as_str()).await?)
+    async fn driver_level(&self) -> Result<&str, Error> {
+        self.ask(|board| board.level().as_str()).await
     }
 
     // Nothing here sets manual mode, so there is nothing to lock. To
@@ -77,27 +111,36 @@ impl Fans {
     }
 
     #[zbus(out_args("channels"))]
-    async fn get_channels(&self) -> fdo::Result<Vec<Fields>> {
-        let read = |board: &Board| board.channels().iter().map(channel_fields).collect();
-        Ok(self.hardware.ask(read).await?)
+    async fn get_channels(&self) -> Result<Vec<Fields>, Error> {
+        self.ask(|board| board.channels().iter().map(channel_fields).collect())
+            .await
     }
 
     #[zbus(out_args("states"))]
-    async fn get_state(&self) -> fdo::Result<Vec<Fields>> {
-        let read = |board: &Board| board.state().iter().map(state_fields).collect();
-        Ok(self.hardware.ask(read).await?)
+    async fn get_state(&self) -> Result<Vec<Fields>, Error> {
+        self.ask(|board| board.state().iter().map(state_fields).collect())
+            .await
     }
 }
 
-/// Serves the board of `hardware` on the bus of `builder`, under [`NAME`].
-pub async fn serve(builder: Builder<'_>, hardware: Hardware) -> zbus::Result<Connection> {
-    let read = |board: &Board| (board.id().to_owned(), board.digest().to_owned());
-    let (board_id, profile_digest) = hardware.ask(read).await.map_err(fdo::Error::from)?;
-    let fans = Fans {
+/// Serves the board of `hardware` on the bus of `builder`, under [`NAME`];
+/// `calls` are all the calls of it.
+pub async fn serve(
+    builder: Builder<'_>,
+    hardware: Hardware,
+    calls: Calls,
+) -> zbus::Result<Connection> {
+    let mut fans = Fans {
+        calls,
         hardware,
-        board_id,
-        profile_digest,
+        board_id: String::new(),
+        profile_digest: String::new(),
     };
+    let read = |board: &Board| (board.id().to_owned(), board.digest().to_owned());
+    (fans.board_id, fans.profile_digest) = fans
+        .ask(read)
+        .await
+        .map_err(|error| zbus::Error::Failure(error.to_string()))?;
     builder.serve_at(PATH, fans).name(NAME).build().await
 }
 

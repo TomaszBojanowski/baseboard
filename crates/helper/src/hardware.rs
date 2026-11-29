@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use zruntime::mpmc;
 
 use crate::board::Board;
+use crate::calls::Call;
 use crate::watchdog::Watchdog;
 
 type Job = Box<dyn FnOnce(&Board) + Send>;
@@ -39,9 +40,10 @@ impl Hardware {
         Ok(Self { jobs })
     }
 
-    /// Has the owner do `job` and waits for what it gives.
+    /// Has the owner do `job` for `call` and waits for what it gives.
     pub async fn ask<T: Send + 'static>(
         &self,
+        _call: &Call,
         job: impl FnOnce(&Board) -> T + Send + 'static,
     ) -> Result<T, Gone> {
         let (answer, answered) = mpmc::bounded(NonZeroUsize::MIN);

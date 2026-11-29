@@ -7,6 +7,7 @@
 mod tree;
 
 mod bus;
+mod ending;
 mod polkit;
 mod process;
 
@@ -24,6 +25,7 @@ use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
 use crate::board::{Board, Roots};
+use crate::calls::Calls;
 use crate::hardware::Hardware;
 use crate::watchdog::Watchdog;
 use crate::{life, service};
@@ -58,6 +60,7 @@ fn owner(board: Board) -> Hardware {
 struct Helper {
     client: Connection,
     server: Connection,
+    calls: Calls,
     bus: Bus,
 }
 
@@ -69,11 +72,14 @@ impl Helper {
 
     fn with(test: &str, hardware: Hardware) -> Option<Self> {
         let bus = Bus::session(test)?;
-        let server = zbus::block_on(service::serve(bus.builder(), hardware)).unwrap();
+        let calls = Calls::default();
+        let served = service::serve(bus.builder(), hardware, calls.clone());
+        let server = zbus::block_on(served).unwrap();
         let client = connect(&bus);
         Some(Self {
             client,
             server,
+            calls,
             bus,
         })
     }
@@ -635,7 +641,10 @@ fn one_job_at_a_time() {
                 let hardware = &hardware;
                 scope.spawn(move || -> Vec<ThreadId> {
                     jobs.into_iter()
-                        .map(|job| zbus::block_on(hardware.ask(job)).unwrap())
+                        .map(|job| {
+                            let call = Calls::default().begin().unwrap();
+                            zbus::block_on(hardware.ask(&call, job)).unwrap()
+                        })
                         .collect()
                 })
             })
@@ -660,10 +669,11 @@ fn ends_when_idle() {
     let Helper {
         client,
         server,
+        calls,
         bus,
     } = helper;
     let idle = Duration::from_millis(1500);
-    let running = std::thread::spawn(move || life::run(server, idle, TICK));
+    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
     // Calls keep it there for longer than it would stay without them.
     let start = Instant::now();
     while start.elapsed() < idle * 2 {
@@ -685,8 +695,11 @@ fn ends_with_the_bus() {
     let Some(helper) = Helper::start("ends_with_the_bus", board(&tree)) else {
         return;
     };
-    let Helper { server, bus, .. } = helper;
-    let running = std::thread::spawn(move || life::run(server, Duration::from_secs(60), TICK));
+    let Helper {
+        server, calls, bus, ..
+    } = helper;
+    let idle = Duration::from_secs(60);
+    let running = std::thread::spawn(move || life::run(server, &calls, idle, TICK));
     drop(bus);
     let start = Instant::now();
     running.join().unwrap();
@@ -710,14 +723,17 @@ fn bus_policy() {
     let Some(bus) = Bus::system("bus_policy", &for_user(&other.to_string())) else {
         return;
     };
-    let refused = zbus::block_on(service::serve(bus.builder(), owner(board(&tree))));
-    assert!(refused.is_err());
+    let serve = |bus: &Bus| {
+        let hardware = owner(board(&tree));
+        zbus::block_on(service::serve(bus.builder(), hardware, Calls::default()))
+    };
+    assert!(serve(&bus).is_err());
     drop(bus);
 
     let Some(bus) = Bus::system("bus_policy", &for_user(&uid.to_string())) else {
         return;
     };
-    let server = zbus::block_on(service::serve(bus.builder(), owner(board(&tree)))).unwrap();
+    let server = serve(&bus).unwrap();
     let client = connect(&bus);
     call(&client, INTERFACE, "GetChannels").unwrap();
     call(&client, "org.freedesktop.DBus.Introspectable", "Introspect").unwrap();

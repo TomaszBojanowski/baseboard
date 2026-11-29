@@ -10,8 +10,10 @@ use std::time::{Duration, Instant};
 use baseboard_core::helper::NAME;
 use zbus::Connection;
 
-/// For calls that came in just before the name was released: they were
-/// meant for this process and get their answers.
+use crate::calls::Calls;
+
+/// For calls that came in between the decision to end and the release of
+/// the name: they are refused, which the caller can be told.
 const SETTLE: Duration = Duration::from_millis(200);
 
 /// From now on a panic in any thread ends the process (B3 b). The runtime
@@ -26,23 +28,25 @@ pub fn abort_on_panic() {
     }));
 }
 
-/// Returns when the connection had no traffic for `idle`, after releasing
-/// the name, or when the bus closed the connection.
-pub fn run(connection: Connection, idle: Duration, tick: Duration) {
+/// Returns when the connection had no traffic and `calls` no call for
+/// `idle`, after releasing the name, or when the bus closed the connection.
+pub fn run(connection: Connection, calls: &Calls, idle: Duration, tick: Duration) {
     let mut used = Instant::now();
     let mut activity = connection.monitor_activity();
-    while used.elapsed() < idle && !connection.is_closed() {
+    while used.elapsed() < idle || !calls.end_if_idle(idle) {
         std::thread::sleep(tick);
-        // Every call and every reply counts, also introspection.
+        if connection.is_closed() {
+            return;
+        }
+        // Every call and every reply counts, also introspection. A call
+        // that waits has no traffic; `calls` count it.
         if is_ready(Pin::new(&mut activity)) {
             used = Instant::now();
             activity = connection.monitor_activity();
         }
     }
-    if connection.is_closed() {
-        return;
-    }
-    // The bus sends later calls to a new process.
+    // The bus sends later calls to a new process. There is no way back from
+    // here: without its name a unit of Type=dbus is stopped by systemd.
     if let Err(error) = zbus::block_on(connection.release_name(NAME)) {
         eprintln!("cannot release {NAME}: {error}");
     }
