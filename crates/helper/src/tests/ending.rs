@@ -39,7 +39,7 @@ fn refused_after_the_decision() {
     }
     let properties = helper.properties();
     let properties = shown(&properties);
-    assert_eq!(properties["ApiVersion"], "u 1");
+    assert_eq!(properties["ApiVersion"], "u 2");
     assert!(!properties.contains_key("DriverLevel"), "{properties:?}");
 }
 

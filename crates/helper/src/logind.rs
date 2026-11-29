@@ -86,7 +86,7 @@ async fn listen(
     }
 }
 
-async fn next(signals: &mut MessageStream) -> Option<zbus::Result<Message>> {
+pub async fn next(signals: &mut MessageStream) -> Option<zbus::Result<Message>> {
     std::future::poll_fn(|context| Pin::new(&mut *signals).poll_next(context)).await
 }
 

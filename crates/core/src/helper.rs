@@ -8,9 +8,9 @@ use std::fmt;
 pub const NAME: &str = "me.bojanowski.Baseboard.Helper";
 pub const PATH: &str = "/me/bojanowski/Baseboard/Helper";
 pub const INTERFACE: &str = "me.bojanowski.Baseboard.Fans1";
-/// `ApiVersion` of the helper: 1 reads the channels and their state. It
-/// grows with every new method or property (§3.5.3).
-pub const API_VERSION: u32 = 1;
+/// `ApiVersion` of the helper: 1 reads the channels and their state, 2 has
+/// manual mode. It grows with every new method or property (§3.5.3).
+pub const API_VERSION: u32 = 2;
 
 /// What the app compares of the helper's properties.
 #[derive(Debug, Clone, PartialEq, Eq)]

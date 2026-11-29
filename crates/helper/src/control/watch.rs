@@ -30,7 +30,7 @@ const STILL: Duration = Duration::from_secs(5);
 impl Control {
     /// At each call: whether another program has changed the mode of a
     /// channel (B10).
-    pub(super) fn look(&mut self) {
+    pub fn look(&mut self) {
         // Around sleep a difference is nobody's change.
         if self.rests() || self.held().is_empty() {
             return;

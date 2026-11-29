@@ -15,10 +15,11 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use baseboard_core::fans::driver::DriverLevel;
 use zruntime::mpmc;
 
 use crate::calls::{Call, Calls};
-use crate::control::Control;
+use crate::control::{Control, Event, Lost, Reason, State};
 use crate::watchdog::Watchdog;
 
 type Job = Box<dyn FnOnce(&mut Control) + Send>;
@@ -29,6 +30,23 @@ enum Message {
     /// rests (D115).
     Change(Job),
     End,
+}
+
+/// What has happened to the channels, for the bus.
+#[derive(Debug, Clone)]
+pub enum News {
+    Changed(State),
+    Lost(String, Lost),
+    EmergencyEntered {
+        /// The key of the temperature.
+        sensor: String,
+        value: f64,
+        threshold: f64,
+    },
+    EmergencyCleared,
+    /// What is said of the emergency.
+    Emergency(Option<Reason>),
+    DriverLevel(DriverLevel),
 }
 
 /// The way to the owner.
@@ -45,25 +63,27 @@ pub struct Gone;
 impl Hardware {
     /// Starts the owner of `control`, whose loop has a step every `tick`.
     /// It tells `calls` whether it has something to supervise, which keeps
-    /// the process.
+    /// the process. The news end with it.
     pub fn start(
         mut control: Control,
         calls: Calls,
         tick: Duration,
         watchdog: Watchdog,
-    ) -> std::io::Result<(Self, JoinHandle<()>)> {
+    ) -> std::io::Result<(Self, mpmc::Receiver<News>, JoinHandle<()>)> {
         let (messages, received) = mpsc::channel();
+        let (tell, news) = mpmc::unbounded();
         calls.work(control.works());
         let its_calls = calls.clone();
         let owner = std::thread::Builder::new()
             .name("hardware".into())
             .spawn(move || {
-                run(&mut control, &its_calls, &received, tick, &watchdog);
+                run(&mut control, &its_calls, &received, &tell, tick, &watchdog);
                 // No job comes any more.
                 drop(received);
                 control.give_back();
+                tell_news(&mut control, &tell);
             })?;
-        Ok((Self { messages, calls }, owner))
+        Ok((Self { messages, calls }, news, owner))
     }
 
     /// Has the owner do `job` for `call` and waits for what it gives.
@@ -122,6 +142,7 @@ fn run(
     control: &mut Control,
     calls: &Calls,
     messages: &mpsc::Receiver<Message>,
+    tell: &mpmc::Sender<News>,
     tick: Duration,
     watchdog: &Watchdog,
 ) {
@@ -140,11 +161,39 @@ fn run(
         {
             job(control);
         }
+        tell_news(control, tell);
         match messages.recv_timeout(step.saturating_duration_since(Instant::now())) {
             Ok(Message::Job(job)) => job(control),
             Ok(Message::Change(job)) => waiting.push_back(job),
             Ok(Message::End) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }
+    }
+}
+
+/// Passes on what has happened, with the state as it is now.
+fn tell_news(control: &mut Control, tell: &mpmc::Sender<News>) {
+    for event in control.take_events() {
+        let news = match event {
+            Event::Changed(key) => match control.state(&key) {
+                Some(state) => News::Changed(state),
+                None => continue,
+            },
+            Event::Lost(key, lost) => News::Lost(key, lost),
+            Event::EmergencyEntered {
+                sensor,
+                value,
+                threshold,
+            } => News::EmergencyEntered {
+                sensor,
+                value,
+                threshold,
+            },
+            Event::EmergencyCleared => News::EmergencyCleared,
+            Event::Emergency => News::Emergency(control.emergency()),
+            Event::DriverLevel => News::DriverLevel(control.board().level()),
+        };
+        // Nobody may be there to tell it.
+        let _ = tell.try_send(news);
     }
 }

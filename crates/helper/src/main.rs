@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `baseboard-helper`: the system service of Baseboard, started over D-Bus
-//! and run as root (docs/PROJEKT.md §3.3, §3.5). It tells which fan channels
-//! the board profile and the driver give, and their state. With an option
-//! it gives back the channels that a service before it left, and ends.
+//! and run as root (docs/PROJEKT.md §3.3, §3.5). It sets the fan channels
+//! that the board profile and the driver give, and supervises what it set.
+//! With an option it gives back the channels that a service before it left,
+//! and ends.
 
 // Every dependency is used (docs/PROJEKT.md §8, Z4).
 #![warn(unused_crate_dependencies)]
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no method of the bus sets a channel yet")
-)]
 
 mod board;
 mod calls;
@@ -19,6 +16,7 @@ mod hardware;
 mod life;
 mod logind;
 mod output;
+mod polkit;
 mod reads;
 mod restore;
 mod run;
@@ -111,7 +109,8 @@ fn run(
     let control = Control::load(roots);
     eprintln!("{}", control.board().summary());
     let calls = Calls::default();
-    let (hardware, owner) = match Hardware::start(control, calls.clone(), tick, watchdog) {
+    let started = Hardware::start(control, calls.clone(), tick, watchdog);
+    let (hardware, news, owner) = match started {
         Ok(started) => started,
         Err(error) => {
             eprintln!("cannot start the loop: {error}");
@@ -120,7 +119,9 @@ fn run(
     };
     let served = zbus::block_on(service::serve(bus, hardware.clone(), calls.clone()));
     let mut following = None;
+    let mut announcing = None;
     if let Ok(connection) = &served {
+        announcing = Some(zruntime::spawn(service::announce(connection.clone(), news)));
         let follow = logind::follow(connection, &hardware, &calls);
         match zbus::block_on(follow) {
             Ok(logind) => following = Some(logind),
@@ -135,6 +136,10 @@ fn run(
     let _ = owner.join();
     if let Some(logind) = following {
         logind.stop();
+    }
+    // The owner has ended the news; the last ones are still to be told.
+    if let Some(announcing) = announcing {
+        let _ = zbus::block_on(announcing);
     }
     match served {
         Ok(connection) => {

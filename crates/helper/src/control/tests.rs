@@ -238,19 +238,23 @@ impl Bench {
         std::mem::take(&mut self.model.lock().writes)
     }
 
+    /// What has happened to the channels since the last time.
     fn events(&mut self) -> Vec<String> {
         let events = self.control.take_events().into_iter();
         events
-            .map(|event| match event {
-                Event::Changed(key) => format!("{key} changed"),
-                Event::Lost(key, lost) => format!("{key} lost: {}", lost.as_str()),
-                Event::EmergencyEntered {
-                    sensor,
-                    value,
-                    threshold,
-                } => format!("emergency: {sensor} {value} of {threshold}"),
-                Event::EmergencyCleared => "emergency cleared".to_owned(),
-                Event::EmergencyReason => "emergency reason".to_owned(),
+            .filter_map(|event| {
+                Some(match event {
+                    Event::Changed(key) => format!("{key} changed"),
+                    Event::Lost(key, lost) => format!("{key} lost: {}", lost.as_str()),
+                    Event::EmergencyEntered {
+                        sensor,
+                        value,
+                        threshold,
+                    } => format!("emergency: {sensor} {value} of {threshold}"),
+                    Event::EmergencyCleared => "emergency cleared".to_owned(),
+                    Event::Emergency => "emergency".to_owned(),
+                    Event::DriverLevel => return None,
+                })
             })
             .collect()
     }

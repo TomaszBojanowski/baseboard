@@ -5,14 +5,20 @@
 
 use std::io::Read;
 use std::os::unix::process::ExitStatusExt;
+use std::path::Path;
 use std::process::{Child, Command, ExitCode, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use zbus::connection::Builder;
 
 use super::bus::Bus;
-use super::{Fields, Hang, Tree, V1, by_key, call, connect, hwmon, owned, shipped_profiles};
+use super::methods::{call as call_with, set_sys1};
+use super::polkit::Mock;
+use super::{
+    Fields, Folder, Hang, Tree, V1, by_key, call, connect, hwmon, owned, roots, shipped_profiles,
+};
 use crate::board::Roots;
+use crate::restore::restore;
 use crate::watchdog::Watchdog;
 use baseboard_core::helper::{INTERFACE, NAME};
 
@@ -20,11 +26,14 @@ use baseboard_core::helper::{INTERFACE, NAME};
 const BUS: &str = "BASEBOARD_TEST_CHILD_BUS";
 /// The fake tree of the child.
 const SYSFS: &str = "BASEBOARD_TEST_CHILD_SYSFS";
+/// The folder for what outlives the child.
+const RUN: &str = "BASEBOARD_TEST_CHILD_RUN";
 /// How long the child stays without a call, in milliseconds.
 const IDLE: &str = "BASEBOARD_TEST_CHILD_IDLE";
 const WAIT: Duration = Duration::from_secs(10);
 const LONG: Duration = Duration::from_secs(60);
 const SIGABRT: i32 = 6;
+const SIGKILL: i32 = 9;
 
 /// A second object of the child, with methods that go wrong.
 struct Broken;
@@ -50,6 +59,10 @@ struct Process(Child);
 impl Process {
     /// Returns when the helper has its name on the bus.
     fn start(bus: &Bus, tree: &Tree, idle: Duration) -> Self {
+        Self::start_in(bus, tree, Path::new("/nonexistent"), idle)
+    }
+
+    fn start_in(bus: &Bus, tree: &Tree, run: &Path, idle: Duration) -> Self {
         // The kernel takes a core limit of one byte as "no core dump", also
         // for a dump that goes to a program, which would report a crash.
         let child = Command::new("prlimit")
@@ -58,6 +71,7 @@ impl Process {
             .args(["--exact", "tests::process::child", "--nocapture"])
             .env(BUS, bus.address())
             .env(SYSFS, &tree.root)
+            .env(RUN, run)
             .env(IDLE, idle.as_millis().to_string())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -77,7 +91,11 @@ impl Process {
     }
 
     fn terminate(&self) {
-        let kill = format!("kill -TERM {}", self.0.id());
+        self.signal("TERM");
+    }
+
+    fn signal(&self, name: &str) {
+        let kill = format!("kill -{name} {}", self.0.id());
         let sent = Command::new("sh").args(["-c", &kill]).status().unwrap();
         assert!(sent.success());
     }
@@ -138,7 +156,7 @@ fn child() {
     let roots = Roots {
         sysfs: std::env::var_os(SYSFS).unwrap().into(),
         boards: vec![shipped_profiles()],
-        run: "/nonexistent".into(),
+        run: std::env::var_os(RUN).unwrap().into(),
     };
     let bus = Builder::address(address.as_str()).serve_at("/broken", Broken);
     let tick = Duration::from_millis(50);
@@ -233,6 +251,158 @@ fn every_end_gives_the_fans_back() {
     let mut process = Process::start(&bus, &tree, LONG);
     drop(bus);
     process.ends("the bus is gone", &[]);
+}
+
+/// A child that has sys1 in manual mode at 120, with a polkit that allows
+/// everything.
+struct Manual {
+    process: Process,
+    bus: Bus,
+    tree: Tree,
+    run: Folder,
+    _mock: Mock,
+}
+
+impl Manual {
+    /// `None` when the test is skipped.
+    fn start(test: &str, idle: Duration) -> Option<Self> {
+        let bus = Bus::session(test)?;
+        let mock = Mock::start(&bus, test)?;
+        let client = connect(&bus);
+        Mock::call(&client, "AllowUnknown", &true);
+        let tree = Tree::new(V1, &[]);
+        let run = Folder::new(test);
+        let process = Process::start_in(&bus, &tree, &run.0, idle);
+        set_sys1(&client, 120).unwrap();
+        let manual = Self {
+            process,
+            bus,
+            tree,
+            run,
+            _mock: mock,
+        };
+        assert_eq!(manual.mode(), "1\n");
+        assert!(manual.claimed());
+        Some(manual)
+    }
+
+    fn mode(&self) -> String {
+        std::fs::read_to_string(hwmon(&self.tree).join("pwm16_enable")).unwrap()
+    }
+
+    fn claimed(&self) -> bool {
+        self.run.0.join("claimed").exists()
+    }
+
+    fn roots(&self) -> Roots {
+        Roots {
+            run: self.run.0.clone(),
+            ..roots(&self.tree)
+        }
+    }
+}
+
+/// A process that is killed writes nothing any more; what systemd starts
+/// after it gives the fans back (B3 b).
+#[test]
+fn killed_in_manual_mode() {
+    for (name, signal) in [("KILL", SIGKILL), ("ABRT", SIGABRT)] {
+        let Some(mut manual) = Manual::start("killed_in_manual_mode", LONG) else {
+            return;
+        };
+        manual.process.signal(name);
+        let status = manual.process.end().unwrap();
+        assert_eq!(status.signal(), Some(signal), "{status}");
+        assert_eq!(manual.mode(), "1\n");
+        assert!(manual.claimed());
+        assert_eq!(restore(&manual.roots(), false), Ok(()));
+        assert_eq!(manual.mode(), "2\n");
+        assert!(!manual.claimed());
+    }
+}
+
+/// When systemd did not, the next service does, before it has its name; it
+/// does not begin again what was set (B3).
+#[test]
+fn started_again_after_a_kill() {
+    let Some(mut manual) = Manual::start("started_again_after_a_kill", LONG) else {
+        return;
+    };
+    manual.process.signal("KILL");
+    manual.process.end().unwrap();
+    assert_eq!(manual.mode(), "1\n");
+    let run = manual.run.0.clone();
+    manual.process = Process::start_in(&manual.bus, &manual.tree, &run, LONG);
+    assert_eq!(manual.mode(), "2\n");
+    assert!(!manual.claimed());
+    let client = connect(&manual.bus);
+    let reply = call(&client, INTERFACE, "GetState").unwrap();
+    let states: Vec<Fields> = reply.body().deserialize().unwrap();
+    let sys1 = by_key(&states, "sys1");
+    assert_eq!(sys1["controlled"], "b false");
+    assert_eq!(sys1["lost"], "s ");
+}
+
+/// SIGTERM gives the fans back before the name is gone (B3 a).
+#[test]
+fn terminated_in_manual_mode() {
+    let Some(mut manual) = Manual::start("terminated_in_manual_mode", LONG) else {
+        return;
+    };
+    manual.process.terminate();
+    let status = manual.process.end().unwrap();
+    assert_eq!(status.code(), Some(0), "{status}");
+    assert_eq!(manual.mode(), "2\n");
+    assert!(!manual.claimed());
+    let journal = manual.process.stderr();
+    let lines: Vec<&str> = journal
+        .lines()
+        .skip_while(|line| !line.starts_with("ending"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "ending: SIGTERM",
+            "giving back the fans of board profile \"ms-7e61\": sys1",
+            "sys1: in automatic mode: the helper ends"
+        ],
+        "{journal}"
+    );
+}
+
+/// The helper stays as long as it controls a channel (D91), whoever calls
+/// or does not, and ends a while after that.
+#[test]
+fn stays_in_manual_mode() {
+    let idle = Duration::from_millis(500);
+    let Some(mut manual) = Manual::start("stays_in_manual_mode", idle) else {
+        return;
+    };
+    std::thread::sleep(idle * 5);
+    assert!(manual.process.0.try_wait().unwrap().is_none());
+    assert_eq!(manual.mode(), "1\n");
+    call_with(&connect(&manual.bus), "SetAuto", &"sys1").unwrap();
+    manual.process.ends("nobody called for a while", &[]);
+}
+
+/// The bus goes away: the fans go back, and nothing is left.
+#[test]
+fn bus_gone_in_manual_mode() {
+    let Some(manual) = Manual::start("bus_gone_in_manual_mode", LONG) else {
+        return;
+    };
+    let Manual {
+        mut process,
+        bus,
+        tree,
+        run,
+        ..
+    } = manual;
+    drop(bus);
+    assert_eq!(process.end().unwrap().code(), Some(0));
+    let mode = std::fs::read_to_string(hwmon(&tree).join("pwm16_enable"));
+    assert_eq!(mode.unwrap(), "2\n");
+    assert!(!run.0.join("claimed").exists());
 }
 
 /// The process waits for the owner of the hardware, also when there is

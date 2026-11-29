@@ -52,7 +52,12 @@ fn full_speed() {
     assert_eq!(bench.writes(), ["pwm16=255!", "pwm15=255!"]);
     assert_eq!(
         bench.events(),
-        ["emergency: cpu 95 of 95", "sys1 changed", "sys2 changed"]
+        [
+            "emergency: cpu 95 of 95",
+            "emergency",
+            "sys1 changed",
+            "sys2 changed"
+        ]
     );
     let cause = Cause {
         sensor: "cpu".into(),
@@ -193,7 +198,12 @@ fn cleared() {
     assert_eq!(bench.writes(), ["pwm16_enable=2!", "pwm15_enable=2!"]);
     assert_eq!(
         bench.events(),
-        ["sys1 changed", "sys2 changed", "emergency cleared"]
+        [
+            "sys1 changed",
+            "sys2 changed",
+            "emergency cleared",
+            "emergency"
+        ]
     );
     assert_eq!(bench.stored(), Stored::Nothing);
     assert!(bench.claimed().is_empty() && !bench.control.works());
@@ -246,7 +256,7 @@ fn after_a_start_again() {
     assert_eq!(bench.set("sys1", 100), Err(Refusal::EmergencyActive));
     bench.temp(T_CPU, 50.0);
     assert_eq!(bench.control.acknowledge(), Ok(()));
-    assert_eq!(bench.events(), ["emergency cleared"]);
+    assert_eq!(bench.events(), ["emergency cleared", "emergency"]);
     assert!(!bench.control.works());
 }
 
@@ -413,6 +423,7 @@ fn write_errors_at_full_speed() {
         bench.events(),
         [
             "emergency: cpu 96 of 95",
+            "emergency",
             "sys1 changed",
             "sys1 lost: driver-error"
         ]
@@ -488,7 +499,7 @@ fn temperature_is_not_read_during_the_emergency() {
             "sys1 lost: sensor-error",
             "sys2 changed",
             "sys2 lost: sensor-error",
-            "emergency reason"
+            "emergency"
         ]
     );
     let unreadable = |bench: &Bench| bench.control.emergency().unwrap().unreadable;
@@ -498,10 +509,10 @@ fn temperature_is_not_read_during_the_emergency() {
     bench.temp(T_CPU, 50.0);
     bench.step();
     assert_eq!(unreadable(&bench), ["vrm"]);
-    assert_eq!(bench.events(), ["emergency reason"]);
+    assert_eq!(bench.events(), ["emergency"]);
     bench.temp(T_VRM, 50.0);
     bench.step();
-    assert_eq!(bench.events(), ["emergency reason"]);
+    assert_eq!(bench.events(), ["emergency"]);
     bench.step();
     assert!(bench.events().is_empty());
     assert_eq!(bench.control.acknowledge(), Ok(()));

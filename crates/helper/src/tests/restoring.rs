@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use super::{DEVICE, Folder, Snapshot, Tree, V1, changed, hwmon, replace, roots, snapshot};
 use crate::Task;
 use crate::board::Roots;
+use crate::control::Control;
 use crate::restore::restore;
 use crate::run::{Claim, Claimed, Emergency, Kind, Run, Stored};
 
@@ -235,6 +236,19 @@ fn unreadable_file() {
     assert!(restore(&left.roots(), true).is_err());
     assert!(left.changed(&before).is_empty());
     assert_eq!(left.files(), ["claimed"]);
+}
+
+/// The service does the same before it can be called: what it loads has
+/// nothing to supervise any more.
+#[test]
+fn at_the_start_of_the_service() {
+    let left = Left::new("at_the_start_of_the_service", &[16]);
+    left.claim(&[("sys1", 16)]);
+    let control = Control::load(&left.roots());
+    let mode = hwmon(&left.tree).join("pwm16_enable");
+    assert_eq!(std::fs::read_to_string(mode).unwrap(), "2\n");
+    assert!(left.files().is_empty());
+    assert!(!control.works());
 }
 
 /// The sources of the helper, without the tests.

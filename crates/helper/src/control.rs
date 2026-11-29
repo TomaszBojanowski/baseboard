@@ -21,6 +21,7 @@ use baseboard_core::fans::driver::{FanWriter, Mode, ReadError, SysfsDriver, Writ
 use baseboard_core::fans::reads::FailedReads;
 use baseboard_core::fans::rules::{PumpStops, accepted_duty, next_duty};
 use baseboard_core::profile::Fan;
+pub use emergency::Reason;
 use emergency::{Lock, Sensor};
 use sleep::Rest;
 
@@ -149,7 +150,9 @@ pub enum Event {
     },
     EmergencyCleared,
     /// What is said of the emergency is another thing now.
-    EmergencyReason,
+    Emergency,
+    /// The device came or went, or is another one.
+    DriverLevel,
 }
 
 /// What a channel reports now.
@@ -244,6 +247,8 @@ pub struct Control {
     run: Run,
     /// The device as it was found last.
     device: Option<DeviceId>,
+    /// The same, and nothing while it is away.
+    here: Option<DeviceId>,
     claims: Vec<Claim>,
     /// `claimed` could not be written after a channel went back.
     stale: bool,
@@ -271,6 +276,7 @@ impl Control {
         let mut control = Self {
             sensors: thresholds.map(Sensor::new).collect(),
             lock: Lock::left(run.emergency()),
+            here: devices.find(&board).map(|device| device.id),
             board,
             devices,
             run,
@@ -665,7 +671,13 @@ impl Control {
     /// The device of the board; a driver that was loaded again has given
     /// every channel back, or it does so now (B3 g).
     fn find_device(&mut self) -> Option<Device> {
-        let mut device = self.devices.find(&self.board)?;
+        let found = self.devices.find(&self.board);
+        let here = found.as_ref().map(|device| device.id.clone());
+        if here != self.here {
+            self.here = here;
+            self.events.push(Event::DriverLevel);
+        }
+        let mut device = found?;
         let before = self.device.replace(device.id.clone());
         if before.is_some_and(|before| before != device.id) {
             self.lose_all(&mut device, Lost::DriverReloaded);

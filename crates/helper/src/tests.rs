@@ -9,6 +9,7 @@ mod tree;
 mod bus;
 mod ending;
 mod logind;
+mod methods;
 mod polkit;
 mod process;
 mod restoring;
@@ -28,11 +29,12 @@ use std::time::{Duration, Instant};
 use baseboard_core::fans::driver::SysfsDriver;
 use baseboard_core::helper::{API_VERSION, INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
+use zruntime::mpmc;
 
 use crate::board::{Board, ReadOnly, Roots};
 use crate::calls::Calls;
 use crate::control::{Control, Refusal};
-use crate::hardware::Hardware;
+use crate::hardware::{Hardware, News};
 use crate::life::End;
 use crate::watchdog::Watchdog;
 use crate::{life, service};
@@ -99,9 +101,14 @@ fn control_in(tree: &Tree, run: &Folder) -> Control {
 
 /// The owner of `control`, with no watchdog.
 fn owner(control: Control, calls: &Calls) -> Hardware {
+    owner_and_news(control, calls).0
+}
+
+fn owner_and_news(control: Control, calls: &Calls) -> (Hardware, mpmc::Receiver<News>) {
     let watchdog = Watchdog::at("/nonexistent".as_ref());
     let started = Hardware::start(control, calls.clone(), TICK, watchdog);
-    started.unwrap().0
+    let (hardware, news, _) = started.unwrap();
+    (hardware, news)
 }
 
 /// The rest of the helper's life on `server`, in a thread of its own.
@@ -255,7 +262,7 @@ fn properties() {
     assert_eq!(
         shown(&helper.properties()),
         BTreeMap::from([
-            ("ApiVersion", "u 1".to_owned()),
+            ("ApiVersion", "u 2".to_owned()),
             ("HelperVersion", format!("s {version}")),
             ("BoardId", "s ms-7e61".to_owned()),
             ("ProfileDigest", format!("s {digest}")),
@@ -302,11 +309,11 @@ const METHODS: [(u32, &[&str]); 4] = [
     (4, &["SetEcSource"]),
 ];
 
-/// Only what reads: two methods, no signal, no property that can be set.
+/// The methods of the version, the signals, and no property that can be set.
 #[test]
-fn interface_only_reads() {
+fn interface() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("interface_only_reads", control(&tree)) else {
+    let Some(helper) = Helper::start("interface", control(&tree)) else {
         return;
     };
     let reply = helper.call("org.freedesktop.DBus.Introspectable", "Introspect");
@@ -332,11 +339,39 @@ fn interface_only_reads() {
     let mut there: Vec<&str> = there.into_iter().map(|(_, method)| method).collect();
     there.sort_unstable();
     assert_eq!(names("method"), there);
-    assert_eq!(names("signal"), [""; 0]);
+    assert_eq!(
+        names("signal"),
+        [
+            "ChannelChanged",
+            "ControlLost",
+            "EmergencyCleared",
+            "EmergencyEntered"
+        ]
+    );
     assert_eq!(names("property").len(), 7);
     assert_eq!(interface.matches("access=\"read\"").count(), 7);
+    // §3.5.3 has what each of them takes and gives.
+    for (method, arguments) in [
+        ("SetManual", "name=\"key\" type=\"s\" direction=\"in\""),
+        ("SetManual", "name=\"duty\" type=\"y\" direction=\"in\""),
+        ("SetManual", "name=\"target\" type=\"y\" direction=\"out\""),
+        ("SetAuto", "name=\"key\" type=\"s\" direction=\"in\""),
+        ("ChannelChanged", "name=\"key\" type=\"s\""),
+        ("ChannelChanged", "name=\"state\" type=\"a{sv}\""),
+        ("EmergencyEntered", "name=\"sensor\" type=\"s\""),
+        ("EmergencyEntered", "name=\"value_c\" type=\"d\""),
+        ("EmergencyEntered", "name=\"threshold_c\" type=\"d\""),
+        ("ControlLost", "name=\"key\" type=\"s\""),
+        ("ControlLost", "name=\"reason\" type=\"s\""),
+    ] {
+        let start = interface.find(&format!(" name=\"{method}\"")).unwrap();
+        let rest = &interface[start..];
+        let end = rest.find("</method>").unwrap_or(rest.len());
+        let end = rest.find("</signal>").map_or(end, |signal| signal.min(end));
+        assert!(rest[..end].contains(arguments), "{method}: {arguments}");
+    }
 
-    assert_eq!(later.len(), 8);
+    assert_eq!(later.len(), 4);
     for (_, method) in later {
         let error = fdo_error(helper.call(INTERFACE, method));
         assert!(
@@ -657,8 +692,8 @@ fn changed(tree: &Tree, before: &Snapshot) -> Vec<String> {
     changed.map(|(path, _)| name(path)).collect()
 }
 
-/// The helper changes nothing under sysfs, also where every file can be
-/// written.
+/// What reads changes nothing under sysfs, also where every file can be
+/// written, and neither does a call without its arguments.
 #[test]
 fn nothing_is_written() {
     let tree = Tree::new(V1, &[]);
@@ -674,8 +709,9 @@ fn nothing_is_written() {
     helper.properties();
     helper.channels();
     helper.state();
-    for method in ["SetManual", "SetAuto", "SetAllAuto"] {
-        let _ = fdo_error(helper.call(INTERFACE, method));
+    for method in ["SetManual", "SetAuto"] {
+        let error = fdo_error(helper.call(INTERFACE, method));
+        assert!(matches!(error, fdo::Error::InvalidArgs(_)), "{error:?}");
     }
     assert_eq!(snapshot(&tree.root), before);
 }
@@ -684,8 +720,6 @@ fn nothing_is_written() {
 /// the helper still answers.
 #[test]
 fn reading_never_asks_polkit() {
-    const AUTHORITY: &str = "/org/freedesktop/PolicyKit1/Authority";
-    const MOCK: &str = "org.freedesktop.DBus.Mock";
     let tree = Tree::new(V1, &[]);
     let Some(helper) = Helper::start("reading_never_asks_polkit", control(&tree)) else {
         return;
@@ -693,28 +727,12 @@ fn reading_never_asks_polkit() {
     let Some(_mock) = polkit::Mock::start(&helper.bus, "reading_never_asks_polkit") else {
         return;
     };
-    zbus::block_on(helper.client.call_method(
-        Some(polkit::NAME),
-        AUTHORITY,
-        Some(MOCK),
-        "SimulateHang",
-        &true,
-    ))
-    .unwrap();
+    polkit::Mock::call(&helper.client, "SimulateHang", &true);
     helper.properties();
     helper.channels();
     helper.state();
-    let asked: bool = zbus::block_on(helper.client.call_method(
-        Some(polkit::NAME),
-        AUTHORITY,
-        Some(MOCK),
-        "HaveHangingCalls",
-        &(),
-    ))
-    .unwrap()
-    .body()
-    .deserialize()
-    .unwrap();
+    let hanging = polkit::Mock::call(&helper.client, "HaveHangingCalls", &());
+    let asked: bool = hanging.body().deserialize().unwrap();
     assert!(!asked);
 }
 
@@ -775,7 +793,7 @@ fn hanging_read() {
         &(INTERFACE, "ApiVersion"),
     ));
     let version: OwnedVariant = version.unwrap().body().deserialize().unwrap();
-    assert_eq!(show(&version), "u 1");
+    assert_eq!(show(&version), "u 2");
     assert!(start.elapsed() < Hang::LIMIT / 2, "{:?}", start.elapsed());
     assert!(!state.is_finished() && !channels.is_finished());
 
@@ -834,7 +852,7 @@ fn jobs_before_the_end_are_done() {
     let tree = Tree::new(V1, &[]);
     let watchdog = Watchdog::at("/nonexistent".as_ref());
     let started = Hardware::start(control(&tree), Calls::default(), TICK, watchdog);
-    let (hardware, owner) = started.unwrap();
+    let (hardware, _, owner) = started.unwrap();
     let call = Calls::default().begin().ok().unwrap();
     let (go, wait) = mpsc::channel::<()>();
     let slow = {
@@ -1016,7 +1034,7 @@ fn hanging_loop_stops_the_watchdog() {
     let notify = Notify::new("loop");
     let calls = Calls::default();
     let started = Hardware::start(control(&tree), calls.clone(), TICK, notify.watchdog());
-    let (hardware, _owner) = started.unwrap();
+    let (hardware, _, _owner) = started.unwrap();
     let Some(helper) = Helper::with("hanging_loop_stops_the_watchdog", hardware, calls) else {
         return;
     };

@@ -156,6 +156,7 @@ impl Control {
         eprintln!("the emergency was cleared");
         self.lock = None;
         self.events.push(Event::EmergencyCleared);
+        self.events.push(Event::Emergency);
         Ok(())
     }
 
@@ -196,7 +197,7 @@ impl Control {
             self.lose_all(device, Lost::SensorError);
         }
         if self.lock.is_some() && unreadable(&self.sensors) != before {
-            self.events.push(Event::EmergencyReason);
+            self.events.push(Event::Emergency);
         }
     }
 
@@ -224,6 +225,7 @@ impl Control {
             value: celsius,
             threshold: limit,
         });
+        self.events.push(Event::Emergency);
         for key in channels {
             self.full_speed(device, &key, now);
         }

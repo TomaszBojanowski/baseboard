@@ -146,7 +146,7 @@ Two Meson options say what is built, both on by default: `app` and `helper`. `-D
 
 ### System helper
 
-`baseboard-helper` is the system service that will set fan speeds. It is in development, in no release yet, and today it only reads: the fan channels of the board and their state. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
+`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet, and has not set a fan on real hardware so far: do not install it unless you want to test that. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
 
 ```sh
 meson setup build/helper -Dapp=false --prefix=/usr --buildtype=release
@@ -156,7 +156,7 @@ sudo systemctl daemon-reload
 sudo systemctl reload dbus.service
 ```
 
-Nothing runs after that: the first call over D-Bus starts the helper, and after 30 seconds without a call it ends.
+Nothing runs after that: the first call over D-Bus starts the helper, and after 30 seconds without a call it ends, unless it controls a fan.
 
 ```sh
 busctl --system introspect me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1

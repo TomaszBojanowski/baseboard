@@ -587,9 +587,11 @@ fn driver_loaded_again() {
     bench.settled("sys1", 120);
     bench.model.lock().inode = None;
     bench.steps(3);
+    assert_eq!(bench.control.take_events(), [Event::DriverLevel]);
     bench.model.lock().inode = Some(1);
     bench.steps(3);
-    assert!(bench.events().is_empty() && bench.writes().is_empty());
+    assert_eq!(bench.control.take_events(), [Event::DriverLevel]);
+    assert!(bench.writes().is_empty());
     assert_eq!(bench.state("sys1").target, Some(120));
 }
 
