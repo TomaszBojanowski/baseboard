@@ -1127,6 +1127,9 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 | 18 | Testy na sprzęcie z modułem v1: `pwm16`, potem SYS 2–4 (krzywej CPU nie zapisujemy, D84); obroty pod obciążeniem idą za krzywą; S3 z krzywą; restart (po starcie krzywa BIOS-u); „Przywróć krzywą BIOS”; O17 opcjonalnie. | kryteria krzywych (M2.8) | wszystko w tym wierszu, każde za zgodą |
 | 19 | Domknięcie: zrzuty edytora, README i strona, wydanie 0.4.0; potem F3 według D51. | kryteria krzywych | push, tag, wydanie, COPR, publikacja |
 
+**Otwarte na 0.4.0:**
+- Dwa błędy zapisu punktu krzywej. Wysłana łatka do `nct6683` zmienia kod błędu, gdy krzywa w kontrolerze przestała spełniać warunki sterownika, z `-EIO` na `-EBUSY`. `-EIO` zostaje dla krzywej, której kontroler nie przyjął. Pomocnik i edytor muszą rozróżniać oba przypadki: `-EIO` to stan A6.3, a `-EBUSY` to zmiana krzywej z zewnątrz, bliżej A3.9.
+
 **M2c – wybór źródła temperatury** (po łatce 5 i dowodzie sprzętowym z M2.2)
 
 | # | Krok | Kryterium zakończenia | Na sprzęcie |
