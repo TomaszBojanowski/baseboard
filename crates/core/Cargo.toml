@@ -11,8 +11,10 @@ publish.workspace = true
 
 [features]
 # The code that writes to sysfs. Only the helper has it (docs/PROJEKT.md §4,
-# B1); there is none yet.
+# B1).
 write = []
+# The driver in memory, for the tests of the helper.
+model = []
 
 [dependencies]
 serde.workspace = true

@@ -4,8 +4,8 @@
 //! (docs/PROJEKT.md §3.7, §5.5.1): what the driver allows for each channel
 //! (§5.5.2), and reading its mode, duty cycle, curve and curve source
 //! through [`FanDriver`], from sysfs ([`SysfsDriver`]) or, in the tests,
-//! from a model in memory (`model::ModelDriver`). Writing comes with the
-//! helper (M2b), and only the helper will have it (B1).
+//! from a model in memory (`model::ModelDriver`). [`FanWriter`] sets the
+//! mode and the duty cycle; for sysfs only the helper has it (B1).
 //!
 //! Detection looks only at the attributes, separately for every channel:
 //! whether a file exists and whether its owner write bit is set. It uses
@@ -21,11 +21,13 @@
 //! follows a temperature the driver does not report. Anything else is
 //! [`ReadError::Invalid`], never a guess.
 
-#[cfg(test)]
+#[cfg(any(test, feature = "model"))]
 pub mod model;
 
 use std::collections::BTreeSet;
 use std::fmt;
+#[cfg(feature = "write")]
+use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -305,6 +307,47 @@ impl fmt::Display for ReadError {
 
 impl std::error::Error for ReadError {}
 
+/// Why an attribute could not be written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteError {
+    /// The attribute does not exist.
+    Missing,
+    /// EIO: the controller refused, or somebody else changed its state.
+    Io,
+    /// ETIMEDOUT: the controller did not answer.
+    TimedOut,
+    /// EBUSY: a duty cycle for a channel that is not in manual mode.
+    Busy,
+    /// The write failed with another errno.
+    Os(i32),
+}
+
+impl WriteError {
+    #[cfg(any(test, feature = "write", feature = "model"))]
+    fn from_os(error: &std::io::Error) -> Self {
+        const EBUSY: i32 = 16;
+        match (ReadError::from_os(error), error.raw_os_error()) {
+            (_, Some(EBUSY)) => Self::Busy,
+            (ReadError::Missing, _) => Self::Missing,
+            (ReadError::Io, _) => Self::Io,
+            (ReadError::TimedOut, _) => Self::TimedOut,
+            (ReadError::Os(_) | ReadError::Invalid { .. }, errno) => Self::Os(errno.unwrap_or(-1)),
+        }
+    }
+}
+
+impl fmt::Display for WriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => write!(f, "attribute missing"),
+            Self::Io => write!(f, "EIO, refused by the controller"),
+            Self::TimedOut => write!(f, "ETIMEDOUT, no answer of the controller"),
+            Self::Busy => write!(f, "EBUSY, not in manual mode"),
+            Self::Os(errno) => write!(f, "{}", std::io::Error::from_raw_os_error(*errno)),
+        }
+    }
+}
+
 /// The fan attributes of the driver, for one hwmon device (§3.7). The app,
 /// the helper, the rules of §4 and the tests use only this trait, so a
 /// change of the driver ABI touches only its implementations.
@@ -319,6 +362,19 @@ pub trait FanDriver {
     /// seldom (§7 M2, M2.4).
     fn curve(&self, pwm: u8) -> Result<Vec<CurvePoint>, ReadError>;
     fn source(&self, pwm: u8) -> Result<Source, ReadError>;
+    /// The temperature N of `tempN_input`, °C. One below zero is no
+    /// temperature of a computer but a failed read (D116).
+    fn temp(&self, input: u8) -> Result<f64, ReadError>;
+    /// The speed N of `fanN_input`, rpm.
+    fn speed(&self, fan: u8) -> Result<u32, ReadError>;
+}
+
+/// Setting the mode and the duty cycle of a channel. Every write is checked
+/// by the caller, and nobody but the helper writes to sysfs (B1).
+pub trait FanWriter: FanDriver {
+    fn set_mode(&mut self, pwm: u8, mode: Mode) -> Result<(), WriteError>;
+    /// Only in manual mode; [`WriteError::Busy`] otherwise.
+    fn set_duty(&mut self, pwm: u8, duty: u8) -> Result<(), WriteError>;
 }
 
 /// The temperature of `profile` that a curve follows, when the source is
@@ -331,8 +387,8 @@ pub fn source_temp(profile: &Profile, source: Source) -> Option<&Temp> {
     }
 }
 
-/// The fan attributes in sysfs, read only. The app reads sysfs itself;
-/// only the helper will write (B1), and writing is not here.
+/// The fan attributes in sysfs. The app reads them itself; only the build
+/// of the helper can write them (B1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SysfsDriver {
     hwmon: PathBuf,
@@ -387,6 +443,46 @@ impl FanDriver for SysfsDriver {
         let attribute = format!("pwm{pwm}_auto_channels_temp");
         source_from(&attribute, self.text(&attribute))
     }
+
+    fn temp(&self, input: u8) -> Result<f64, ReadError> {
+        let attribute = format!("temp{input}_input");
+        parse_celsius(&attribute, &self.text(&attribute)?)
+    }
+
+    fn speed(&self, fan: u8) -> Result<u32, ReadError> {
+        let attribute = format!("fan{fan}_input");
+        let text = self.text(&attribute)?;
+        u32::try_from(number(&attribute, &text)?).map_err(|_| invalid(&attribute, &text))
+    }
+}
+
+/// Only these two attributes are ever written, and only to a file that is
+/// there: a write never makes one.
+#[cfg(feature = "write")]
+impl FanWriter for SysfsDriver {
+    fn set_mode(&mut self, pwm: u8, mode: Mode) -> Result<(), WriteError> {
+        let value = match mode {
+            Mode::Manual => 1,
+            Mode::Auto => 2,
+        };
+        self.write(&format!("pwm{pwm}_enable"), value)
+    }
+
+    fn set_duty(&mut self, pwm: u8, duty: u8) -> Result<(), WriteError> {
+        self.write(&format!("pwm{pwm}"), duty)
+    }
+}
+
+#[cfg(feature = "write")]
+impl SysfsDriver {
+    fn write(&self, attribute: &str, value: u8) -> Result<(), WriteError> {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(self.hwmon.join(attribute))
+            .and_then(|mut file| file.write_all(format!("{value}\n").as_bytes()))
+            .map_err(|error| WriteError::from_os(&error))
+    }
 }
 
 /// ENODATA in the generic Linux errno table, which x86 and Arm use.
@@ -430,6 +526,15 @@ fn parse_temp(attribute: &str, text: &str) -> Result<u8, ReadError> {
         return Err(invalid(attribute, text));
     }
     u8::try_from(millidegrees / 1000).map_err(|_| invalid(attribute, text))
+}
+
+/// Millidegrees of a sensor to °C.
+fn parse_celsius(attribute: &str, text: &str) -> Result<f64, ReadError> {
+    let millidegrees = i32::try_from(number(attribute, text)?)
+        .ok()
+        .filter(|millidegrees| *millidegrees >= 0)
+        .ok_or_else(|| invalid(attribute, text))?;
+    Ok(f64::from(millidegrees) / 1000.0)
 }
 
 fn source_from(attribute: &str, text: Result<String, ReadError>) -> Result<Source, ReadError> {
@@ -898,6 +1003,47 @@ mod tests {
             source_from(attribute, Err(ReadError::Io)),
             Err(ReadError::Io)
         );
+    }
+
+    /// What the supervision reads: °C and rpm. Below zero is a failed read
+    /// (D116), far above what a computer has is a reading.
+    #[test]
+    fn temperatures_and_speeds() {
+        let hwmon = Hwmon::new("temps");
+        let driver = hwmon.driver();
+        for (text, celsius) in [("41500\n", 41.5), ("0\n", 0.0), ("126000\n", 126.0)] {
+            hwmon.write("temp1_input", text);
+            assert_eq!(driver.temp(1), Ok(celsius), "{text}");
+        }
+        for text in ["-500\n", "-128000\n", "warm\n", "", "99999999999\n"] {
+            hwmon.write("temp1_input", text);
+            assert!(is_invalid(&driver.temp(1)), "{text}");
+        }
+        for (text, rpm) in [("928\n", 928), ("0\n", 0)] {
+            hwmon.write("fan16_input", text);
+            assert_eq!(driver.speed(16), Ok(rpm), "{text}");
+        }
+        for text in ["-1\n", "fast\n"] {
+            hwmon.write("fan16_input", text);
+            assert!(is_invalid(&driver.speed(16)), "{text}");
+        }
+        assert_eq!(driver.temp(2), Err(ReadError::Missing));
+        assert_eq!(driver.speed(1), Err(ReadError::Missing));
+    }
+
+    #[test]
+    fn write_errors_by_errno() {
+        let error = |errno| WriteError::from_os(&std::io::Error::from_raw_os_error(errno));
+        let [enoent, eio, ebusy, einval, etimedout] = [2, 5, 16, 22, 110];
+        assert_eq!(error(enoent), WriteError::Missing);
+        assert_eq!(error(eio), WriteError::Io);
+        assert_eq!(error(ebusy), WriteError::Busy);
+        assert_eq!(error(einval), WriteError::Os(einval));
+        assert_eq!(error(etimedout), WriteError::TimedOut);
+        let words: BTreeSet<String> = [enoent, eio, ebusy, einval, etimedout]
+            .map(|errno| error(errno).to_string())
+            .into();
+        assert_eq!(words.len(), 5, "{words:?}");
     }
 
     /// The errors of the driver that mean something, each its own.

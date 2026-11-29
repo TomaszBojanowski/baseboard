@@ -11,6 +11,7 @@ mod ending;
 mod polkit;
 mod process;
 mod unit;
+mod writing;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -572,8 +573,10 @@ fn without_a_profile() {
     assert_eq!(helper.state().len(), 0);
 }
 
-/// Every file and link of a tree: mode, size, times and content.
-fn snapshot(root: &Path) -> BTreeMap<PathBuf, (u32, i64, i64, Vec<u8>)> {
+type Snapshot = BTreeMap<PathBuf, (u32, i64, i64, Vec<u8>)>;
+
+/// Every file and link of a tree: mode, times and content.
+fn snapshot(root: &Path) -> Snapshot {
     let mut all = BTreeMap::new();
     let mut folders = vec![root.to_owned()];
     while let Some(folder) = folders.pop() {

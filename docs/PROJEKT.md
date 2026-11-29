@@ -448,17 +448,17 @@ Walidacja bezpieczeństwa leży w `core`, więc aplikacja i pomocnik w tej samej
 
 ### 3.7 Warstwa sterownika wentylatorów
 
-Cała wiedza o ABI `nct6683` siedzi w jednym module `core::fans::driver`, za cechą (trait) `FanDriver`:
+Cała wiedza o ABI `nct6683` siedzi w jednym module `core::fans::driver`, za cechami (trait) `FanDriver` (odczyt) i `FanWriter` (zapis):
 - wykrywanie możliwości kanałów z atrybutów (§5.5.2),
-- odczyt trybu, wypełnienia, krzywej i źródła,
-- zapis trybu, wypełnienia, punktów krzywej i źródła,
+- odczyt trybu, wypełnienia, krzywej, źródła, temperatur i obrotów,
+- zapis trybu (`pwmN_enable`) i wypełnienia (`pwmN`); tylko do pliku, który jest: zapis żadnego nie tworzy. Punkty krzywej i źródło: 0.4.0 i M2c,
 - przeliczenia jednostek (milistopnie ↔ °C) i granice sterownika,
 - rozróżnianie błędów odczytu (D132) i mapowanie błędów zapisu (`-EIO`, `-ETIMEDOUT`, `-EBUSY`, `-EINVAL`) na błędy pomocnika,
 - planer kolejności zapisu krzywej (B16).
 
 Implementacje:
-- `SysfsDriver`: prawdziwy sysfs. Aplikacja używa go tylko do odczytu, pomocnik także do zapisu.
-- `ModelDriver`: model zachowania sterownika w pamięci, do testów: przycinanie temperatur i wypełnień do sąsiednich punktów, `-EIO` z przywróceniem poprzedniej krzywej, `-ETIMEDOUT` na żądanie, wyjście w automacie dochodzące do celu stopniowo (tempo to parametr modelu; domyślnie 5 jednostek/s, pomiar z SYS Fan 1), utrata trybu ręcznego po uśpieniu z odtworzeniem albo bez.
+- `SysfsDriver`: prawdziwy sysfs. Aplikacja używa go tylko do odczytu; `FanWriter` ma dla niego tylko build pomocnika (cecha Cargo `write`, B1).
+- `ModelDriver`: model zachowania sterownika w pamięci, do testów `core` i pomocnika (cecha Cargo `model`). Dziś: odczyt, zapis trybu i wypełnienia, błędy odczytu i zapisu na żądanie. Dochodzi z krzywymi: przycinanie temperatur i wypełnień do sąsiednich punktów, `-EIO` z przywróceniem poprzedniej krzywej, `-ETIMEDOUT` na żądanie, wyjście w automacie dochodzące do celu stopniowo (tempo to parametr modelu; domyślnie 5 jednostek/s, pomiar z SYS Fan 1), utrata trybu ręcznego po uśpieniu z odtworzeniem albo bez.
 
 Pomocnik, kontrakt D-Bus, zasady §4 i interfejs korzystają tylko z cechy. Zmiana sterownika, np. zmiana interfejsu w jądrze, zmienia `SysfsDriver`, `ModelDriver` i próbki w `tests/fixtures/`, a reszta zostaje (§7, M2, M2.2).
 

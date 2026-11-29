@@ -27,7 +27,10 @@ ITEM = re.compile(
 )
 FIELD = re.compile(r"^\s+pub (?P<name>[a-z_][a-z0-9_]*)\s*:")
 TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*mod tests\s*\{", re.MULTILINE)
-TEST_ONLY_FILE = re.compile(r"^#\[cfg\(test\)\]\s*\n\s*(?:pub )?mod (\w+);", re.MULTILINE)
+TEST_ONLY_FILE = re.compile(
+    r"^#\[cfg\((?:test|any\(test, feature = \"model\"\))\)\]\s*\n\s*(?:pub )?mod (\w+);",
+    re.MULTILINE,
+)
 
 
 def without_tests(text):
@@ -37,7 +40,7 @@ def without_tests(text):
 
 
 def test_only(paths):
-    """The files of modules declared under `#[cfg(test)]`."""
+    """The files of modules that only tests have: here, or the helper's too."""
     skipped = set()
     for path in paths:
         base = path.parent if path.name in ("lib.rs", "main.rs", "mod.rs") else (

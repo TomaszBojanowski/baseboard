@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A model of the `nct6683` driver in memory, for tests of everything that
-//! sits on [`FanDriver`] (docs/PROJEKT.md §3.7). For now it models reading:
-//! which attributes exist, their values, their write bits and failing
-//! reads. Writing, with the driver's clamping, `-EIO`, `-ETIMEDOUT`, the
-//! gradual output in automatic mode and resume, comes with the helper
-//! (M2b).
+//! sits on [`FanDriver`] (docs/PROJEKT.md §3.7): which attributes exist,
+//! their values, their write bits, failing reads and writes, and what a
+//! write does. Manual mode keeps the duty cycle of the moment, and a duty
+//! cycle is taken only in manual mode. Writing curves, with the driver's
+//! clamping, comes with the curve editor.
 
 use std::collections::BTreeMap;
 
-use super::{Capabilities, Capability, CurvePoint, FanDriver, Mode, ReadError, Source};
+use super::{
+    Capabilities, Capability, CurvePoint, FanDriver, FanWriter, Mode, ReadError, Source, WriteError,
+};
 
-/// An attribute of a channel, for failing reads.
+/// An attribute of a channel, for failing reads and writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Attribute {
     Mode,
@@ -37,12 +39,21 @@ pub struct ModelChannel {
     pub source_writable: bool,
     /// Reads of these attributes fail with the errno.
     pub failing: Vec<(Attribute, i32)>,
+    /// Writes of these attributes fail with the errno and change nothing.
+    pub failing_writes: Vec<(Attribute, i32)>,
+    /// The duty cycle that the controller goes to in automatic mode; the
+    /// one of the moment without it.
+    pub auto_duty: Option<u8>,
 }
 
 /// A driver in memory: channels by N of `pwmN`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ModelDriver {
     channels: BTreeMap<u8, ModelChannel>,
+    /// °C by N of `tempN_input`; a failing read without one.
+    pub temps: BTreeMap<u8, f64>,
+    /// rpm by N of `fanN_input`; a failing read without one.
+    pub speeds: BTreeMap<u8, u32>,
 }
 
 impl ModelDriver {
@@ -68,6 +79,44 @@ impl ModelDriver {
             ))),
             None => Ok(channel),
         }
+    }
+
+    /// The channel for a write of `attribute`, unless it is set to fail.
+    fn get_for_write(
+        &mut self,
+        pwm: u8,
+        attribute: Attribute,
+    ) -> Result<&mut ModelChannel, WriteError> {
+        let channel = self.channels.get_mut(&pwm).ok_or(WriteError::Missing)?;
+        match channel.failing_writes.iter().find(|(a, _)| *a == attribute) {
+            Some((_, errno)) => Err(WriteError::from_os(&std::io::Error::from_raw_os_error(
+                *errno,
+            ))),
+            None => Ok(channel),
+        }
+    }
+}
+
+impl FanWriter for ModelDriver {
+    fn set_mode(&mut self, pwm: u8, mode: Mode) -> Result<(), WriteError> {
+        let channel = self.get_for_write(pwm, Attribute::Mode)?;
+        if channel.mode.is_none() {
+            return Err(WriteError::Missing);
+        }
+        channel.mode = Some(mode);
+        if mode == Mode::Auto {
+            channel.duty = channel.auto_duty.or(channel.duty);
+        }
+        Ok(())
+    }
+
+    fn set_duty(&mut self, pwm: u8, duty: u8) -> Result<(), WriteError> {
+        let channel = self.get_for_write(pwm, Attribute::Duty)?;
+        if channel.mode != Some(Mode::Manual) {
+            return Err(WriteError::Busy);
+        }
+        channel.duty = Some(duty);
+        Ok(())
     }
 }
 
@@ -122,6 +171,14 @@ impl FanDriver for ModelDriver {
         self.get(pwm, Attribute::Source)?
             .source
             .ok_or(ReadError::Missing)
+    }
+
+    fn temp(&self, input: u8) -> Result<f64, ReadError> {
+        self.temps.get(&input).copied().ok_or(ReadError::Io)
+    }
+
+    fn speed(&self, fan: u8) -> Result<u32, ReadError> {
+        self.speeds.get(&fan).copied().ok_or(ReadError::Io)
     }
 }
 
@@ -219,6 +276,32 @@ mod tests {
             CurvePoint { temp: 84, duty: 99 }
         );
         assert_eq!(driver.source(16), Ok(Source::Temp(1)));
+    }
+
+    /// Manual mode keeps the duty cycle, a duty cycle needs manual mode, and
+    /// automatic mode goes back to the curve.
+    #[test]
+    fn writes() {
+        let channel = ModelChannel {
+            auto_duty: Some(98),
+            ..hwmon_next()
+        };
+        let mut driver = ModelDriver::new().with_channel(16, channel);
+        assert_eq!(driver.set_duty(16, 150), Err(WriteError::Busy));
+        driver.set_mode(16, Mode::Manual).unwrap();
+        assert_eq!(driver.mode(16), Ok(Mode::Manual));
+        assert_eq!(driver.duty(16), Ok(98));
+        driver.set_duty(16, 150).unwrap();
+        assert_eq!(driver.duty(16), Ok(150));
+        driver.set_mode(16, Mode::Auto).unwrap();
+        assert_eq!((driver.mode(16), driver.duty(16)), (Ok(Mode::Auto), Ok(98)));
+        assert_eq!(driver.set_mode(1, Mode::Auto), Err(WriteError::Missing));
+
+        driver.channel_mut(16).unwrap().failing_writes =
+            vec![(Attribute::Mode, 5), (Attribute::Duty, 110)];
+        assert_eq!(driver.set_mode(16, Mode::Manual), Err(WriteError::Io));
+        assert_eq!(driver.set_duty(16, 1), Err(WriteError::TimedOut));
+        assert_eq!((driver.mode(16), driver.duty(16)), (Ok(Mode::Auto), Ok(98)));
     }
 
     #[test]

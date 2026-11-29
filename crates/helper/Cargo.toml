@@ -14,5 +14,8 @@ baseboard-core = { path = "../core", features = ["write"] }
 zbus.workspace = true
 zruntime.workspace = true
 
+[dev-dependencies]
+baseboard-core = { path = "../core", features = ["model"] }
+
 [lints]
 workspace = true
