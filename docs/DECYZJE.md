@@ -143,6 +143,8 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D134 | 2026-11-29 | `ApiVersion`: 1 to sam odczyt, a `SetManual` i reszta trybu ręcznego podnosi ją do 2 w kroku 10 (krzywe 3, źródło 4). Wersja, którą ma pomocnik, i wersja, której potrzebuje aplikacja, to dwie osobne liczby: gdy aplikacja potrzebuje wyższej, pokazuje „Older than Baseboard: update the package” (A5.2), a nie „działa” | §3.5.3, §3.5.8, §10.4, §7 M2 (M2.3) |
 | D135 | 2026-11-29 | Testy każdego pakietu to osobny `cargo test`, żeby aplikacja była testowana w takim buildzie, jaki jest wydawany, bez cechy `write`. Cecha istnieje już teraz, bez żadnego kodu zapisu: włącza ją tylko pomocnik, a testy sprawdzają obie strony (B1) | §4 (B1), §7 M2 (M2.5), §8 |
 | D136 | 2026-11-29 | Pomocnik, który nie odpowiada: „Diagnostyka” pokazuje pod „Does not respond” prawdziwy błąd z magistrali (także `AccessDenied` poza Flatpakiem), a tekst do schowka samą nazwę błędu, bo treść może zawierać ścieżkę programu. A4.2 mówi pod poleceniem, że trzeba ponownie uruchomić Baseboard. A5.1 i README mają jeden katalog budowy, `build/helper`; README podaje `--restore-all` dopiero od kroku 10 | §3.5.8, §10.4 |
+| D137 | 2026-11-29 | Okno odczytu kontrolnego `pwmN` (B10, uzupełnia D106): od 1,1 s do 5 s po ostatnim zapisie. Zgodny odczyt w dowolnym kroku okna potwierdza zapis, a brak zgodności po 5 s to `read-back-failed`. Cudza zmiana samego `pwmN` (D107) liczy się od potwierdzenia | §3.5.6, §4 (B10) |
+| D138 | 2026-11-29 | Pasek stojącego wentylatora procesora (D65) stoi przed paskiem blokady awaryjnej: przyczyna przed skutkiem | §3.5.9 |
 
 ## Szczegóły decyzji
 
