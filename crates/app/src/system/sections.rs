@@ -6,6 +6,7 @@
 
 use baseboard_core::board::{Detection, Dmi, board_name, code_label};
 use baseboard_core::fans::driver::DriverLevel;
+use baseboard_core::helper;
 use baseboard_core::profile::Profile;
 use baseboard_core::readings::marketing_name;
 use baseboard_core::system::{
@@ -28,6 +29,8 @@ pub struct Extras<'a> {
     /// How the Overview reads the sensors; `None` before its first sample.
     pub source: Option<&'a Choice>,
     pub skipped: &'a [SkippedFile],
+    /// The system helper; `None` before its first answer.
+    pub helper: Option<&'a helper::State>,
 }
 
 /// One group of the page.
@@ -189,7 +192,7 @@ pub fn views(
     if !alerts.is_empty() {
         diagnostics.push(readings(alerts));
     }
-    diagnostics.push(sensors_and_fans(detection, info, extras.source));
+    diagnostics.push(sensors_and_fans(detection, info, extras));
     diagnostics.push(section(
         gettext("Board profile"),
         None,
@@ -717,9 +720,9 @@ fn network(cards: &[NetworkCard]) -> Section {
 }
 
 /// The EC driver and what it allows, how to check the driver when the
-/// board's chip is missing, libsensors, the lm-sensors files for the
-/// board's chip and other fan control programs.
-fn sensors_and_fans(detection: &Detection, info: &SystemInfo, source: Option<&Choice>) -> Section {
+/// board's chip is missing, the system helper, libsensors, the lm-sensors
+/// files for the board's chip and other fan control programs.
+fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) -> Section {
     let chip = detection.profile().map(|p| p.hwmon.name.as_str());
     // Without a profile the driver is only information: the board may have
     // no such chip.
@@ -763,7 +766,7 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, source: Option<&Ch
     });
 
     let library = gettext("lm-sensors library");
-    let library = match source {
+    let library = match extras.source {
         // In a Flatpak sandbox without the host's /etc there is no
         // configuration to apply (§10.2); the line about the configuration
         // says why.
@@ -848,6 +851,7 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, source: Option<&Ch
     lines.extend(check);
     lines.extend([
         fan_control(detection, driver.level, chip),
+        system_helper(extras.helper),
         library,
         config,
         programs,
@@ -905,6 +909,42 @@ fn fan_control(detection: &Detection, level: Option<DriverLevel>, chip: Option<&
             }
         }
     }
+}
+
+/// The system helper, always in one state (§3.5.8).
+fn system_helper(state: Option<&helper::State>) -> Line {
+    let title = gettext("System helper");
+    let Some(state) = state else {
+        return Line::property(title, None);
+    };
+    let (text, status) = match state {
+        helper::State::NotInstalled => (
+            // Translators: the system helper is not on this computer.
+            gettext("Not installed"),
+            Status::Info,
+        ),
+        helper::State::NoPermission => (
+            // Translators: Baseboard may not call the system helper.
+            gettext("No permission to reach it"),
+            Status::Warning,
+        ),
+        // Translators: the system helper gave no answer.
+        helper::State::NoResponse => (gettext("Does not respond"), Status::Warning),
+        helper::State::Older { .. } => (
+            gettext("Older than Baseboard: update the package"),
+            Status::Warning,
+        ),
+        helper::State::OtherProfile { .. } => (
+            gettext("Uses another version of the board profile"),
+            Status::Info,
+        ),
+        helper::State::Working { version } => (
+            // Translators: {} is the version of the system helper, e.g. 0.3.0.
+            gettext("Version {}, working").replace("{}", version),
+            Status::Ok,
+        ),
+    };
+    Line::item(title, text).status(Some(status))
 }
 
 /// What the driver can control, in words (§5.5.3); `None` when it only
@@ -1201,6 +1241,69 @@ mod tests {
         );
     }
 
+    /// The line of the system helper: one for every state (§3.5.8), after
+    /// the one about fan control, with and without a profile.
+    #[test]
+    fn helper_line() {
+        let version = || "0.3.0".to_owned();
+        let line = |detection: &Detection, state: Option<&helper::State>| {
+            let sections = sections(
+                &Dmi::default(),
+                detection,
+                &SystemInfo::default(),
+                Extras {
+                    helper: state,
+                    ..Extras::default()
+                },
+            );
+            let rows = section(&sections, "Sensors and fans");
+            let place = |title: &str| rows.lines.iter().position(|line| line.title == title);
+            let control = place("Fan control unavailable").unwrap();
+            assert_eq!(place("System helper"), Some(control + 1));
+            let line = titled(rows, "System helper").clone();
+            (line.value, line.status.unwrap())
+        };
+        let cases = [
+            (None, "No data", Status::Info),
+            (
+                Some(helper::State::NotInstalled),
+                "Not installed",
+                Status::Info,
+            ),
+            (
+                Some(helper::State::NoPermission),
+                "No permission to reach it",
+                Status::Warning,
+            ),
+            (
+                Some(helper::State::NoResponse),
+                "Does not respond",
+                Status::Warning,
+            ),
+            (
+                Some(helper::State::Older { version: version() }),
+                "Older than Baseboard: update the package",
+                Status::Warning,
+            ),
+            (
+                Some(helper::State::OtherProfile { version: version() }),
+                "Uses another version of the board profile",
+                Status::Info,
+            ),
+            (
+                Some(helper::State::Working { version: version() }),
+                "Version 0.3.0, working",
+                Status::Ok,
+            ),
+        ];
+        for (state, text, status) in &cases {
+            let expected = ((*text).to_owned(), *status);
+            for detection in [&Detection::Generic, &Detection::Supported(ms7e61())] {
+                assert_eq!(line(detection, state.as_ref()), expected);
+            }
+        }
+    }
+
     /// libsensors: its version when loaded; when not, the readings come
     /// from sysfs, said without a warning, with the reason.
     #[test]
@@ -1212,7 +1315,7 @@ mod tests {
                 &SystemInfo::default(),
                 Extras {
                     source: Some(source),
-                    skipped: &[],
+                    ..Extras::default()
                 },
             );
             titled(section(&sections, "Sensors and fans"), "lm-sensors library").clone()
@@ -1269,7 +1372,7 @@ mod tests {
             &info,
             Extras {
                 source: Some(&source),
-                skipped: &[],
+                ..Extras::default()
             },
         );
         let rows = section(&sections, "Sensors and fans");
@@ -1329,8 +1432,8 @@ mod tests {
                 &Detection::Generic,
                 &SystemInfo::default(),
                 Extras {
-                    source: None,
                     skipped,
+                    ..Extras::default()
                 },
             )
         };

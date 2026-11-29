@@ -15,6 +15,7 @@ pub mod board;
 pub mod digest;
 pub mod fans;
 pub mod heat;
+pub mod helper;
 pub mod history;
 pub mod labels;
 pub mod profile;

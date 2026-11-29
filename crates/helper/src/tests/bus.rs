@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A private bus for one test, and a mock of polkit on it.
+//! A private bus for one test of the helper, or of the app's client of it.
 
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
 
-use zbus::Connection;
 use zbus::connection::Builder;
 
 /// Everything is allowed and nothing can be activated.
@@ -103,51 +101,12 @@ impl Bus {
         })
     }
 
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
     pub fn builder(&self) -> Builder<'_> {
-        Builder::address(self.address.as_str())
-    }
-
-    pub fn connect(&self) -> Connection {
-        zbus::block_on(self.builder().build()).unwrap()
-    }
-
-    /// polkit of python-dbusmock, which refuses everything; `None` when the
-    /// test is skipped.
-    pub fn polkit(&self, test: &str) -> Option<Mock> {
-        let started = Command::new("python3")
-            .args(["-m", "dbusmock", "--template", "polkitd"])
-            .env("DBUS_SYSTEM_BUS_ADDRESS", &self.address)
-            .stderr(Stdio::piped())
-            .spawn();
-        let Ok(child) = started else {
-            skip(test, "no python3");
-            return None;
-        };
-        let mut mock = Mock(child);
-        let client = self.connect();
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(20) {
-            if let Some(status) = mock.0.try_wait().unwrap() {
-                skip(test, &format!("python3 -m dbusmock: {status}"));
-                return None;
-            }
-            let owned: bool = zbus::block_on(client.call_method(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                Some("org.freedesktop.DBus"),
-                "NameHasOwner",
-                &"org.freedesktop.PolicyKit1",
-            ))
-            .unwrap()
-            .body()
-            .deserialize()
-            .unwrap();
-            if owned {
-                return Some(mock);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        panic!("the mock of polkit did not start");
+        Builder::address(self.address())
     }
 }
 
@@ -159,18 +118,9 @@ impl Drop for Bus {
     }
 }
 
-pub struct Mock(Child);
-
-impl Drop for Mock {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 /// Leaves the test out for a missing tool; under `meson test` that is a
 /// failure (docs/PROJEKT.md §8, Z12).
-fn skip(test: &str, why: &str) {
+pub fn skip(test: &str, why: &str) {
     if std::env::var_os("BASEBOARD_TESTS_STRICT").is_some_and(|value| value == "1") {
         panic!("{test}: {why}; BASEBOARD_TESTS_STRICT=1 allows no skipped test");
     }

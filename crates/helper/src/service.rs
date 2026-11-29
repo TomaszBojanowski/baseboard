@@ -7,17 +7,13 @@
 use std::collections::HashMap;
 
 use baseboard_core::fans::driver::{Capability, Mode};
+use baseboard_core::helper::{API_VERSION, NAME, PATH};
 use baseboard_core::profile::{FanRole, TestedWrite};
 use baseboard_core::units::duty_from_percent;
 use zbus::connection::{Builder, Connection};
 use zbus::{Variant, interface};
 
 use crate::board::{Board, Channel, ReadOnly, State};
-
-pub const NAME: &str = "me.bojanowski.Baseboard.Helper";
-pub const PATH: &str = "/me/bojanowski/Baseboard/Helper";
-/// 1 is manual mode; it grows with every new method or property (§10.4).
-pub const API_VERSION: u32 = 1;
 
 /// One channel over D-Bus (`a{sv}`).
 type Fields = HashMap<&'static str, Variant<'static>>;

@@ -388,6 +388,9 @@ impl Tour {
                 &format!("{what} opens {page:?} (seen: {})", self.seen()),
             );
             self.whole_texts(&self.seen());
+            if page == &diagnostics {
+                self.helper_row();
+            }
             opened.extend(self.subpage());
             self.window.close_subpages();
             pause(200).await;
@@ -395,6 +398,23 @@ impl Tour {
         self.check(
             opened.contains(&diagnostics) && opened.contains(&details),
             "the System page opens both of its views",
+        );
+    }
+
+    /// "Diagnostics" says that the system helper is not installed: the bus
+    /// of the tour has none (`tests/tour.sh`).
+    fn helper_row(&self) {
+        let (_, subpage) = self.window.shown();
+        let title = gettext("System helper");
+        let says = subpage
+            .map(|page| find_all::<adw::ActionRow>(page.upcast_ref()))
+            .unwrap_or_default()
+            .into_iter()
+            .find(|row| row.title() == title)
+            .and_then(|row| row.subtitle());
+        self.check(
+            says.as_deref() == Some(gettext("Not installed").as_str()),
+            &format!("the system helper is not installed: {says:?}"),
         );
     }
 
@@ -512,6 +532,10 @@ impl Tour {
         self.check(
             copied.is_ok() && text.starts_with("Baseboard ") && text.contains("\nBoard\n"),
             "the system information is copied to the clipboard",
+        );
+        self.check(
+            text.ends_with("\n  System helper: not installed\n"),
+            "the copied information says that the system helper is not installed",
         );
     }
 }

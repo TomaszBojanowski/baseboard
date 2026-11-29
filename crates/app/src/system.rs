@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use baseboard_core::board::{Detection, Dmi};
+use baseboard_core::helper::State;
 use baseboard_core::report::Report;
 use baseboard_core::system::SystemInfo;
 use gettextrs::gettext;
@@ -267,6 +268,8 @@ mod imp {
         pub(super) worker: RefCell<Option<Worker>>,
         pub(super) copy: OnceCell<gio::SimpleAction>,
         pub(super) source: RefCell<Option<Choice>>,
+        /// The last answer of the system helper.
+        pub(super) helper: RefCell<Option<State>>,
         pub(super) skipped: OnceCell<Vec<SkippedFile>>,
     }
 
@@ -398,6 +401,7 @@ impl SystemPage {
                 dmi,
                 detection,
                 info: info.as_ref()?,
+                helper: imp.helper.borrow().as_ref(),
             }
             .text(),
         )
@@ -419,6 +423,16 @@ impl SystemPage {
             return;
         }
         imp.source.replace(Some(source));
+        self.render();
+    }
+
+    /// The state of the system helper (§3.5.8), for its line.
+    pub fn set_helper(&self, state: State) {
+        let imp = self.imp();
+        if imp.helper.borrow().as_ref() == Some(&state) {
+            return;
+        }
+        imp.helper.replace(Some(state));
         self.render();
     }
 
@@ -465,9 +479,11 @@ impl SystemPage {
             return;
         };
         let source = imp.source.borrow();
+        let helper = imp.helper.borrow();
         let extras = Extras {
             source: source.as_ref(),
             skipped: imp.skipped.get().map_or(&[], Vec::as_slice),
+            helper: helper.as_ref(),
         };
         let alerts = imp.alerts.borrow();
         let views = views(dmi, detection, info, extras, &alerts);

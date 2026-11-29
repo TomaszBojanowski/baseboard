@@ -38,6 +38,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "libc",
+ "zbus",
 ]
 
 [[package]]

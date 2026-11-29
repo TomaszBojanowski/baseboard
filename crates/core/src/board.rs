@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::digest::sha256_hex;
 use crate::profile::{self, Profile, ProfileError};
 
 /// The only DMI files this module opens, relative to `class/dmi/id`.
@@ -241,9 +242,19 @@ impl Profiles {
     }
 }
 
+/// The SHA-256 of the file of `profile`, by which the app and the helper
+/// notice that they use different ones (§3.5.8); empty without a profile.
+pub fn profile_digest(dirs: &[PathBuf], profile: Option<&Profile>) -> String {
+    profile
+        .and_then(|profile| profile_file(dirs, &profile.id))
+        .and_then(|path| std::fs::read(path).ok())
+        .map(|content| sha256_hex(&content))
+        .unwrap_or_default()
+}
+
 /// The file [`Profiles::load`] takes the profile `id` from: the one in the
 /// last of the folders that has a valid one.
-pub fn profile_file(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
+fn profile_file(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
     dirs.iter()
         .rev()
         .map(|dir| dir.join(format!("{id}.toml")))
@@ -751,9 +762,20 @@ mod tests {
         assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[0])));
         std::fs::write(file(&dirs[1]), MS_7E61).unwrap();
         assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[1])));
+        let loaded = |dirs: &[PathBuf]| Profiles::load(dirs).profiles.pop().unwrap();
+        let shipped = sha256_hex(MS_7E61.as_bytes());
+        assert_eq!(profile_digest(&dirs, Some(&loaded(&dirs))), shipped);
+        // Any change of the file counts, also one of a comment.
+        let changed = format!("{MS_7E61}# Another version.\n");
+        std::fs::write(file(&dirs[1]), &changed).unwrap();
+        let digest = profile_digest(&dirs, Some(&loaded(&dirs)));
+        assert_eq!(digest, sha256_hex(changed.as_bytes()));
+        assert_ne!(digest, shipped);
         std::fs::write(file(&dirs[1]), "schema = 1\n").unwrap();
         assert_eq!(profile_file(&dirs, "ms-7e61"), Some(file(&dirs[0])));
+        assert_eq!(profile_digest(&dirs, Some(&loaded(&dirs))), shipped);
         assert_eq!(profile_file(&dirs, "other"), None);
+        assert_eq!(profile_digest(&dirs, None), "");
         std::fs::remove_dir_all(base).unwrap();
     }
 

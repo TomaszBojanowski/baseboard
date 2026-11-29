@@ -42,6 +42,12 @@ pub fn detect() -> (Dmi, Detection, Vec<SkippedFile>) {
     (dmi, detection, skipped)
 }
 
+/// The SHA-256 of the app's profile file, which the system helper's is
+/// compared with (§3.5.8).
+pub fn profile_digest(detection: &Detection) -> String {
+    board::profile_digest(&config::board_profile_dirs(), detection.profile())
+}
+
 /// The profile files that could not be used, each reported on stderr.
 fn skipped_profiles(loaded: &Profiles) -> Vec<SkippedFile> {
     loaded

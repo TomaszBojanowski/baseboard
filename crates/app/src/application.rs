@@ -64,6 +64,7 @@ pub fn run() -> glib::ExitCode {
             options: Options::default(),
             reads: FanReads::Nothing,
         });
+        window.start_helper(crate::board::profile_digest(&detection));
         let skipped_count = skipped.len();
         window.start_system(crate::system::Setup {
             root: config::sysfs_root(),

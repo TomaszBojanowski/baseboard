@@ -28,7 +28,9 @@ export AT_SPI_BUS_ADDRESS
 /usr/libexec/at-spi2-registryd > "$A11Y_LOG.registry" 2>&1 &
 registry=$!
 sleep 1
-"$APP" > "$A11Y_LOG" 2>&1 &
+# The private bus is also the system bus of the app, so that it never
+# reaches a system helper that is installed here.
+DBUS_SYSTEM_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS "$APP" > "$A11Y_LOG" 2>&1 &
 app=$!
 python3 -I "$A11Y_DIR/dump.py" "$A11Y_OUT"
 status=$?

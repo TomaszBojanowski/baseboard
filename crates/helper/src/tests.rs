@@ -7,6 +7,7 @@
 mod tree;
 
 mod bus;
+mod polkit;
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -14,6 +15,7 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
 use crate::board::{Board, Roots};
@@ -22,7 +24,6 @@ use crate::{life, service};
 use bus::Bus;
 use tree::{FEDORA, HWMON_NEXT, Tree, V1};
 
-const INTERFACE: &str = "me.bojanowski.Baseboard.Fans1";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
 
@@ -51,7 +52,7 @@ impl Helper {
     fn start(test: &str, board: Board) -> Option<Self> {
         let bus = Bus::session(test)?;
         let server = zbus::block_on(service::serve(bus.builder(), board)).unwrap();
-        let client = bus.connect();
+        let client = connect(&bus);
         Some(Self {
             client,
             server,
@@ -75,8 +76,8 @@ impl Helper {
 
     fn properties(&self) -> Fields {
         let reply = zbus::block_on(self.client.call_method(
-            Some(service::NAME),
-            service::PATH,
+            Some(NAME),
+            PATH,
             Some(PROPERTIES),
             "GetAll",
             &INTERFACE,
@@ -85,14 +86,12 @@ impl Helper {
     }
 }
 
+fn connect(bus: &Bus) -> Connection {
+    zbus::block_on(bus.builder().build()).unwrap()
+}
+
 fn call(client: &Connection, interface: &str, method: &str) -> zbus::Result<zbus::Message> {
-    zbus::block_on(client.call_method(
-        Some(service::NAME),
-        service::PATH,
-        Some(interface),
-        method,
-        &(),
-    ))
+    zbus::block_on(client.call_method(Some(NAME), PATH, Some(interface), method, &()))
 }
 
 fn fdo_error(result: zbus::Result<zbus::Message>) -> fdo::Error {
@@ -478,25 +477,17 @@ fn nothing_is_written() {
 /// the helper still answers.
 #[test]
 fn reading_never_asks_polkit() {
-    const POLKIT: &str = "org.freedesktop.PolicyKit1";
     const AUTHORITY: &str = "/org/freedesktop/PolicyKit1/Authority";
     const MOCK: &str = "org.freedesktop.DBus.Mock";
     let tree = Tree::new(V1, &[]);
     let Some(helper) = Helper::start("reading_never_asks_polkit", board(&tree)) else {
         return;
     };
-    let Some(_polkit) = helper.bus.polkit("reading_never_asks_polkit") else {
+    let Some(_mock) = polkit::Mock::start(&helper.bus, "reading_never_asks_polkit") else {
         return;
     };
-    let mock = |method: &str| {
-        zbus::block_on(
-            helper
-                .client
-                .call_method(Some(POLKIT), AUTHORITY, Some(MOCK), method, &()),
-        )
-    };
     zbus::block_on(helper.client.call_method(
-        Some(POLKIT),
+        Some(polkit::NAME),
         AUTHORITY,
         Some(MOCK),
         "SimulateHang",
@@ -506,11 +497,17 @@ fn reading_never_asks_polkit() {
     helper.properties();
     helper.channels();
     helper.state();
-    let asked: bool = mock("HaveHangingCalls")
-        .unwrap()
-        .body()
-        .deserialize()
-        .unwrap();
+    let asked: bool = zbus::block_on(helper.client.call_method(
+        Some(polkit::NAME),
+        AUTHORITY,
+        Some(MOCK),
+        "HaveHangingCalls",
+        &(),
+    ))
+    .unwrap()
+    .body()
+    .deserialize()
+    .unwrap();
     assert!(!asked);
 }
 
@@ -572,12 +569,8 @@ fn ends_with_the_bus() {
 /// may read, and nothing else goes to it.
 #[test]
 fn bus_policy() {
-    let policy = std::fs::read_to_string(
-        Path::new(DATA)
-            .join("dbus")
-            .join(format!("{}.conf", service::NAME)),
-    )
-    .unwrap();
+    let policy =
+        std::fs::read_to_string(Path::new(DATA).join("dbus").join(format!("{NAME}.conf"))).unwrap();
     assert_eq!(policy.matches("<policy user=\"root\">").count(), 1);
     assert_eq!(policy.matches("own=").count(), 1);
     let for_user = |user: &str| policy.replace("user=\"root\"", &format!("user=\"{user}\""));
@@ -597,7 +590,7 @@ fn bus_policy() {
         return;
     };
     let server = zbus::block_on(service::serve(bus.builder(), board(&tree))).unwrap();
-    let client = bus.connect();
+    let client = connect(&bus);
     call(&client, INTERFACE, "GetChannels").unwrap();
     call(&client, "org.freedesktop.DBus.Introspectable", "Introspect").unwrap();
     call(&client, "org.freedesktop.DBus.Peer", "Ping").unwrap();

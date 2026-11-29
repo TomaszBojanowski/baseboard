@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 
 use baseboard_core::board::{self, Detection, Dmi, Profiles};
-use baseboard_core::digest::sha256_hex;
 use baseboard_core::fans::driver::{
     self, Capabilities, Capability, DriverLevel, FanDriver, Mode, SysfsDriver,
 };
@@ -90,12 +89,7 @@ impl Board {
     pub fn load(roots: &Roots) -> Self {
         let profiles = Profiles::load(&roots.boards);
         let detection = board::detect(&Dmi::read(&roots.sysfs), &profiles.profiles);
-        let digest = detection
-            .profile()
-            .and_then(|profile| board::profile_file(&roots.boards, &profile.id))
-            .and_then(|path| std::fs::read(path).ok())
-            .map(|content| sha256_hex(&content))
-            .unwrap_or_default();
+        let digest = board::profile_digest(&roots.boards, detection.profile());
         Self {
             sysfs: roots.sysfs.clone(),
             detection,

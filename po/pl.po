@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 18:36+0100\n"
+"POT-Creation-Date: 2026-11-29 01:27+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -26,7 +26,7 @@ msgstr "Baseboard"
 
 #: data/me.bojanowski.Baseboard.desktop.in:4
 #: data/me.bojanowski.Baseboard.metainfo.xml.in:8
-#: crates/app/src/application.rs:145
+#: crates/app/src/application.rs:146
 msgid "MSI motherboard sensors and fans"
 msgstr "Czujniki i wentylatory płyt MSI"
 
@@ -472,24 +472,24 @@ msgstr[0] "I jeszcze {} problem"
 msgstr[1] "I jeszcze {} problemy"
 msgstr[2] "I jeszcze {} problemów"
 
-#: crates/app/src/application.rs:124
+#: crates/app/src/application.rs:125
 msgid "The nct6683 driver of Linux and its documentation"
 msgstr "Sterownik nct6683 w Linuksie i jego dokumentacja"
 
-#: crates/app/src/application.rs:128
+#: crates/app/src/application.rs:129
 msgid "The hwmon sysfs interface of Linux"
 msgstr "Interfejs sysfs hwmon w Linuksie"
 
-#: crates/app/src/application.rs:133
+#: crates/app/src/application.rs:134
 msgid "OpenRGB issue reports on the RGB protocol"
 msgstr "Zgłoszenia w OpenRGB opisujące protokół RGB"
 
 #. Translators: your name and email, one translator per line.
-#: crates/app/src/application.rs:149
+#: crates/app/src/application.rs:150
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski"
 
-#: crates/app/src/application.rs:156
+#: crates/app/src/application.rs:157
 msgid "Hardware descriptions from public sources"
 msgstr "Opis sprzętu ze źródeł publicznych"
 
@@ -659,18 +659,18 @@ msgstr "Wentylatory przyspieszają"
 
 #. Translators: read by screen readers for the list of fans.
 #: crates/app/src/fans.rs:457 crates/app/src/overview/summary.rs:583
-#: crates/app/src/overview/texts.rs:21 crates/app/src/window.rs:62
+#: crates/app/src/overview/texts.rs:21 crates/app/src/window.rs:63
 #: crates/app/src/window.ui:63
 msgid "Fans"
 msgstr "Wentylatory"
 
 #. Translators: Baseboard cannot control the board's fans here.
-#: crates/app/src/fans.rs:641 crates/app/src/system/sections.rs:878
+#: crates/app/src/fans.rs:641 crates/app/src/system/sections.rs:882
 msgid "Fan control unavailable"
 msgstr "Sterowanie wentylatorami niedostępne"
 
 #. Translators: {} is the name of the board's chip, e.g. nct6687.
-#: crates/app/src/fans.rs:652 crates/app/src/system/sections.rs:885
+#: crates/app/src/fans.rs:652 crates/app/src/system/sections.rs:889
 #, rust-format
 msgid "The board's {} chip was not found"
 msgstr "Nie znaleziono układu płyty {}"
@@ -690,7 +690,7 @@ msgstr "Odczyt czujników…"
 #. Translators: the title of the page "Technical Details" in
 #. a narrow window, where the whole one does not fit.
 #: crates/app/src/fans.ui:28 crates/app/src/overview.ui:21
-#: crates/app/src/system.rs:298 crates/app/src/window.rs:536
+#: crates/app/src/system.rs:301 crates/app/src/window.rs:569
 msgid "Details"
 msgstr "Szczegóły"
 
@@ -1019,18 +1019,18 @@ msgid "All Sensors"
 msgstr "Wszystkie czujniki"
 
 #: crates/app/src/overview/summary.rs:59 crates/app/src/overview/texts.rs:19
-#: crates/app/src/system/sections.rs:231 crates/app/src/system/sections.rs:570
+#: crates/app/src/system/sections.rs:234 crates/app/src/system/sections.rs:573
 msgid "Processor"
 msgstr "Procesor"
 
 #: crates/app/src/overview/summary.rs:60 crates/app/src/overview/texts.rs:23
-#: crates/app/src/system/sections.rs:244 crates/app/src/system/sections.rs:248
-#: crates/app/src/system/sections.rs:641 crates/app/src/system/sections.rs:656
+#: crates/app/src/system/sections.rs:247 crates/app/src/system/sections.rs:251
+#: crates/app/src/system/sections.rs:644 crates/app/src/system/sections.rs:659
 msgid "Graphics card"
 msgstr "Karta graficzna"
 
 #: crates/app/src/overview/summary.rs:61 crates/app/src/overview/texts.rs:20
-#: crates/app/src/system/sections.rs:227 crates/app/src/system/sections.rs:475
+#: crates/app/src/system/sections.rs:230 crates/app/src/system/sections.rs:478
 msgid "Motherboard"
 msgstr "Płyta"
 
@@ -1095,13 +1095,13 @@ msgstr ""
 "oceny."
 
 #: crates/app/src/overview/summary.rs:587 crates/app/src/overview/texts.rs:25
-#: crates/app/src/system/sections.rs:238 crates/app/src/system/sections.rs:600
+#: crates/app/src/system/sections.rs:241 crates/app/src/system/sections.rs:603
 msgctxt "system memory"
 msgid "Memory"
 msgstr "Pamięć"
 
 #: crates/app/src/overview/summary.rs:591 crates/app/src/overview/texts.rs:24
-#: crates/app/src/system/sections.rs:292 crates/app/src/system/sections.rs:697
+#: crates/app/src/system/sections.rs:295 crates/app/src/system/sections.rs:700
 msgid "Disks"
 msgstr "Dyski"
 
@@ -1352,7 +1352,7 @@ msgstr "W tolerancji {tolerance} ({deviation})"
 msgid "Outside tolerance {tolerance} ({deviation})"
 msgstr "Poza tolerancją {tolerance} ({deviation})"
 
-#: crates/app/src/preferences.rs:153 crates/app/src/system/sections.rs:212
+#: crates/app/src/preferences.rs:153 crates/app/src/system/sections.rs:215
 msgid "Readings"
 msgstr "Odczyty"
 
@@ -1376,7 +1376,7 @@ msgstr "Takie jak w poleceniu sensors"
 msgid "The system's lm-sensors configuration is not available in Flatpak"
 msgstr "Konfiguracja lm-sensors systemu jest niedostępna w Flatpaku"
 
-#: crates/app/src/preferences.rs:240 crates/app/src/system/sections.rs:414
+#: crates/app/src/preferences.rs:240 crates/app/src/system/sections.rs:417
 msgid "Custom names"
 msgstr "Własne nazwy"
 
@@ -1425,11 +1425,11 @@ msgstr "Zamknięcie okna"
 msgid "Quit"
 msgstr "Zakończenie"
 
-#: crates/app/src/system.rs:124
+#: crates/app/src/system.rs:125
 msgid "Technical details"
 msgstr "Szczegóły techniczne"
 
-#: crates/app/src/system.rs:126
+#: crates/app/src/system.rs:127
 msgid "Codes, versions, drivers and identifiers for bug reports"
 msgstr "Kody, wersje, sterowniki i identyfikatory do zgłoszenia błędu"
 
@@ -1456,57 +1456,57 @@ msgstr "Kopiuj informacje"
 msgid "Technical Details"
 msgstr "Szczegóły techniczne"
 
-#: crates/app/src/system/sections.rs:137
+#: crates/app/src/system/sections.rs:140
 msgid "No data"
 msgstr "Brak danych"
 
-#: crates/app/src/system/sections.rs:194 crates/app/src/system/sections.rs:413
+#: crates/app/src/system/sections.rs:197 crates/app/src/system/sections.rs:416
 msgid "Board profile"
 msgstr "Profil płyty"
 
-#: crates/app/src/system/sections.rs:229 crates/app/src/system/sections.rs:531
+#: crates/app/src/system/sections.rs:232 crates/app/src/system/sections.rs:534
 msgid "BIOS"
 msgstr "BIOS"
 
-#: crates/app/src/system/sections.rs:261 crates/app/src/system/sections.rs:689
+#: crates/app/src/system/sections.rs:264 crates/app/src/system/sections.rs:692
 msgid "removable medium"
 msgstr "nośnik wymienny"
 
-#: crates/app/src/system/sections.rs:275 crates/app/src/system/sections.rs:705
+#: crates/app/src/system/sections.rs:278 crates/app/src/system/sections.rs:708
 msgid "Unknown network card"
 msgstr "Nieznana karta sieciowa"
 
 #. Translators: the group of the board, processor, memory and
 #. graphics on the System page.
-#: crates/app/src/system/sections.rs:291
+#: crates/app/src/system/sections.rs:294
 msgid "This computer"
 msgstr "Ten komputer"
 
 #. Translators: the group of the network cards on the System page.
-#: crates/app/src/system/sections.rs:294
+#: crates/app/src/system/sections.rs:297
 msgid "Network"
 msgstr "Sieć"
 
-#: crates/app/src/system/sections.rs:298 crates/app/src/system/sections.rs:579
-#: crates/app/src/window.rs:63 crates/app/src/window.ui:69
+#: crates/app/src/system/sections.rs:301 crates/app/src/system/sections.rs:582
+#: crates/app/src/window.rs:64 crates/app/src/window.ui:69
 msgid "System"
 msgstr "System"
 
-#: crates/app/src/system/sections.rs:342 crates/app/src/system/sections.rs:739
+#: crates/app/src/system/sections.rs:345 crates/app/src/system/sections.rs:742
 msgid "The nct6683 driver is not loaded"
 msgstr "Sterownik nct6683 nie jest załadowany"
 
 #. Translators: {} is the name of the chip, e.g. nct6687.
-#: crates/app/src/system/sections.rs:345 crates/app/src/system/sections.rs:745
+#: crates/app/src/system/sections.rs:348 crates/app/src/system/sections.rs:748
 #, rust-format
 msgid "The nct6683 driver is loaded but found no {} chip"
 msgstr "Sterownik nct6683 jest załadowany, ale nie znalazł układu {}"
 
-#: crates/app/src/system/sections.rs:354 crates/app/src/system/sections.rs:839
+#: crates/app/src/system/sections.rs:357 crates/app/src/system/sections.rs:842
 msgid "Other fan control programs are running"
 msgstr "Działają inne programy sterujące wentylatorami"
 
-#: crates/app/src/system/sections.rs:360 crates/app/src/window.rs:529
+#: crates/app/src/system/sections.rs:363 crates/app/src/window.rs:562
 #, rust-format
 msgid "{} file skipped because of errors"
 msgid_plural "{} files skipped because of errors"
@@ -1514,38 +1514,38 @@ msgstr[0] "Pominięto {} plik z powodu błędów"
 msgstr[1] "Pominięto {} pliki z powodu błędów"
 msgstr[2] "Pominięto {} plików z powodu błędów"
 
-#: crates/app/src/system/sections.rs:386
+#: crates/app/src/system/sections.rs:389
 msgid "Sensors, driver and configuration are in order"
 msgstr "Czujniki, sterownik i konfiguracja w porządku"
 
-#: crates/app/src/system/sections.rs:424
+#: crates/app/src/system/sections.rs:427
 msgid "Skipped files"
 msgstr "Pominięte pliki"
 
-#: crates/app/src/system/sections.rs:426
+#: crates/app/src/system/sections.rs:429
 msgid ""
 "Baseboard left these files out because of errors and works without them."
 msgstr "Baseboard pominął te pliki z powodu błędów i działa bez nich."
 
 #. Translators: {} is the PCB revision of the board, a digit.
 #. Baseboard only reads the fans then.
-#: crates/app/src/system/sections.rs:439
+#: crates/app/src/system/sections.rs:442
 #, rust-format
 msgid "PCB revision {} is not verified: read only"
 msgstr "Rewizja PCB {} niesprawdzona: tylko odczyt"
 
 #. Translators: Baseboard only reads the fans then.
-#: crates/app/src/system/sections.rs:442
+#: crates/app/src/system/sections.rs:445
 msgid "Unknown PCB revision: read only"
 msgstr "Nieznana rewizja PCB: tylko odczyt"
 
-#: crates/app/src/system/sections.rs:447
+#: crates/app/src/system/sections.rs:450
 msgid "No profile for this board"
 msgstr "Brak profilu tej płyty"
 
 #. Translators: on the Fans page, the System page and in Diagnostics
 #. when the kernel driver can only read the fans.
-#: crates/app/src/system/sections.rs:457
+#: crates/app/src/system/sections.rs:460
 msgid ""
 "This system can only read the fans for now. Fan control is coming in a "
 "future Linux version."
@@ -1555,53 +1555,53 @@ msgstr ""
 
 #. Translators: the board code and the PCB revision, e.g.
 #. "MS-7E61, revision 1".
-#: crates/app/src/system/sections.rs:468
+#: crates/app/src/system/sections.rs:471
 #, rust-format
 msgid "{code}, revision {revision}"
 msgstr "{code}, rewizja {revision}"
 
-#: crates/app/src/system/sections.rs:478
+#: crates/app/src/system/sections.rs:481
 msgid "Model"
 msgstr "Model"
 
-#: crates/app/src/system/sections.rs:479 crates/app/src/system/sections.rs:535
+#: crates/app/src/system/sections.rs:482 crates/app/src/system/sections.rs:538
 msgid "Manufacturer"
 msgstr "Producent"
 
-#: crates/app/src/system/sections.rs:480
+#: crates/app/src/system/sections.rs:483
 msgid "Board code and PCB revision"
 msgstr "Kod płyty i rewizja PCB"
 
 #. Translators: {} is the file name of the board profile, e.g.
 #. ms-7e61.toml.
-#: crates/app/src/system/sections.rs:491
+#: crates/app/src/system/sections.rs:494
 #, rust-format
 msgid "Board profile: {}"
 msgstr "Profil płyty: {}"
 
-#: crates/app/src/system/sections.rs:495
+#: crates/app/src/system/sections.rs:498
 msgid "Verified for this PCB revision"
 msgstr "Sprawdzony dla tej rewizji PCB"
 
 #. Translators: {} is the board code, e.g. MS-7E56. Boards with
 #. one code can differ in fan headers.
-#: crates/app/src/system/sections.rs:505
+#: crates/app/src/system/sections.rs:508
 #, rust-format
 msgid "The profiles for {} are for models with other fan headers"
 msgstr "Profile dla {} dotyczą modeli z innymi złączami wentylatorów"
 
-#: crates/app/src/system/sections.rs:511
+#: crates/app/src/system/sections.rs:514
 msgid "Readings without header names, no fan control"
 msgstr "Odczyty bez nazw złączy, bez sterowania wentylatorami"
 
 #. Translators: the BIOS version and its date, e.g.
 #. "1.A68 of 7 September 2026".
-#: crates/app/src/system/sections.rs:522
+#: crates/app/src/system/sections.rs:525
 #, rust-format
 msgid "{version} of {date}"
 msgstr "{version} z {date}"
 
-#: crates/app/src/system/sections.rs:534
+#: crates/app/src/system/sections.rs:537
 msgid "Version"
 msgstr "Wersja"
 
@@ -1609,211 +1609,244 @@ msgstr "Wersja"
 #. %-d the day without a leading zero, %B the month in words (of
 #. LC_TIME, in the form that goes with a day), %Y the year, e.g.
 #. "7 September 2026"; change only the order and the punctuation.
-#: crates/app/src/system/sections.rs:560
+#: crates/app/src/system/sections.rs:563
 msgid "%-d %B %Y"
 msgstr "%-d %B %Y"
 
-#: crates/app/src/system/sections.rs:566
+#: crates/app/src/system/sections.rs:569
 msgid "Processor and system"
 msgstr "Procesor i system"
 
-#: crates/app/src/system/sections.rs:576
+#: crates/app/src/system/sections.rs:579
 msgid "Processor frequency driver"
 msgstr "Sterownik częstotliwości procesora"
 
-#: crates/app/src/system/sections.rs:580
+#: crates/app/src/system/sections.rs:583
 msgid "Kernel"
 msgstr "Jądro"
 
 #. Translators: {} is the number of a memory slot in SMBIOS.
-#: crates/app/src/system/sections.rs:592
+#: crates/app/src/system/sections.rs:595
 #, rust-format
 msgid "Slot {}"
 msgstr "Gniazdo {}"
 
-#: crates/app/src/system/sections.rs:596
+#: crates/app/src/system/sections.rs:599
 msgid "Empty"
 msgstr "Puste"
 
 #. Translators: the speed a memory module runs at and its highest
 #. speed, e.g. "4800 MT/s (max. 6000 MT/s)".
-#: crates/app/src/system/sections.rs:626
+#: crates/app/src/system/sections.rs:629
 #, rust-format
 msgid "{configured} (max. {max})"
 msgstr "{configured} (maks. {max})"
 
 #. Translators: the highest speed of a memory module, e.g.
 #. "max. 6000 MT/s".
-#: crates/app/src/system/sections.rs:633
+#: crates/app/src/system/sections.rs:636
 #, rust-format
 msgid "max. {}"
 msgstr "maks. {}"
 
-#: crates/app/src/system/sections.rs:648
+#: crates/app/src/system/sections.rs:651
 msgid "VBIOS"
 msgstr "VBIOS"
 
-#: crates/app/src/system/sections.rs:650
+#: crates/app/src/system/sections.rs:653
 msgid "Driver"
 msgstr "Sterownik"
 
-#: crates/app/src/system/sections.rs:652
+#: crates/app/src/system/sections.rs:655
 msgid "PCI identifiers"
 msgstr "Identyfikatory PCI"
 
 #. Translators: the PCI identifiers of a device, e.g.
 #. "1002:7590, subsystem 148c:2437".
-#: crates/app/src/system/sections.rs:671
+#: crates/app/src/system/sections.rs:674
 #, rust-format
 msgid "{device}, subsystem {subsystem}"
 msgstr "{device}, podsystem {subsystem}"
 
 #. Translators: the firmware version of a disk, e.g. "firmware P9CR40D".
-#: crates/app/src/system/sections.rs:685
+#: crates/app/src/system/sections.rs:688
 #, rust-format
 msgid "firmware {}"
 msgstr "firmware {}"
 
-#: crates/app/src/system/sections.rs:709
+#: crates/app/src/system/sections.rs:712
 msgid "no driver"
 msgstr "bez sterownika"
 
 #. Translators: the driver of a device, e.g. "driver r8169".
-#: crates/app/src/system/sections.rs:711
+#: crates/app/src/system/sections.rs:714
 #, rust-format
 msgid "driver {}"
 msgstr "sterownik {}"
 
-#: crates/app/src/system/sections.rs:716
+#: crates/app/src/system/sections.rs:719
 msgid "Network cards"
 msgstr "Karty sieciowe"
 
-#: crates/app/src/system/sections.rs:729
+#: crates/app/src/system/sections.rs:732
 msgid "Hardware monitor"
 msgstr "Monitor sprzętu"
 
-#: crates/app/src/system/sections.rs:733
+#: crates/app/src/system/sections.rs:736
 msgid "in-tree module"
 msgstr "moduł z jądra"
 
-#: crates/app/src/system/sections.rs:734
+#: crates/app/src/system/sections.rs:737
 msgid "out-of-tree module"
 msgstr "moduł spoza jądra"
 
-#: crates/app/src/system/sections.rs:735
+#: crates/app/src/system/sections.rs:738
 msgid "module origin unknown"
 msgstr "pochodzenie modułu nieznane"
 
-#: crates/app/src/system/sections.rs:751
+#: crates/app/src/system/sections.rs:754
 msgid "The nct6683 driver is loaded"
 msgstr "Sterownik nct6683 załadowany"
 
-#: crates/app/src/system/sections.rs:759
+#: crates/app/src/system/sections.rs:762
 msgid "Checking the driver"
 msgstr "Sprawdzenie sterownika"
 
-#: crates/app/src/system/sections.rs:765
+#: crates/app/src/system/sections.rs:768
 msgid "lm-sensors library"
 msgstr "Biblioteka lm-sensors"
 
 #. Translators: {} is the version of libsensors, e.g. 3.6.2.
-#: crates/app/src/system/sections.rs:773
+#: crates/app/src/system/sections.rs:776
 #, rust-format
 msgid "Version {}: readings without the lm-sensors configuration"
 msgstr "Wersja {}: odczyty bez konfiguracji lm-sensors"
 
 #. Translators: {} is the version of libsensors, e.g. 3.6.0.
-#: crates/app/src/system/sections.rs:779
+#: crates/app/src/system/sections.rs:782
 #, rust-format
 msgid "Version {}: readings with the lm-sensors configuration"
 msgstr "Wersja {}: odczyty z konfiguracją lm-sensors"
 
-#: crates/app/src/system/sections.rs:789
+#: crates/app/src/system/sections.rs:792
 msgid ""
 "Not used: readings straight from sysfs, without the lm-sensors configuration"
 msgstr "Nieużywana: odczyty prosto z sysfs, bez konfiguracji lm-sensors"
 
-#: crates/app/src/system/sections.rs:800
+#: crates/app/src/system/sections.rs:803
 msgid "lm-sensors configuration not available in Flatpak"
 msgstr "Konfiguracja lm-sensors niedostępna w Flatpaku"
 
-#: crates/app/src/system/sections.rs:807 crates/app/src/system/sections.rs:809
-#: crates/app/src/system/sections.rs:815
+#: crates/app/src/system/sections.rs:810 crates/app/src/system/sections.rs:812
+#: crates/app/src/system/sections.rs:818
 msgid "lm-sensors configuration"
 msgstr "Konfiguracja lm-sensors"
 
 #. Translators: {} is the name of the board's chip, e.g. nct6687;
 #. "chip" is a statement of the lm-sensors configuration.
-#: crates/app/src/system/sections.rs:812
+#: crates/app/src/system/sections.rs:815
 #, rust-format
 msgid "No file has a chip statement for {}"
 msgstr "Żaden plik nie ma instrukcji chip dla {}"
 
-#: crates/app/src/system/sections.rs:829
+#: crates/app/src/system/sections.rs:832
 msgid "Other fan control programs"
 msgstr "Inne programy sterujące wentylatorami"
 
-#: crates/app/src/system/sections.rs:830
+#: crates/app/src/system/sections.rs:833
 msgid "Cannot be checked in Flatpak"
 msgstr "Nie można sprawdzić w Flatpaku"
 
-#: crates/app/src/system/sections.rs:833
+#: crates/app/src/system/sections.rs:836
 msgid "No other fan control programs"
 msgstr "Brak innych programów sterujących wentylatorami"
 
 #. Translators: {} lists program names, e.g. "fancontrol, coolercontrold".
-#: crates/app/src/system/sections.rs:835
+#: crates/app/src/system/sections.rs:838
 #, rust-format
 msgid "Checked: {}"
 msgstr "Sprawdzono: {}"
 
 #. Translators: {} lists program names, e.g. "fancontrol".
-#: crates/app/src/system/sections.rs:841
+#: crates/app/src/system/sections.rs:844
 #, rust-format
 msgid "{}: they may change the fan settings at the same time as Baseboard"
 msgstr "{}: mogą zmieniać ustawienia wentylatorów równocześnie z Baseboard"
 
-#: crates/app/src/system/sections.rs:860
+#: crates/app/src/system/sections.rs:864
 msgid "Sensors and fans"
 msgstr "Czujniki i wentylatory"
 
-#: crates/app/src/system/sections.rs:896 crates/app/src/system/sections.rs:899
+#: crates/app/src/system/sections.rs:900 crates/app/src/system/sections.rs:903
 msgid "Fan control"
 msgstr "Sterowanie wentylatorami"
 
 #. Translators: {} is what the driver allows, e.g. "Manual mode".
-#: crates/app/src/system/sections.rs:901
+#: crates/app/src/system/sections.rs:905
 #, rust-format
 msgid "{}; read only, because the PCB revision is not verified"
 msgstr "{}; tylko odczyt, bo rewizja PCB jest niesprawdzona"
 
-#: crates/app/src/system/sections.rs:915
+#: crates/app/src/system/sections.rs:916
+msgid "System helper"
+msgstr "Pomocnik systemowy"
+
+#. Translators: the system helper is not on this computer.
+#: crates/app/src/system/sections.rs:923
+msgid "Not installed"
+msgstr "Nie jest zainstalowany"
+
+#. Translators: Baseboard may not call the system helper.
+#: crates/app/src/system/sections.rs:928
+msgid "No permission to reach it"
+msgstr "Brak uprawnienia do połączenia z nim"
+
+#. Translators: the system helper gave no answer.
+#: crates/app/src/system/sections.rs:932
+msgid "Does not respond"
+msgstr "Nie odpowiada"
+
+#: crates/app/src/system/sections.rs:934
+msgid "Older than Baseboard: update the package"
+msgstr "Starszy niż Baseboard: zaktualizuj pakiet"
+
+#: crates/app/src/system/sections.rs:938
+msgid "Uses another version of the board profile"
+msgstr "Używa innej wersji profilu płyty"
+
+#. Translators: {} is the version of the system helper, e.g. 0.3.0.
+#: crates/app/src/system/sections.rs:943
+#, rust-format
+msgid "Version {}, working"
+msgstr "Wersja {}, działa"
+
+#: crates/app/src/system/sections.rs:955
 msgid "Manual mode"
 msgstr "Tryb ręczny"
 
-#: crates/app/src/system/sections.rs:916
+#: crates/app/src/system/sections.rs:956
 msgid "Manual mode and curve preview"
 msgstr "Tryb ręczny i podgląd krzywych"
 
-#: crates/app/src/system/sections.rs:917
+#: crates/app/src/system/sections.rs:957
 msgid "Curves in the board's controller"
 msgstr "Krzywe w kontrolerze płyty"
 
-#: crates/app/src/system/sections.rs:919
+#: crates/app/src/system/sections.rs:959
 msgid "Curves in the board's controller with a choice of temperature"
 msgstr "Krzywe w kontrolerze płyty z wyborem temperatury"
 
-#: crates/app/src/window.rs:61 crates/app/src/window.ui:57
+#: crates/app/src/window.rs:62 crates/app/src/window.ui:57
 #: crates/app/src/window.ui:104 crates/app/src/window.ui:112
 #: crates/app/src/window.ui:120
 msgid "Overview"
 msgstr "Przegląd"
 
-#: crates/app/src/window.rs:608
+#: crates/app/src/window.rs:641
 msgid "System information copied"
 msgstr "Skopiowano informacje o systemie"
 
-#: crates/app/src/window.rs:617
+#: crates/app/src/window.rs:650
 msgid "Unknown board"
 msgstr "Nieznana płyta"
 

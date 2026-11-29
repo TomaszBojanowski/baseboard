@@ -18,6 +18,7 @@ mod watchdog;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use baseboard_core::helper::NAME;
 use board::{Board, Roots};
 use watchdog::Watchdog;
 
@@ -37,7 +38,7 @@ fn main() -> ExitCode {
     let connection = match zbus::block_on(served) {
         Ok(connection) => connection,
         Err(error) => {
-            eprintln!("cannot serve {} on the system bus: {error}", service::NAME);
+            eprintln!("cannot serve {NAME} on the system bus: {error}");
             return ExitCode::FAILURE;
         }
     };

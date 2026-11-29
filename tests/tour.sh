@@ -9,9 +9,10 @@
 # GTK or GLib print any warning or error.
 #
 # The app runs on a private session bus on which nothing can be activated
-# (no second document portal), with its own runtime, configuration and
-# cache folders and the settings in memory: it touches neither the session
-# nor the files of the user who runs the tests.
+# (no second document portal), which is also its system bus, so that it
+# never reaches a system helper that is installed here, with its own
+# runtime, configuration and cache folders and the settings in memory: it
+# touches neither the session nor the files of the user who runs the tests.
 #
 # With BASEBOARD_TOUR_GDB=1 (set in CI) the app runs under gdb with GLib
 # criticals fatal: at the first critical or crash the log of the scenario
@@ -53,6 +54,11 @@ printf '%s\n' \
     '    <allow own="*"/>' \
     '  </policy>' \
     '</busconfig>' > "$work/bus.conf"
+# The system bus of the app is the private bus too.
+# shellcheck disable=SC2016 # the variables of that script, not of this one
+printf '%s\n' \
+    'export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"' \
+    'exec "$@"' > "$work/system-bus.sh"
 
 # For BASEBOARD_TOUR_GDB=1: when the app stops on a signal (a fatal
 # critical, a crash) gdb prints the backtraces of every thread and ends with
@@ -176,7 +182,7 @@ tour_once() {
         BASEBOARD_DEBUG_TOUR=1 BASEBOARD_TOUR_CURVES="$curves" BASEBOARD_TOUR_HOT="$hot" \
         xvfb-run -a -s "-screen 0 1920x1200x24" \
         dbus-run-session --config-file="$work/bus.conf" -- \
-        "$@" > "$home/log" 2>&1 || status=$?
+        sh "$work/system-bus.sh" "$@" > "$home/log" 2>&1 || status=$?
     echo "== $name"
     cat "$home/log"
     problems=

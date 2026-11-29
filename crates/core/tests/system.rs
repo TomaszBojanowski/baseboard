@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use baseboard_core::board::{self, Detection, Dmi};
 use baseboard_core::fans::driver::DriverLevel;
+use baseboard_core::helper::State;
 use baseboard_core::profile::{self, Profile};
 use baseboard_core::report::Report;
 use baseboard_core::system::{
@@ -782,6 +783,7 @@ Sensors
   hwmon devices: nct6687
   nct6683: loaded (out-of-tree)
   Fan control: read-only
+  System helper: 0.3.0
 ";
 
 /// The text for a system with the board detected from its DMI files.
@@ -799,8 +801,54 @@ fn report_of(dmi: &Dmi, detection: &Detection, info: &system::SystemInfo) -> Str
         dmi,
         detection,
         info,
+        helper: Some(&working_helper()),
     }
     .text()
+}
+
+fn working_helper() -> State {
+    State::Working {
+        version: "0.3.0".into(),
+    }
+}
+
+/// The system helper in the text: its version, or why there is none.
+#[test]
+fn report_names_the_helper() {
+    let system = System::ms7e61("helper");
+    let dmi = Dmi::read(&system.0.join("sys"));
+    let detection = board::detect(&dmi, &[profile()]);
+    let info = system::read(&system.paths(), &NoUdev, detection.profile());
+    let version = || "0.3.0".to_owned();
+    for (state, text) in [
+        (None, "unknown"),
+        (Some(State::NotInstalled), "not installed"),
+        (Some(State::NoPermission), "no permission"),
+        (Some(State::NoResponse), "does not respond"),
+        (
+            Some(State::Older { version: version() }),
+            "0.3.0, older than Baseboard",
+        ),
+        (
+            Some(State::OtherProfile { version: version() }),
+            "0.3.0, another board profile",
+        ),
+        (Some(working_helper()), "0.3.0"),
+    ] {
+        let report = Report {
+            version: "0.1.0",
+            installation: &system::Installation::Native,
+            dmi: &dmi,
+            detection: &detection,
+            info: &info,
+            helper: state.as_ref(),
+        }
+        .text();
+        assert!(
+            report.ends_with(&format!("\n  System helper: {text}\n")),
+            "{report}"
+        );
+    }
 }
 
 /// The way of installation in the text: native, or Flatpak with its
@@ -818,6 +866,7 @@ fn report_names_the_installation() {
             dmi: &dmi,
             detection: &detection,
             info: &info,
+            helper: None,
         }
         .text()
     };
@@ -893,6 +942,7 @@ Sensors
   hwmon devices: none
   nct6683: not loaded
   Fan control: no profile
+  System helper: 0.3.0
 "
     );
 }

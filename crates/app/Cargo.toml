@@ -15,6 +15,7 @@ gtk.workspace = true
 adw.workspace = true
 gettext-rs.workspace = true
 libc.workspace = true
+zbus.workspace = true
 
 [build-dependencies]
 glib-build-tools.workspace = true

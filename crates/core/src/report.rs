@@ -9,6 +9,7 @@
 use std::fmt::Write;
 
 use crate::board::{Detection, Dmi, code_label};
+use crate::helper;
 use crate::system::{
     Disk, GraphicsCard, Installation, Manufacturer, MemoryModule, MemorySlot, ModuleOrigin,
     NetworkCard, SystemInfo, short_cpu_name,
@@ -22,6 +23,8 @@ pub struct Report<'a> {
     pub dmi: &'a Dmi,
     pub detection: &'a Detection,
     pub info: &'a SystemInfo,
+    /// The system helper; `None` before its first answer.
+    pub helper: Option<&'a helper::State>,
 }
 
 const UNKNOWN: &str = "unknown";
@@ -116,6 +119,7 @@ impl Report<'_> {
             (None, Some(_)) => "board device not found",
         };
         text.field("Fan control", Some(level));
+        text.field("System helper", self.helper.map(helper_text).as_deref());
         text.0
     }
 }
@@ -167,6 +171,18 @@ fn profile(detection: &Detection) -> String {
             format!("none, the profiles for MS-{code} are for other models (generic mode)")
         }
         Detection::Generic => "none (generic mode)".to_owned(),
+    }
+}
+
+/// The version of the helper, or why it has none.
+fn helper_text(state: &helper::State) -> String {
+    match state {
+        helper::State::NotInstalled => "not installed".to_owned(),
+        helper::State::NoPermission => "no permission".to_owned(),
+        helper::State::NoResponse => "does not respond".to_owned(),
+        helper::State::Older { version } => format!("{version}, older than Baseboard"),
+        helper::State::OtherProfile { version } => format!("{version}, another board profile"),
+        helper::State::Working { version } => version.clone(),
     }
 }
 

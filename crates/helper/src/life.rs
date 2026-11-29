@@ -7,9 +7,9 @@ use std::pin::Pin;
 use std::task::{Context, Waker};
 use std::time::{Duration, Instant};
 
+use baseboard_core::helper::NAME;
 use zbus::Connection;
 
-use crate::service;
 use crate::watchdog::Watchdog;
 
 /// For calls that came in just before the name was released: they were
@@ -34,8 +34,8 @@ pub fn run(connection: Connection, idle: Duration, tick: Duration, watchdog: &Wa
         return;
     }
     // The bus sends later calls to a new process.
-    if let Err(error) = zbus::block_on(connection.release_name(service::NAME)) {
-        eprintln!("cannot release {}: {error}", service::NAME);
+    if let Err(error) = zbus::block_on(connection.release_name(NAME)) {
+        eprintln!("cannot release {NAME}: {error}");
     }
     std::thread::sleep(SETTLE);
     zbus::block_on(connection.graceful_shutdown());

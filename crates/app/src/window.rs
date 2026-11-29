@@ -15,6 +15,7 @@ use gtk::{gio, glib};
 
 use crate::config;
 use crate::fans::FansPage;
+use crate::helper;
 use crate::layout;
 use crate::overview::OverviewPage;
 use crate::preferences::{self, DialogSetup};
@@ -107,6 +108,8 @@ mod imp {
         pub labels_file: RefCell<Option<PathBuf>>,
         /// The sensor reader of the Overview and Fans pages.
         pub worker: RefCell<Option<Worker>>,
+        /// Asks the system helper what it is.
+        pub helper: RefCell<Option<helper::Client>>,
         /// What the reader was last told to read of the fan channels.
         pub fan_reads: Cell<Option<FanReads>>,
         /// What the reader was last told to read while the window is not
@@ -427,6 +430,35 @@ impl BaseboardWindow {
         self.update_reading();
     }
 
+    /// Asks the system helper about itself from now on. `digest` is the
+    /// SHA-256 of the app's own profile file.
+    pub fn start_helper(&self, digest: String) {
+        let window = glib::SendWeakRef::from(self.downgrade());
+        let client = helper::Client::start(digest, move |state| {
+            let window = window.clone();
+            glib::idle_add_once(move || {
+                if let Some(window) = window.upgrade() {
+                    window.imp().system.set_helper(state);
+                }
+            });
+        });
+        self.imp().helper.replace(Some(client));
+        self.ask_helper();
+    }
+
+    /// Asks the system helper when its state is shown: on the Fans page and
+    /// on the System page. To confirm (docs/PROJEKT.md §3.5.4): the System
+    /// page, not only its "Diagnostics", because the copied information has
+    /// the helper's version too.
+    fn ask_helper(&self) {
+        if self.page() == Page::Overview {
+            return;
+        }
+        if let Some(helper) = self.imp().helper.borrow().as_ref() {
+            helper.ask();
+        }
+    }
+
     /// Debug builds: the page shown and the subpage over it, if any.
     #[cfg(debug_assertions)]
     pub fn shown(&self) -> (Option<gtk::Widget>, Option<adw::NavigationPage>) {
@@ -506,6 +538,7 @@ impl BaseboardWindow {
         imp.copy_button.set_visible(page == Page::System);
         imp.system
             .set_active(page == Page::System && self.running(), true);
+        self.ask_helper();
         self.update_reading();
     }
 

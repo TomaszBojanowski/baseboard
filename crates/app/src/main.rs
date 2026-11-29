@@ -14,6 +14,7 @@ mod fan_chart;
 mod fans;
 #[cfg(test)]
 mod gtk_test;
+mod helper;
 mod history_chart;
 mod i18n;
 mod layout;

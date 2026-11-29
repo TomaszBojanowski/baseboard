@@ -14,6 +14,7 @@
         "--socket=fallback-x11",
         "--device=dri",
         "--filesystem=/run/udev:ro",
+        "--system-talk-name=me.bojanowski.Baseboard.Helper",
         "--env=SENSORS_SYSFS_ROOT=/sys"
     ],
     "build-options": {
