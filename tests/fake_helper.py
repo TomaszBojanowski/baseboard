@@ -8,7 +8,8 @@
 #
 # sys1 and sys2 can be set. To set 100 % is an emergency, which can be
 # cleared at once; to set 99 % is refused by the controller, and 98 % by
-# polkit. SetAuto of sys2 is another program's change.
+# polkit. Another program gets in between at 97 %, which the driver refuses
+# too, and after SetAuto of sys2.
 #
 # Usage: fake_helper.py TREE PROFILE (on the bus of
 # DBUS_SYSTEM_BUS_ADDRESS); prints "ready" once it has its name.
@@ -135,9 +136,9 @@ class Helper(dbus.service.Object):
         duty = int(duty)
         if duty == 249:
             raise error("NotAuthorized")
-        if duty == 252:
+        if duty in (247, 252):
             self.give_back(key)
-            self.lost[key] = "driver-error"
+            self.lost[key] = "external-change" if duty == 247 else "driver-error"
             self.changed(key)
             raise error("DriverRejected")
         self.lost.pop(key, None)

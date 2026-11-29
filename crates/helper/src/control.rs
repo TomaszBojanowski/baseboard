@@ -359,20 +359,39 @@ impl Control {
     pub fn set_manual(&mut self, key: &str, duty: u8, now: Instant) -> Result<u8, Refusal> {
         self.look();
         let target = self.check_manual(key, duty)?;
+        // Another program's change is over with this one, also when it
+        // fails: the app tells by it why (§3.5.3).
+        let external = matches!(self.lost.get(key), Some((Lost::ExternalChange, _)));
+        if external {
+            self.lost.remove(key);
+        }
+        let done = self.go_for(key, target, now);
+        match &done {
+            Ok(()) => {
+                eprintln!("{key}: manual mode, {target} of 255");
+                self.lost.remove(key);
+                self.events.push(Event::Changed(key.to_owned()));
+            }
+            Err(_) if external && !self.lost.contains_key(key) => {
+                self.events.push(Event::Changed(key.to_owned()));
+            }
+            Err(_) => {}
+        }
+        done.map(|()| target)
+    }
+
+    /// The channel on its way to `target`, taken from the board or not yet.
+    fn go_for(&mut self, key: &str, target: u8, now: Instant) -> Result<(), Refusal> {
         let mut device = self.find_device().ok_or(AWAY)?;
         match self.claims.iter_mut().find(|claim| claim.key == key) {
             Some(Claim {
                 hold: Some(hold), ..
             }) => {
                 hold.target = target;
-                self.advance(&mut device, key, now)?;
+                self.advance(&mut device, key, now)
             }
-            _ => self.take(&mut device, key, target, now)?,
+            _ => self.take(&mut device, key, target, now),
         }
-        eprintln!("{key}: manual mode, {target} of 255");
-        self.lost.remove(key);
-        self.events.push(Event::Changed(key.to_owned()));
-        Ok(target)
     }
 
     /// `SetAuto`: also for a channel that another program has in manual

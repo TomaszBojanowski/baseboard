@@ -536,6 +536,24 @@ impl Tour {
         self.choose_mode("manual");
         let again = || self.mode_is("manual") && !self.says(&rejected);
         self.until("manual mode without the notice", again).await;
+
+        self.move_slider(97.0);
+        let other = gettext("Another program changed this fan");
+        let taken = || self.mode_is("auto") && self.says(&other);
+        self.until("another program's change is said when it is refused", taken)
+            .await;
+        pause(300).await;
+        self.check(
+            self.says(&other) && !self.says(&rejected),
+            "it is not the controller that refused",
+        );
+        self.check(
+            self.button(&gettext("Try Again")).is_none(),
+            "nothing to try again over another program's change",
+        );
+        self.choose_mode("manual");
+        let again = || self.mode_is("manual") && !self.says(&other);
+        self.until("manual mode after another program", again).await;
         self.press(&gettext("Restore Automatic BIOS")).await;
         self.until("the banner takes everything back", || {
             let banners = self.mapped::<adw::Banner>();
@@ -548,7 +566,6 @@ impl Tour {
         let manual = || self.mode_is("manual");
         self.until("another fan in manual mode", manual).await;
         self.choose_mode("auto");
-        let other = gettext("Another program changed this fan");
         let said = || self.says(&other);
         self.until("another program's change is said", said).await;
         pause(300).await;

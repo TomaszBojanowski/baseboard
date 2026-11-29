@@ -315,6 +315,45 @@ fn busy_is_another_program() {
     assert!(bench.claimed().is_empty());
 }
 
+/// Another program's change is over once the channel is set again, also
+/// when that is refused: the app tells the two by it (§3.5.3).
+#[test]
+fn set_again_after_another_program() {
+    let mut bench = Bench::new("set_again_after_another_program");
+    bench.settled("sys1", 120);
+    bench.channel(SYS1, |c| c.mode = Some(Mode::Auto));
+    bench.step();
+    bench.events();
+    for attribute in [Attribute::Mode, Attribute::Duty] {
+        bench.channel(SYS1, |c| c.failing_writes = vec![(attribute, EIO)]);
+        let refusal = bench.set("sys1", 120);
+        assert!(
+            matches!(refusal, Err(Refusal::DriverRejected(_))),
+            "{refusal:?}"
+        );
+        assert_eq!(bench.state("sys1").lost, None, "{attribute:?}");
+        assert_eq!(bench.events(), ["sys1 changed"]);
+
+        bench.channel(SYS1, |c| c.failing_writes = vec![(attribute, EBUSY)]);
+        let refusal = bench.set("sys1", 130);
+        assert!(
+            matches!(refusal, Err(Refusal::DriverRejected(_))),
+            "{refusal:?}"
+        );
+        assert_eq!(bench.state("sys1").lost, Some((Lost::ExternalChange, 130)));
+        assert_eq!(bench.events(), sys1_lost("external-change"));
+    }
+    // Any other loss stays until it is set.
+    let mut bench = Bench::new("set_again_after_another_program");
+    bench.settled("sys1", 120);
+    bench.channel(SYS1, |c| c.failing_writes = vec![(Attribute::Duty, EIO)]);
+    assert!(bench.set("sys1", 130).is_err());
+    bench.events();
+    assert!(bench.set("sys1", 140).is_err());
+    assert_eq!(bench.state("sys1").lost, Some((Lost::DriverError, 130)));
+    assert!(bench.events().is_empty());
+}
+
 /// A later write that fails: back to automatic, and the control is lost.
 #[test]
 fn write_errors_later() {

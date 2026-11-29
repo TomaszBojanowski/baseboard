@@ -464,21 +464,24 @@ pub enum FanNotice {
     Stopped(Lost),
 }
 
-/// `failed` is the duty cycle of a change that the helper refused.
+/// `failed` is the duty cycle of a change that the helper refused. It has
+/// one error for a controller that refuses and for another program that got
+/// in between; what it says of the channel tells them apart (§3.5.3).
 pub fn fan_notice(state: Option<&ChannelState>, failed: Option<u8>) -> Option<FanNotice> {
-    if let Some(duty) = failed {
-        return Some(FanNotice::Rejected(duty));
-    }
-    let state = state?;
-    let duty = state.last_target.unwrap_or_default();
-    match state.lost? {
-        Lost::DriverError | Lost::ReadBackFailed => Some(FanNotice::Rejected(duty)),
-        Lost::ExternalChange => Some(FanNotice::OtherProgram),
-        lost @ (Lost::DriverReloaded | Lost::SpeedError | Lost::Stall) => {
+    let last_target = state.and_then(|state| state.last_target);
+    match (state.and_then(|state| state.lost), failed) {
+        (Some(Lost::ExternalChange), _) => Some(FanNotice::OtherProgram),
+        (_, Some(duty)) => Some(FanNotice::Rejected(duty)),
+        (Some(Lost::DriverError | Lost::ReadBackFailed), None) => {
+            Some(FanNotice::Rejected(last_target.unwrap_or_default()))
+        }
+        (Some(lost @ (Lost::DriverReloaded | Lost::SpeedError | Lost::Stall)), None) => {
             Some(FanNotice::Stopped(lost))
         }
-        // The bar above the list says these.
-        Lost::SensorError | Lost::EmergencyOverridden | Lost::ResumeFailed => None,
+        // The bar above the list says these losses.
+        (None | Some(Lost::SensorError | Lost::EmergencyOverridden | Lost::ResumeFailed), None) => {
+            None
+        }
     }
 }
 
@@ -861,6 +864,16 @@ mod tests {
         ] {
             let state = lost("sys1", reason);
             assert_eq!(fan_notice(Some(&state), None), notice, "{reason:?}");
+            // A change that was refused, too.
+            let refused = match reason {
+                Lost::ExternalChange => FanNotice::OtherProgram,
+                _ => FanNotice::Rejected(80),
+            };
+            assert_eq!(
+                fan_notice(Some(&state), Some(80)),
+                Some(refused),
+                "{reason:?}"
+            );
         }
     }
 

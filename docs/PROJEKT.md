@@ -237,7 +237,7 @@ Przełącznik trybu aplikacja pokazuje tylko przy `controllable` i pustym `read-
 | `target` | `y` | wypełnienie docelowe; jest tylko przy `controlled` |
 | `emergency` | `b` (D100) | kanał na 100 % z powodu blokady; „Pełne obroty” w wierszu (A4.5) |
 | `curve-modified` | `b` | krzywa inna niż pierwotna; w 0.3.0 zawsze fałsz |
-| `lost` | `s` (D100) | powód ostatniego `ControlLost` w tym uruchomieniu pomocnika, pusty po kolejnym udanym `SetManual` albo `SetAuto` |
+| `lost` | `s` (D100) | powód ostatniego `ControlLost` w tym uruchomieniu pomocnika, pusty po kolejnym udanym `SetManual` albo `SetAuto`. `external-change` znika już wtedy, gdy pomocnik zaczyna wykonywać następne `SetManual`, także nieudane (wtedy z `ChannelChanged`), więc `external-change` po odmowie znaczy zawsze świeżą cudzą zmianę |
 | `last-target` | `y` (D100) | wypełnienie docelowe sprzed `ControlLost`; jest tylko z `lost`. Używa go „Ustaw ponownie” (A4.8), zwykłym `SetManual` |
 
 **Przebieg `SetManual`:**
@@ -269,12 +269,12 @@ Błąd zapisu w kroku 5 albo 6 pierwszego przejęcia: powrót do automatu, wpis 
 | `UnknownChannel` | klucza nie ma w profilu pomocnika | bez zmian | jak `NotSupported`; to różnica profili (§3.5.8) |
 | `InvalidArgument` | argument spoza reguł (B6, B7) | bez zmian | A3.8 bez zdania o automacie; interfejs takiego wywołania nie robi |
 | `EmergencyActive` | `SetManual`, `SetAuto` i `SetAllAuto` w czasie blokady (D103); za wcześnie na `AcknowledgeEmergency` | bez zmian | A4.5 |
-| `DriverRejected` | kontroler nie przyjął zapisu (`-EIO`; przy krzywej pomocnik wie to dopiero po ponownym odczycie, B17) albo kanał zmienił inny program (`-EBUSY`, akapity niżej) | po odrzuceniu: automat (pomocnik go przywraca); po zmianie przez inny program: akapity niżej | A3.8; przy krzywej (0.4.0) A6.3, a gdy zmienił ją inny program, A3.9 |
+| `DriverRejected` | kontroler nie przyjął zapisu (`-EIO`; przy krzywej pomocnik wie to dopiero po ponownym odczycie, B17) albo kanał zmienił inny program (`-EBUSY`, akapity niżej) | po odrzuceniu: automat (pomocnik go przywraca); po zmianie przez inny program: akapity niżej | po odrzuceniu A3.8, przy krzywej (0.4.0) A6.3; po zmianie przez inny program A3.9, bez „Spróbuj ponownie” (aplikacja rozpoznaje ją po `external-change` w stanie kanału, nie po błędzie) |
 | `Timeout` | `-ETIMEDOUT`: EC nie odpowiedział na uzgadnianie | automat | A3.8 |
 | `Stopping` | pomocnik postanowił się zakończyć i nic nie zrobił (D129) | bez zmian | nic: aplikacja powtarza wywołanie raz, co uruchamia pomocnika (krok 12) |
 | `HardwareError` | pozostałe błędy zapisu, `-EINVAL`, brak pliku, nieudany zapis `claimed`, niezgodny odczyt trybu, nieudany powrót do automatu | automat, a gdy powrót się nie udał, kanał zostaje w `claimed` i pomocnik próbuje co krok | A3.8; zdanie „jest w automacie” tylko wtedy, gdy potwierdza je odczyt |
 
-`-EBUSY` przy zapisie `pwmN` znaczy, że kanał nie jest już w trybie ręcznym, więc to cudza zmiana: kanał nie jest nadpisywany, `DriverRejected` i `ControlLost: external-change`. W czasie blokady, na kanale z `emergency`, to przegrana runda (D117). Metody spoza `ApiVersion` pomocnika kończą się standardowym `UnknownMethod`; aplikacja ich nie wywołuje.
+`-EBUSY` przy zapisie `pwmN` znaczy, że kanał nie jest już w trybie ręcznym, więc to cudza zmiana: kanał nie jest nadpisywany, `DriverRejected` i `ControlLost: external-change`, a aplikacja pokazuje A3.9. W czasie blokady, na kanale z `emergency`, to przegrana runda (D117). Metody spoza `ApiVersion` pomocnika kończą się standardowym `UnknownMethod`; aplikacja ich nie wywołuje.
 
 `-EBUSY` przy zapisie punktu krzywej (0.4.0, D140) znaczy, że krzywa w kontrolerze została zmieniona z zewnątrz i przestała spełniać warunki sterownika. Krzywa nie jest wtedy nadpisywana, wywołujący dostaje `DriverRejected` z odczytaną krzywą i przychodzi `ControlLost: external-change`; stan kanału według B17. Zwraca go tylko sterownik z łatką 8 (w `hwmon-next` od 2026-11-29, w wydanych jądrach jeszcze nie); sterownik bez niej zwraca w tym samym przypadku `-EIO`, tak jak przy odrzuceniu przez kontroler. Pomocnik musi działać na obu, więc po `-EIO` z zapisu punktu najpierw czyta krzywą z EC, a dopiero z odczytu wynika, która przyczyna zaszła (B17).
 
@@ -769,7 +769,7 @@ Wygląd według zaakceptowanych makiet (D45; układ strony od 0.2.0 według D62)
 - **Kanał w trybie ręcznym:** zapis krzywej nie zmienia wypełnienia. „Zastosuj” ustawia więc także automat (`activate`), o czym edytor mówi przed zapisem.
 - **Baner (AdwBanner)** „Zmiany działają także po zamknięciu aplikacji, do restartu komputera” (D4) z przyciskiem „Przywróć automat BIOS” (`SetAllAuto`: krzywe pierwotne i automat na wszystkich kanałach zmienionych przez Baseboard). To jedyny komunikat o czasie działania zmian. Kiedy jest widoczny: §5.5.3; widać go także na podstronie krzywej. Pasek nagłówka nie ma osobnego przycisku.
 - **Pompa ze sterowaniem:** stałe ostrzeżenie przy pompie, że nie może się zatrzymać, także w krzywej (B6). Pompa bez sprawdzonego zapisu (D52) nie dostaje przełącznika; informacja o niesprawdzonym złączu (`verified = false`) stoi na stronie „Szczegóły krzywej”, w grupie „Złącze” (D62).
-- **Błędy sterownika:** `DriverRejected` → „Kontroler płyty nie przyjął ustawień” (w edytorze: obowiązuje poprzednia krzywa, zmiany zostają w edytorze), z odczytaną krzywą; w edytorze po `ControlLost: external-change` zamiast tego „Inny program zmienił ten wentylator” (M2.4, D140); `Timeout` → „Kontroler płyty nie odpowiedział.” Bez kodów błędów w interfejsie; szczegóły w dzienniku (B15).
+- **Błędy sterownika:** `DriverRejected` → „Kontroler płyty nie przyjął ustawienia”, w edytorze „… ustawień” (obowiązuje poprzednia krzywa, zmiany zostają w edytorze), z odczytaną krzywą; po `ControlLost: external-change` zamiast tego „Inny program zmienił ten wentylator”, bez „Spróbuj ponownie” (§3.5.3; w edytorze M2.4, D140); `Timeout` → „Kontroler płyty nie odpowiedział.” Bez kodów błędów w interfejsie; szczegóły w dzienniku (B15).
 - **Bez powtórzeń:** na jednym ekranie żaden tekst nie powtarza informacji z innego miejsca tego ekranu (D45).
 
 ### 5.6 Aktualizacja BIOS-u (M5, na stronie System)
