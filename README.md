@@ -142,6 +142,38 @@ meson test -C build
 meson devenv -C build ./crates/app/baseboard
 ```
 
+Two Meson options say what is built, both on by default: `app` and `helper`. `-Dhelper=false` builds the app alone and `-Dapp=false` the system helper alone, without GTK and libadwaita.
+
+### System helper
+
+`baseboard-helper` is the system service that will set fan speeds. It is in development, in no release yet, and today it only reads: the fan channels of the board and their state. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
+
+```sh
+meson setup build/helper -Dapp=false --prefix=/usr --buildtype=release
+meson compile -C build/helper
+sudo meson install -C build/helper --no-rebuild
+sudo systemctl daemon-reload
+sudo systemctl reload dbus.service
+```
+
+Nothing runs after that: the first call over D-Bus starts the helper, and after 30 seconds without a call it ends.
+
+```sh
+busctl --system introspect me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1
+busctl --system call me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1 GetChannels
+busctl --system call me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1 GetState
+```
+
+To remove it completely, with the same build directory:
+
+```sh
+sudo systemctl stop baseboard-helper.service
+sudo ninja -C build/helper uninstall
+sudo systemctl daemon-reload
+sudo systemctl reload dbus.service
+sudo rm -rf /run/baseboard
+```
+
 ### Flatpak
 
 The manifest is in `build-aux/flatpak/`. It uses the GNOME 51 runtime and builds libsensors from lm-sensors. The Rust dependencies come from `cargo-sources.json`, so Cargo does not need the network during the build. After a change of `Cargo.lock`, generate that file again with `flatpak-cargo-generator.py` from [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools).

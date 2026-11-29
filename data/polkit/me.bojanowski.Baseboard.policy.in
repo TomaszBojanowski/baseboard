@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<policyconfig>
+  <vendor>Baseboard</vendor>
+  <vendor_url>https://baseboard.bojanowski.me</vendor_url>
+  <icon_name>me.bojanowski.Baseboard</icon_name>
+
+  <action id="me.bojanowski.Baseboard.fans.control">
+    <description>Set fan speeds</description>
+    <message>Authentication is required to set fan speeds</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <!-- The safe direction: no password in the session in use. -->
+  <action id="me.bojanowski.Baseboard.fans.restore-auto">
+    <description>Return fans to Automatic BIOS</description>
+    <message>Authentication is required to return fans to Automatic BIOS</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

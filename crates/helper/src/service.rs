@@ -59,7 +59,8 @@ impl Fans {
         self.board.level().as_str()
     }
 
-    // Nothing here sets manual mode, so there is nothing to lock.
+    // Nothing here sets manual mode, so there is nothing to lock. To
+    // confirm (§3.5.9): no PropertiesChanged while nothing can lock.
     #[zbus(property(emits_changed_signal = "false"))]
     fn emergency(&self) -> bool {
         false

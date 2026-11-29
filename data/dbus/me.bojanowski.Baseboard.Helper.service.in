@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[D-BUS Service]
+Name=me.bojanowski.Baseboard.Helper
+Exec=@libexecdir@/baseboard-helper
+User=root
+SystemdService=baseboard-helper.service

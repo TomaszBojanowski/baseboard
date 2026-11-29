@@ -12,6 +12,13 @@ gnome = import('gnome')
 fs = import('fs')
 
 app_id = 'me.bojanowski.Baseboard'
+helper_name = app_id + '.Helper'
+
+with_app = get_option('app')
+with_helper = get_option('helper')
+if not with_app and not with_helper
+  error('the options app and helper are both off: nothing to build')
+endif
 
 # One version everywhere (D43): the workspace in Cargo.toml (the app's own
 # version, shown in About) and the newest release in the metainfo must say
@@ -25,22 +32,26 @@ if releases.length() < 2 or releases[1].split('"')[0] != version
   error('metainfo: the newest <release> is not @0@'.format(version))
 endif
 
-# GNOME 50 is the minimum.
-gtk_dep = dependency('gtk4', version: '>= 4.22')
-adw_dep = dependency('libadwaita-1', version: '>= 1.9')
-
 cargo = find_program('cargo')
-# Used by build.rs to build the resource bundle.
-find_program('glib-compile-resources')
+if with_app
+  # GNOME 50 is the minimum.
+  gtk_dep = dependency('gtk4', version: '>= 4.22')
+  adw_dep = dependency('libadwaita-1', version: '>= 1.9')
+  # Used by build.rs to build the resource bundle.
+  find_program('glib-compile-resources')
+endif
 
 prefix = get_option('prefix')
 bindir = prefix / get_option('bindir')
 datadir = prefix / get_option('datadir')
+libexecdir = prefix / get_option('libexecdir')
 localedir = prefix / get_option('localedir')
 
 subdir('data')
-subdir('po')
-subdir('crates/app')
+if with_app
+  subdir('po')
+endif
+subdir('crates')
 
 # Checks of the source tree (docs/PROJEKT.md §8): every public item of
 # core is used or planned (Z3), resources and styles have no orphans (Z6),
@@ -52,23 +63,23 @@ foreach check : ['core_api', 'resources', 'work_status']
   )
 endforeach
 
-# `meson devenv -C build ./crates/app/baseboard` runs the app without
-# installing it, with the settings schema and the translations of the build
-# directory and the board profiles of the source tree.
-devenv = environment()
-devenv.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
-devenv.set('BASEBOARD_LOCALEDIR', meson.project_build_root() / 'po')
-devenv.set('BASEBOARD_BOARDS_DIR', meson.project_source_root() / 'data' / 'boards')
-meson.add_devenv(devenv)
+if with_app
+  # `meson devenv -C build ./crates/app/baseboard` runs the app without
+  # installing it, with the settings schema and the translations of the
+  # build directory and the board profiles of the source tree.
+  devenv = environment()
+  devenv.set('GSETTINGS_SCHEMA_DIR', meson.project_build_root() / 'data')
+  devenv.set('BASEBOARD_LOCALEDIR', meson.project_build_root() / 'po')
+  devenv.set('BASEBOARD_BOARDS_DIR', meson.project_source_root() / 'data' / 'boards')
+  meson.add_devenv(devenv)
 
-gnome.post_install(
-  glib_compile_schemas: true,
-  gtk_update_icon_cache: true,
-  update_desktop_database: true,
-)
+  gnome.post_install(
+    glib_compile_schemas: true,
+    gtk_update_icon_cache: true,
+    update_desktop_database: true,
+  )
 
-summary({
-  'Application ID': app_id,
-  'GTK': gtk_dep.version(),
-  'libadwaita': adw_dep.version(),
-})
+  summary({'GTK': gtk_dep.version(), 'libadwaita': adw_dep.version()})
+endif
+
+summary({'Application ID': app_id, 'App': with_app, 'Helper': with_helper}, bool_yn: true)

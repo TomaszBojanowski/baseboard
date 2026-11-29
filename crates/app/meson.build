@@ -1,23 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-cargo_options = [
-  '--manifest-path', meson.project_source_root() / 'Cargo.toml',
-  '--target-dir', meson.project_build_root() / 'cargo',
-]
-
-if get_option('buildtype') == 'release'
-  rust_target = 'release'
-  cargo_build_options = cargo_options + ['--release']
-else
-  rust_target = 'debug'
-  cargo_build_options = cargo_options
-endif
-
-cargo_env = [
-  'BASEBOARD_LOCALEDIR=' + localedir,
-  'BASEBOARD_PKGDATADIR=' + datadir / 'baseboard',
-]
-
 app = custom_target(
   'cargo-build',
   build_by_default: true,
@@ -32,16 +14,6 @@ app = custom_target(
     '&&',
     'cp', meson.project_build_root() / 'cargo' / rust_target / 'baseboard', '@OUTPUT@',
   ],
-)
-
-# No test is skipped silently: a missing tool, library or display fails
-# (docs/PROJEKT.md §8, Z12).
-test(
-  'cargo-test',
-  cargo,
-  args: ['test', cargo_build_options, '--workspace'],
-  env: cargo_env + ['BASEBOARD_TESTS_STRICT=1'],
-  timeout: 600,
 )
 
 # The tour of every page and subpage on an invisible X server

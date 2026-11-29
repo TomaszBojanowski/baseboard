@@ -377,6 +377,13 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - **Źródło temperatury (M2c):** bez `SetEcSource`.
 - **Krzywa programowa (D10), wznawianie trybu ręcznego po awarii albo restarcie (D4, D91), telemetria (§3.3), zmiana progów awaryjnych przez aplikację (§4):** nie ma i nie będzie w tym interfejsie.
 
+**Założenia kroku 7 do potwierdzenia przez właściciela** (pomocnik tylko czyta):
+- `DriverLevel`, `Emergency` i `EmergencyReason` nie mają jeszcze `PropertiesChanged` (w introspekcji `false`): przed krokiem 11 nic się nie może zablokować, a poziom sterownika pomocnik czyta przy każdym pytaniu. Sygnałów też nie ma.
+- `GetState` czyta tylko tryb i wypełnienie; `target`, `last-target` i powód w `lost` przyjdą z trybem ręcznym (kroki 10 i 11).
+- Jednostka nie ma `ExecStopPost`, a pomocnik nie przyjmuje `--restore-auto` ani `--restore-all` (krok 10). Ma za to `ProtectKernelTunables=yes`, czyli `/sys` tylko do odczytu; krok 10 musi to zwęzić do katalogu urządzenia hwmon (§3.3).
+- `WATCHDOG=1` wysyła pętla, która czeka na bezczynność, co sekundę.
+- SHA-256 profilu liczy własny kod w `core` (§3.3), bez nowej zależności.
+
 ### 3.6 Planowana struktura repozytorium
 
 ```
@@ -387,8 +394,8 @@ LICENSE                     GPL-3.0
 Cargo.toml, Cargo.lock      workspace, linty (§8) i zablokowane wersje zależności
 clippy.toml                 próg długości funkcji (§8)
 meson.build
-meson.options               gdy dojdą opcje
-crates/
+meson.options               opcje app i helper: co zbudować, obie domyślnie włączone (D121)
+crates/                     meson.build: opcje cargo i test całości wspólne dla obu programów
   core/                     profile płyt, model czujników, typy D-Bus, walidacja (wspólna dla aplikacji i pomocnika)
   app/                      aplikacja (binarka baseboard): build.rs (pakiet zasobów), meson.build,
                             src/ z plikami .ui, style.css, baseboard.gresource.xml i icons/ (ikony wewnętrzne)
@@ -946,7 +953,7 @@ Domyślna krzywa CPU z BIOS-u łamie minimum B5. Krzywą pierwotną aplikacja pr
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 250 słów, bez przebiegu prac, który jest w historii gita):
 - **Wydane:** 0.1.0 (M1; Flatpak w repozytorium flatpak.bojanowski.me; strona projektu); 0.2.0 (2026-11-14, M2a, D70; tag `v0.2.0` na `975456a`); 0.2.1 (2026-11-16, zakres D76, D77–D79; tag `v0.2.1` na `218a403`, w repozytorium Flatpak `5c4a220`); 0.2.2 (2026-11-27): podpisany tag `v0.2.2` na `befdcbe`, wydanie na GitHubie z pakietem `.flatpak` (SHA-256 `a1e6fbcf1d3fb843ca32d963714464136caa0da9ac5126ec0e37560d5917567a`), w repozytorium Flatpak commit `3d54e69` (Baseboard `43785b2eedc1`, opis repozytorium ogólny, D71). W nim wykresy historii w jednej skali 0–100 °C z limitem części, rosnące z oknem, procesor AMD bez przerw po ukryciu okna (D80, D81), zakres obrotów na kafelku w jednym wierszu (D82), nowe zrzuty (D83); pomiar CPU spełnia D29 (0,29–0,40 %).
-- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Opis interfejsu D-Bus pomocnika gotowy (§3.5, D99–D118). Następne: krok 7, potem 8 i 9; wygląd według D87–D95.
+- **W toku:** awarie `tour` w CI (ślad stosu w przebiegu 44180809727, krok „Test log”) to wyścig w pamięci podręcznej ikon GTK 4.24.1 (zgłoszenie GTK #8286), nie błąd Baseboard; nie blokuje 0.3.0. CI ponawia raz scenariusz z tym podpisem, z ostrzeżeniem (§8); aplikacja ustawia ikony tylko przy zmianie (§5). Krok 7 w kodzie: pomocnik tylko do odczytu; instalacja i `busctl` u właściciela, `cargo-sources.json` czeka na generator (§10.7). Następne: 8, 9.
 - **Otwarte na 0.3.0:** pomocnik `baseboard-helper` (COPR) i tryb ręczny, CPU_FAN1 tylko do odczytu (D85); polskie powody błędów libsensors (D76, D95); nowe zrzuty z kompozytorem (D75).
 - **Później:** znak towarowy w bazach (D1, D79); `fans::driver::read` bez użytkownika poza testami (`tests/core-api-exceptions.txt`); `cargo deny` przy zgłoszeniu na Flathub (F3); edytor krzywych (0.4.0), M2c (łatka 5 w `hwmon-next` od 2026-11-28, czeka dowód sprzętowy), M3–M5.
 
@@ -1475,7 +1482,7 @@ Bez zmian w kodzie: własne nazwy (D22) leżą w `$XDG_DATA_HOME` piaskownicy, c
 | Pakiet | Zawartość | Skąd |
 |---|---|---|
 | `me.bojanowski.Baseboard` (Flatpak) | aplikacja, profile płyt do nazw i odczytów | Flathub, lokalnie `flatpak-builder` |
-| `baseboard-helper` (pakiet systemowy) | pomocnik, jednostka systemd, aktywacja i polityka D-Bus, akcje polkit, profile płyt w `/usr/share/baseboard/boards`; od M3 reguła udev dla RGB | `meson install` z opcją budowania samego pomocnika, docelowo RPM w COPR |
+| `baseboard-helper` (pakiet systemowy) | pomocnik, jednostka systemd, aktywacja i polityka D-Bus, akcje polkit, profile płyt w `/usr/share/baseboard/boards`; od M3 reguła udev dla RGB | `meson install` z `-Dapp=false` (sam pomocnik, D121), docelowo RPM w COPR |
 
 Pakietu RPM z samą aplikacją świadomie nie ma, a gdyby był kiedyś potrzebny, będzie to nowa decyzja (D97).
 
@@ -1488,7 +1495,9 @@ Pakietu RPM z samą aplikacją świadomie nie ma, a gdyby był kiedyś potrzebny
 ### 10.5 Instalacja natywna
 
 1. M1: `meson setup build --prefix=…` i `meson install`. Do testów wystarczy prefiks w katalogu domowym.
-2. Od M2b: `packaging/rpm/baseboard-helper.spec`, osobny, bez aplikacji (pomocnik, jednostka systemd, pliki D-Bus, akcje polkit, profile; D96), budowany lokalnie (`rpmbuild`, potem COPR). Pakiet źródłowy robi `packaging/rpm/srpm.sh` (w COPR przez `.copr/Makefile`): wersję bierze z `meson.build`, a zależności Rust samego pomocnika dołącza przez `cargo vendor`, żeby budowanie działało bez sieci. Przy aktualizacji pakiet uruchamia pomocnika ponownie, a przy odinstalowaniu (nie przy aktualizacji) zatrzymuje go i woła `baseboard-helper --restore-all`: krzywe pierwotne i automat na kanałach zmienionych przez Baseboard (D50). Gdy `--restore-all` się nie uda, pakiet i tak się usuwa, a na stderr zostaje komunikat (D96). Pomocnik instalowany przez `meson install` wymaga prefiksu `/usr` (polkit czyta akcje tylko z `/usr/share/polkit-1/actions`); meson nie ma skryptów odinstalowania, więc README podaje `baseboard-helper --restore-all` przed `ninja uninstall`.
+2. Od M2b: `packaging/rpm/baseboard-helper.spec`, osobny, bez aplikacji (pomocnik, jednostka systemd, pliki D-Bus, akcje polkit, profile; D96), budowany lokalnie (`rpmbuild`, potem COPR). Pakiet źródłowy robi `packaging/rpm/srpm.sh` (w COPR przez `.copr/Makefile`): wersję bierze z `meson.build`, a zależności Rust samego pomocnika dołącza przez `cargo vendor`, żeby budowanie działało bez sieci. Przy aktualizacji pakiet uruchamia pomocnika ponownie, a przy odinstalowaniu (nie przy aktualizacji) zatrzymuje go i woła `baseboard-helper --restore-all`: krzywe pierwotne i automat na kanałach zmienionych przez Baseboard (D50). Gdy `--restore-all` się nie uda, pakiet i tak się usuwa, a na stderr zostaje komunikat (D96).
+
+   Instalacja natywna pomocnika (D121): `meson setup` z `-Dapp=false --prefix=/usr`, potem `meson install`. Prefiks musi być `/usr`, bo polkit czyta akcje tylko z `/usr/share/polkit-1/actions`. Meson nie ma skryptów odinstalowania, więc polecenia podaje README (D86): zatrzymanie usługi, od kroku 10 `baseboard-helper --restore-all`, `ninja uninstall` z tego samego katalogu buildu, przeładowanie systemd i magistrali, usunięcie `/run/baseboard`. Instalacja zostawia w systemie sześć plików (tabela niżej, bez aplikacji i reguły udev) i katalogi, których wcześniej nie było (`/usr/share/baseboard`, `/usr/share/baseboard/boards`); wszystkie są w dzienniku instalacji meson, więc `ninja uninstall` usuwa też puste katalogi. Poza dziennikiem zostaje: `/run/baseboard` (tworzy go systemd przy pierwszym starcie usługi, znika najpóźniej po restarcie), profil administratora w `/etc/baseboard/boards`, jeśli ktoś go tam włożył, wpisy w dzienniku systemd i pliki roota w katalogu buildu (`meson-logs/install-log.txt`).
 3. Od M3: reguła udev dla RGB w pakiecie `baseboard-helper`, żeby działała też z aplikacją z Flatpaka.
 
 | Ścieżka | Zawartość |

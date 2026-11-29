@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-23 22:15+0100\n"
+"POT-Creation-Date: 2026-11-27 18:36+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -348,6 +348,22 @@ msgid "Fan control, onboard RGB lighting and power profiles are not there yet."
 msgstr ""
 "Sterowania wentylatorami, podświetlenia RGB płyty i profili energii jeszcze "
 "nie ma."
+
+#: data/polkit/me.bojanowski.Baseboard.policy.in:11
+msgid "Set fan speeds"
+msgstr "Ustawianie obrotów wentylatorów"
+
+#: data/polkit/me.bojanowski.Baseboard.policy.in:12
+msgid "Authentication is required to set fan speeds"
+msgstr "Ustawienie obrotów wentylatorów wymaga uwierzytelnienia"
+
+#: data/polkit/me.bojanowski.Baseboard.policy.in:22
+msgid "Return fans to Automatic BIOS"
+msgstr "Przywracanie automatu BIOS"
+
+#: data/polkit/me.bojanowski.Baseboard.policy.in:23
+msgid "Authentication is required to return fans to Automatic BIOS"
+msgstr "Przywrócenie automatu BIOS wymaga uwierzytelnienia"
 
 #. Translators: a CPU fan was spinning and shows 0 rpm now, on the
 #. Overview, the Fans page and the System page.

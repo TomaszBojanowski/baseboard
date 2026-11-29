@@ -2,6 +2,7 @@
 data/me.bojanowski.Baseboard.desktop.in
 data/me.bojanowski.Baseboard.gschema.xml
 data/me.bojanowski.Baseboard.metainfo.xml.in
+data/polkit/me.bojanowski.Baseboard.policy.in
 crates/app/src/alert.rs
 crates/app/src/application.rs
 crates/app/src/fan_chart.rs

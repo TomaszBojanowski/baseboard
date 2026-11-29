@@ -127,6 +127,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D118 | 2026-11-29 | Blokada, gdy nie da się odczytać temperatury: osobny stan (A4.5d). Pasek mówi wprost, dlaczego blokady nie można zdjąć: „Nie można odczytać temperatury, więc nie da się tego zdjąć. Będzie można, gdy odczyt wróci, a procesor ostygnie. Ponowne uruchomienie komputera też usuwa blokadę.” (po angielsku „The temperature cannot be read, so this cannot be cleared. You can clear it when the reading comes back and the processor has cooled down. Restarting the computer also removes it.”). Przycisk „Zdejmij” zostaje nieaktywny z widocznym powodem; nigdy nie jest nieaktywny bez wyjaśnienia. Pomocnik podaje to polem `unreadable` w `EmergencyReason` | §3.5.3, §3.5.6, §5.5.3 |
 | D119 | 2026-11-29 | Zależności pomocnika przyjęte przez właściciela: `zbus` (usługa D-Bus) i `serde_json` (pliki w `/run/baseboard`, od kroku 10) | §3.3, §3.5.7 |
 | D120 | 2026-11-29 | Atrapa polkit w testach pomocnika to szablon `polkitd` z python-dbusmock; własnego zamiennika nie ma | §7 M2 (M2.8), §8 |
+| D121 | 2026-11-29 | Dwie opcje meson: `app` i `helper`, obie domyślnie włączone. Sam pomocnik to `-Dapp=false` (pakiet RPM), sama aplikacja `-Dhelper=false` (Flatpak) | §3.6, §10.4, §10.5 |
 
 ## Szczegóły decyzji
 

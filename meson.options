@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+option('app', type: 'boolean', value: true,
+  description: 'Build the app (GTK 4 and libadwaita)')
+option('helper', type: 'boolean', value: true,
+  description: 'Build the system helper, which needs the prefix /usr to run once installed')

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[Unit]
+Description=Baseboard system helper
+Documentation=https://baseboard.bojanowski.me
+
+# Started over D-Bus when the app needs it, so there is no [Install].
+[Service]
+Type=dbus
+BusName=me.bojanowski.Baseboard.Helper
+ExecStart=@libexecdir@/baseboard-helper
+NotifyAccess=main
+WatchdogSec=10
+TimeoutStopSec=10
+# /run/baseboard stays when the helper stops: it is for what has to outlive
+# the process, until the computer restarts.
+RuntimeDirectory=baseboard
+RuntimeDirectoryPreserve=yes
+UMask=0022
+
+# The helper runs as root, because the fan files belong to root, but with no
+# capability, and it only reads: ProtectKernelTunables keeps /sys read-only.
+# To confirm (docs/PROJEKT.md §3.5.9): no ExecStopPost, because there is
+# nothing to take back.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateIPC=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM

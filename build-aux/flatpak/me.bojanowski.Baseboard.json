@@ -45,7 +45,8 @@
             "name": "baseboard",
             "buildsystem": "meson",
             "config-opts": [
-                "--buildtype=release"
+                "--buildtype=release",
+                "-Dhelper=false"
             ],
             "build-options": {
                 "env": {
