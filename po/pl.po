@@ -633,7 +633,9 @@ msgstr "Otwórz wentylator systemowy, żeby ustawić jego obroty."
 
 #: crates/app/src/fans.rs:181
 msgid "Changes stay after you close Baseboard, until the computer restarts."
-msgstr "Zmiany działają także po zamknięciu aplikacji, do restartu komputera."
+msgstr ""
+"Zmiany pozostają po zamknięciu Baseboard, do ponownego uruchomienia "
+"komputera."
 
 #. Translators: a button; gives every fan back to the board.
 #: crates/app/src/fans.rs:184
@@ -962,7 +964,8 @@ msgstr "{fan} jest w automacie BIOS"
 
 #: crates/app/src/fans/helper_bar.rs:83
 msgid "After sleep, Baseboard could not restore its manual speed."
-msgstr "Po uśpieniu nie udało się przywrócić ustawionych obrotów."
+msgstr ""
+"Po uśpieniu Baseboard nie mógł przywrócić jego obrotów ustawionych ręcznie."
 
 #. Translators: a button; sets the last speed of a fan again.
 #: crates/app/src/fans/helper_bar.rs:86
@@ -1025,7 +1028,7 @@ msgstr ""
 
 #: crates/app/src/fans/helper_bar.rs:150
 msgid "Manual fans run at full speed"
-msgstr "Wentylatory ręczne na pełnych obrotach"
+msgstr "Wentylatory ręczne pracują na pełnych obrotach"
 
 #: crates/app/src/fans/helper_bar.rs:154
 msgid "Manual mode is locked"
