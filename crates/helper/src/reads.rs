@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use baseboard_core::fans::driver::ReadError;
 
-use crate::board::State;
+use crate::control::State;
 
 /// A missing attribute is how the driver is (EZ Conn has no mode), so the
 /// journal gets it once, until it is there. Every other failed read goes
@@ -68,6 +68,8 @@ mod tests {
             key: key.into(),
             mode: Some(mode),
             duty: Some(duty),
+            target: None,
+            lost: None,
         }
     }
 
@@ -100,9 +102,9 @@ mod tests {
         assert!(reads.journal(&good).is_empty());
         // Without the device there is no read.
         let none = State {
-            key: "sys1".into(),
             mode: None,
             duty: None,
+            ..state("sys1", Ok(Mode::Auto), Ok(0))
         };
         assert!(reads.journal(&[none]).is_empty());
     }

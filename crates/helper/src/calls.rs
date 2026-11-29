@@ -2,8 +2,8 @@
 
 //! The calls under way, and the decision to end (docs/PROJEKT.md §3.5.5).
 //! Both are behind one lock: once the helper has decided to end, no call
-//! begins any more, and while a call is under way it does not decide so on
-//! its own.
+//! begins any more, and while a call is under way or the supervision has
+//! work it does not decide so on its own.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -14,7 +14,9 @@ pub struct Calls(Arc<Mutex<Count>>);
 #[derive(Default)]
 struct Count {
     under_way: usize,
-    /// When the last one ended.
+    /// The supervision has something to do.
+    work: bool,
+    /// When the last call or the work ended.
     last: Option<Instant>,
     ending: bool,
 }
@@ -40,16 +42,27 @@ impl Calls {
         Ok(Call(self.clone()))
     }
 
+    /// Whether the supervision has work: the helper does not end for want
+    /// of calls then (D91).
+    pub fn work(&self, work: bool) {
+        let mut count = self.lock();
+        if count.work && !work {
+            count.last = Some(Instant::now());
+        }
+        count.work = work;
+    }
+
     /// Decides to end, whatever is under way.
     pub fn end(&self) {
         self.lock().ending = true;
     }
 
-    /// Decides to end and says true, unless a call is under way or was less
-    /// than `idle` ago.
+    /// Decides to end and says true, unless there is work, or a call is
+    /// under way, or one of them was less than `idle` ago.
     pub fn end_if_idle(&self, idle: Duration) -> bool {
         let mut count = self.lock();
-        if count.under_way == 0 && count.last.is_none_or(|last| last.elapsed() >= idle) {
+        let quiet = count.under_way == 0 && !count.work;
+        if quiet && count.last.is_none_or(|last| last.elapsed() >= idle) {
             count.ending = true;
         }
         count.ending

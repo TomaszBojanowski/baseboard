@@ -7,9 +7,14 @@
 
 // Every dependency is used (docs/PROJEKT.md §8, Z4).
 #![warn(unused_crate_dependencies)]
+#![cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no method of the bus sets a channel yet")
+)]
 
 mod board;
 mod calls;
+mod control;
 mod hardware;
 mod life;
 mod output;
@@ -27,8 +32,9 @@ use std::time::Duration;
 
 use baseboard_core::fans::driver;
 use baseboard_core::helper::NAME;
-use board::{Board, Roots};
+use board::Roots;
 use calls::Calls;
+use control::Control;
 use hardware::Hardware;
 use watchdog::Watchdog;
 use zbus::connection::Builder;
@@ -100,20 +106,17 @@ fn run(
             return ExitCode::FAILURE;
         }
     };
-    // What a service before this one left, before anybody can call.
-    if let Err(error) = restore::restore(roots, false) {
-        eprintln!("{error}");
-    }
-    let board = Board::load(roots);
-    eprintln!("{}", board.summary());
-    let (hardware, owner) = match Hardware::start(board, tick, watchdog) {
+    // With it what a service before this one left, before anybody can call.
+    let control = Control::load(roots);
+    eprintln!("{}", control.board().summary());
+    let calls = Calls::default();
+    let (hardware, owner) = match Hardware::start(control, calls.clone(), tick, watchdog) {
         Ok(started) => started,
         Err(error) => {
             eprintln!("cannot start the loop: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let calls = Calls::default();
     let served = zbus::block_on(service::serve(bus, hardware.clone(), calls.clone()));
     if let Ok(connection) = &served {
         let end = life::wait(connection, &calls, &terminated, idle, tick);

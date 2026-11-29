@@ -13,8 +13,9 @@ use baseboard_core::units::duty_from_percent;
 use zbus::connection::{Builder, Connection};
 use zbus::{DBusError, Variant, interface};
 
-use crate::board::{Board, Channel, ReadOnly, State};
+use crate::board::{Channel, ReadOnly};
 use crate::calls::{Calls, Ending};
+use crate::control::{Control, Lost, State};
 use crate::hardware::{Gone, Hardware};
 
 /// One channel over D-Bus (`a{sv}`).
@@ -58,7 +59,7 @@ impl Fans {
     /// What `job` gives; the call is under way until then.
     async fn ask<T: Send + 'static>(
         &self,
-        job: impl FnOnce(&mut Board) -> T + Send + 'static,
+        job: impl FnOnce(&mut Control) -> T + Send + 'static,
     ) -> Result<T, Error> {
         let call = self.calls.begin()?;
         Ok(self.hardware.ask(&call, job).await?)
@@ -95,7 +96,7 @@ impl Fans {
     // signal for a change.
     #[zbus(property(emits_changed_signal = "false"))]
     async fn driver_level(&self) -> Result<&str, Error> {
-        self.ask(|board| board.level().as_str()).await
+        self.ask(|control| control.board().level().as_str()).await
     }
 
     // Nothing here sets manual mode, so there is nothing to lock. To
@@ -112,13 +113,13 @@ impl Fans {
 
     #[zbus(out_args("channels"))]
     async fn get_channels(&self) -> Result<Vec<Fields>, Error> {
-        self.ask(|board| board.channels().iter().map(channel_fields).collect())
+        self.ask(|control| control.channels().iter().map(channel_fields).collect())
             .await
     }
 
     #[zbus(out_args("states"))]
     async fn get_state(&self) -> Result<Vec<Fields>, Error> {
-        self.ask(|board| board.state().iter().map(state_fields).collect())
+        self.ask(|control| control.states().iter().map(state_fields).collect())
             .await
     }
 }
@@ -136,7 +137,10 @@ pub async fn serve(
         board_id: String::new(),
         profile_digest: String::new(),
     };
-    let read = |board: &mut Board| (board.id().to_owned(), board.digest().to_owned());
+    let read = |control: &mut Control| {
+        let board = control.board();
+        (board.id().to_owned(), board.digest().to_owned())
+    };
     (fans.board_id, fans.profile_digest) = fans
         .ask(read)
         .await
@@ -184,16 +188,23 @@ fn state_fields(state: &State) -> Fields {
         Some(Ok(Mode::Manual)) => "manual",
         Some(Err(_)) | None => "unknown",
     };
+    let lost = state.lost.map_or("", |(lost, _)| Lost::as_str(lost));
     let mut fields = Fields::from([
         ("key", Variant::from(state.key.clone())),
         ("mode", Variant::from(mode)),
-        ("controlled", Variant::from(false)),
+        ("controlled", Variant::from(state.target.is_some())),
         ("emergency", Variant::from(false)),
         ("curve-modified", Variant::from(false)),
-        ("lost", Variant::from("")),
+        ("lost", Variant::from(lost)),
     ]);
     if let Some(Ok(duty)) = state.duty {
         fields.insert("duty", Variant::from(duty));
+    }
+    if let Some(target) = state.target {
+        fields.insert("target", Variant::from(target));
+    }
+    if let Some((_, target)) = state.lost {
+        fields.insert("last-target", Variant::from(target));
     }
     fields
 }

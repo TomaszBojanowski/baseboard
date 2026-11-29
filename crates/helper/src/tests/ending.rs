@@ -9,7 +9,7 @@ use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::names::OwnedUniqueName;
 use zruntime::mpmc;
 
-use super::{Fields, Helper, Tree, V1, board, call, live, owned, shown};
+use super::{Fields, Helper, Tree, V1, call, control, live, owned, shown};
 use crate::calls::Calls;
 use crate::life::{self, End};
 use crate::service::Error;
@@ -29,7 +29,7 @@ fn error(result: &zbus::Result<zbus::Message>) -> String {
 #[test]
 fn refused_after_the_decision() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("refused_after_the_decision", board(&tree)) else {
+    let Some(helper) = Helper::start("refused_after_the_decision", control(&tree)) else {
         return;
     };
     helper.state();
@@ -64,6 +64,16 @@ fn decision_and_calls() {
     let calls = Calls::default();
     assert!(calls.end_if_idle(Duration::from_secs(60)));
     assert!(calls.begin().is_err());
+    // The supervision has work (D91); the time begins when it has none.
+    let calls = Calls::default();
+    calls.work(true);
+    assert!(!calls.end_if_idle(Duration::ZERO));
+    calls.work(true);
+    drop(calls.begin().ok().unwrap());
+    assert!(!calls.end_if_idle(Duration::ZERO));
+    calls.work(false);
+    assert!(!calls.end_if_idle(Duration::from_secs(60)));
+    assert!(calls.end_if_idle(Duration::ZERO));
 }
 
 /// SIGTERM ends the wait at once, also while a call is under way, and then
@@ -71,7 +81,7 @@ fn decision_and_calls() {
 #[test]
 fn terminated_at_once() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("terminated_at_once", board(&tree)) else {
+    let Some(helper) = Helper::start("terminated_at_once", control(&tree)) else {
         return;
     };
     let call = helper.calls.begin().ok().unwrap();
@@ -89,7 +99,8 @@ fn terminated_at_once() {
 #[test]
 fn nothing_is_done_after_the_name_is_gone() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("nothing_is_done_after_the_name_is_gone", board(&tree)) else {
+    let control = control(&tree);
+    let Some(helper) = Helper::start("nothing_is_done_after_the_name_is_gone", control) else {
         return;
     };
     let Helper {
@@ -136,7 +147,7 @@ impl Password {
 #[test]
 fn a_password_is_waited_for() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("a_password_is_waited_for", board(&tree)) else {
+    let Some(helper) = Helper::start("a_password_is_waited_for", control(&tree)) else {
         return;
     };
     let Helper {

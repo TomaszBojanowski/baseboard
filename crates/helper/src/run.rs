@@ -47,7 +47,6 @@ pub enum Kind {
 
 /// Why manual mode is locked.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(not(test), expect(dead_code, reason = "nothing locks it yet"))]
 pub struct Emergency {
     schema: u32,
     /// The key of the temperature in the profile.
@@ -62,7 +61,6 @@ pub struct Emergency {
     pub channels: Vec<String>,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "nothing takes a channel yet"))]
 impl Claimed {
     pub fn new(device: String, name: String, channels: Vec<Claim>) -> Self {
         Self {
@@ -74,7 +72,6 @@ impl Claimed {
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "nothing locks it yet"))]
 impl Emergency {
     pub fn new(sensor: String, value: f64, threshold: f64, channels: Vec<String>) -> Self {
         let now = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
@@ -113,7 +110,6 @@ impl Run {
         self.read(CLAIMED, |claimed: &Claimed| claimed.schema)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing locks it yet"))]
     pub fn emergency(&self) -> Stored<Emergency> {
         self.read(EMERGENCY, |emergency: &Emergency| emergency.schema)
     }
@@ -126,7 +122,6 @@ impl Run {
         self.write(CLAIMED, claimed)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing locks it yet"))]
     pub fn save_emergency(&self, emergency: &Emergency) -> std::io::Result<()> {
         self.write(EMERGENCY, emergency)
     }

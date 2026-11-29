@@ -24,17 +24,20 @@ use std::sync::{Arc, mpsc};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
+use baseboard_core::fans::driver::SysfsDriver;
 use baseboard_core::helper::{API_VERSION, INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
 use crate::board::{Board, ReadOnly, Roots};
 use crate::calls::Calls;
+use crate::control::{Control, Refusal};
 use crate::hardware::Hardware;
 use crate::life::End;
 use crate::watchdog::Watchdog;
 use crate::{life, service};
 use bus::Bus;
-use tree::{FEDORA, HWMON_NEXT, Tree, V1};
+use tree::{FEDORA, HWMON_NEXT};
+pub use tree::{Tree, V1};
 
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data");
@@ -60,12 +63,12 @@ impl Drop for Folder {
     }
 }
 
-fn shipped_profiles() -> PathBuf {
+pub fn shipped_profiles() -> PathBuf {
     Path::new(DATA).join("boards")
 }
 
 /// The fake tree with the shipped profiles.
-fn roots(tree: &Tree) -> Roots {
+pub fn roots(tree: &Tree) -> Roots {
     Roots {
         sysfs: tree.root.clone(),
         boards: vec![shipped_profiles()],
@@ -80,10 +83,15 @@ fn board(tree: &Tree) -> Board {
 /// How often the loop has a step in the tests.
 const TICK: Duration = Duration::from_millis(50);
 
-/// The owner of `board`, with no watchdog.
-fn owner(board: Board) -> Hardware {
+fn control(tree: &Tree) -> Control {
+    Control::load(&roots(tree))
+}
+
+/// The owner of `control`, with no watchdog.
+fn owner(control: Control, calls: &Calls) -> Hardware {
     let watchdog = Watchdog::at("/nonexistent".as_ref());
-    Hardware::start(board, TICK, watchdog).unwrap().0
+    let started = Hardware::start(control, calls.clone(), TICK, watchdog);
+    started.unwrap().0
 }
 
 /// The rest of the helper's life on `server`, in a thread of its own.
@@ -106,13 +114,13 @@ struct Helper {
 
 impl Helper {
     /// `None` when the test is skipped.
-    fn start(test: &str, board: Board) -> Option<Self> {
-        Self::with(test, owner(board))
+    fn start(test: &str, control: Control) -> Option<Self> {
+        let calls = Calls::default();
+        Self::with(test, owner(control, &calls), calls)
     }
 
-    fn with(test: &str, hardware: Hardware) -> Option<Self> {
+    fn with(test: &str, hardware: Hardware, calls: Calls) -> Option<Self> {
         let bus = Bus::session(test)?;
-        let calls = Calls::default();
         let served = service::serve(bus.builder(), hardware, calls.clone());
         let server = zbus::block_on(served).unwrap();
         let client = connect(&bus);
@@ -225,7 +233,7 @@ fn replace(path: &Path, content: &str) {
 #[test]
 fn properties() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("properties", board(&tree)) else {
+    let Some(helper) = Helper::start("properties", control(&tree)) else {
         return;
     };
     let sha256sum = Command::new("sha256sum")
@@ -288,7 +296,7 @@ const METHODS: [(u32, &[&str]); 4] = [
 #[test]
 fn interface_only_reads() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("interface_only_reads", board(&tree)) else {
+    let Some(helper) = Helper::start("interface_only_reads", control(&tree)) else {
         return;
     };
     let reply = helper.call("org.freedesktop.DBus.Introspectable", "Introspect");
@@ -333,7 +341,7 @@ fn interface_only_reads() {
 #[test]
 fn channels() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("channels", board(&tree)) else {
+    let Some(helper) = Helper::start("channels", control(&tree)) else {
         return;
     };
     let channels = helper.channels();
@@ -387,22 +395,26 @@ fn channels() {
 /// device. The same for a profile that does not say which device it is.
 #[test]
 fn another_device_of_the_same_name() {
-    let untouched = |board: &mut Board| {
-        assert_eq!(board.id(), "ms-7e61");
-        assert_eq!(board.level().as_str(), "read-only");
-        for channel in board.channels() {
+    let untouched = |control: &mut Control| {
+        assert_eq!(control.board().id(), "ms-7e61");
+        assert_eq!(control.board().level().as_str(), "read-only");
+        for channel in control.channels() {
             assert_eq!(channel.read_only, Some(ReadOnly::Driver));
             assert!(!channel.controllable);
             assert_eq!(channel.capabilities.iter().count(), 0);
         }
-        for state in board.state() {
+        for state in control.states() {
             assert!(state.mode.is_none() && state.duty.is_none());
+        }
+        for key in ["sys1", "cpu1"] {
+            let refused = control.set_manual(key, 100, Instant::now());
+            assert_eq!(refused, Err(Refusal::NotSupported(ReadOnly::Driver)));
         }
     };
     let tree = Tree::new(V1, &[]);
-    let mut right = board(&tree);
-    assert_eq!(right.level().as_str(), "curves");
-    assert!(!right.summary().contains("no hwmon device"));
+    let mut right = control(&tree);
+    assert_eq!(right.board().level().as_str(), "curves");
+    assert!(!right.board().summary().contains("no hwmon device"));
 
     let other = tree.root.join("devices/platform/nct6687.2592");
     std::fs::rename(tree.root.join(DEVICE), &other).unwrap();
@@ -415,7 +427,7 @@ fn another_device_of_the_same_name() {
     );
     // Found while it was the right one, or not.
     untouched(&mut right);
-    untouched(&mut board(&tree));
+    untouched(&mut control(&tree));
     let line = format!("no hwmon device nct6687 at {DEVICE}: read only");
     assert!(board(&tree).summary().contains(&line));
     // Also when the right place is there, for a device of another name.
@@ -429,7 +441,7 @@ fn another_device_of_the_same_name() {
     let without = text.replace(&format!("device = \"{DEVICE}\"\n"), "");
     assert_ne!(without, text);
     std::fs::write(dir.join("ms-7e61.toml"), without).unwrap();
-    untouched(&mut Board::load(&Roots {
+    untouched(&mut Control::load(&Roots {
         boards: vec![dir],
         ..roots(&tree)
     }));
@@ -440,32 +452,33 @@ fn another_device_of_the_same_name() {
 #[test]
 fn driver_loaded_again() {
     let tree = Tree::new(V1, &[]);
-    let mut board = board(&tree);
+    let mut control = control(&tree);
     let device = tree.root.join(DEVICE);
     let away = tree.root.join("away");
     let entry = |n: u8| tree.root.join(format!("class/hwmon/hwmon{n}"));
-    let duty = |board: &mut Board| board.state()[2].duty.clone();
-    assert_eq!(duty(&mut board), Some(Ok(98)));
+    let duty = |control: &mut Control| control.states()[2].duty.clone();
+    assert_eq!(duty(&mut control), Some(Ok(98)));
 
     std::fs::rename(&device, &away).unwrap();
     std::fs::remove_file(entry(7)).unwrap();
-    assert_eq!(duty(&mut board), None);
-    assert_eq!(board.level().as_str(), "read-only");
+    assert_eq!(duty(&mut control), None);
+    assert_eq!(control.board().level().as_str(), "read-only");
 
     let made = Command::new("cp").arg("-a").args([&away, &device]).status();
     assert!(made.unwrap().success());
     std::fs::rename(device.join("hwmon/hwmon7"), device.join("hwmon/hwmon9")).unwrap();
     std::os::unix::fs::symlink(device.join("hwmon/hwmon9"), entry(9)).unwrap();
-    assert_eq!(duty(&mut board), Some(Ok(98)));
-    assert_eq!(board.level().as_str(), "curves");
+    assert_eq!(duty(&mut control), Some(Ok(98)));
+    assert_eq!(control.board().level().as_str(), "curves");
 }
 
 /// Why a channel is read-only, in the order the reasons count.
 #[test]
 fn reasons_for_read_only() {
     let reasons = |board: &Board| -> Vec<(String, String)> {
+        let driver = board.hwmon().map(SysfsDriver::new);
         board
-            .channels()
+            .channels(driver.as_ref().map(|driver| driver as _))
             .iter()
             .map(|c| {
                 (
@@ -537,7 +550,7 @@ fn reasons_for_read_only() {
 #[test]
 fn state() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("state", board(&tree)) else {
+    let Some(helper) = Helper::start("state", control(&tree)) else {
         return;
     };
     assert_eq!(
@@ -583,11 +596,11 @@ fn state() {
 #[test]
 fn without_a_profile() {
     let tree = Tree::new(V1, &[]);
-    let board = Board::load(&Roots {
+    let control = Control::load(&Roots {
         boards: Vec::new(),
         ..roots(&tree)
     });
-    let Some(helper) = Helper::start("without_a_profile", board) else {
+    let Some(helper) = Helper::start("without_a_profile", control) else {
         return;
     };
     let properties = helper.properties();
@@ -645,7 +658,7 @@ fn nothing_is_written() {
         }
     }
     let before = snapshot(&tree.root);
-    let Some(helper) = Helper::start("nothing_is_written", board(&tree)) else {
+    let Some(helper) = Helper::start("nothing_is_written", control(&tree)) else {
         return;
     };
     helper.properties();
@@ -664,7 +677,7 @@ fn reading_never_asks_polkit() {
     const AUTHORITY: &str = "/org/freedesktop/PolicyKit1/Authority";
     const MOCK: &str = "org.freedesktop.DBus.Mock";
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("reading_never_asks_polkit", board(&tree)) else {
+    let Some(helper) = Helper::start("reading_never_asks_polkit", control(&tree)) else {
         return;
     };
     let Some(_mock) = polkit::Mock::start(&helper.bus, "reading_never_asks_polkit") else {
@@ -729,7 +742,7 @@ impl Hang {
 fn hanging_read() {
     let tree = Tree::new(V1, &[]);
     let hang = Hang::at(hwmon(&tree).join("pwm16"));
-    let Some(helper) = Helper::start("hanging_read", board(&tree)) else {
+    let Some(helper) = Helper::start("hanging_read", control(&tree)) else {
         return;
     };
     let state = {
@@ -767,14 +780,14 @@ fn hanging_read() {
 #[test]
 fn one_job_at_a_time() {
     let tree = Tree::new(V1, &[]);
-    let hardware = owner(board(&tree));
+    let hardware = owner(control(&tree), &Calls::default());
     let inside = Arc::new(AtomicUsize::new(0));
     let most = Arc::new(AtomicUsize::new(0));
     let job = || {
         let (inside, most) = (inside.clone(), most.clone());
-        move |board: &mut Board| {
+        move |control: &mut Control| {
             most.fetch_max(inside.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
-            assert_eq!(board.id(), "ms-7e61");
+            assert_eq!(control.board().id(), "ms-7e61");
             std::thread::sleep(Duration::from_millis(1));
             inside.fetch_sub(1, Ordering::SeqCst);
             std::thread::current().id()
@@ -810,13 +823,14 @@ fn one_job_at_a_time() {
 fn jobs_before_the_end_are_done() {
     let tree = Tree::new(V1, &[]);
     let watchdog = Watchdog::at("/nonexistent".as_ref());
-    let (hardware, owner) = Hardware::start(board(&tree), TICK, watchdog).unwrap();
+    let started = Hardware::start(control(&tree), Calls::default(), TICK, watchdog);
+    let (hardware, owner) = started.unwrap();
     let call = Calls::default().begin().ok().unwrap();
     let (go, wait) = mpsc::channel::<()>();
     let slow = {
         let hardware = hardware.clone();
         let call = Calls::default().begin().ok().unwrap();
-        let job = move |_: &mut Board| wait.recv().is_ok();
+        let job = move |_: &mut Control| wait.recv().is_ok();
         std::thread::spawn(move || zbus::block_on(hardware.ask(&call, job)))
     };
     std::thread::sleep(TICK * 4);
@@ -839,7 +853,7 @@ fn jobs_before_the_end_are_done() {
 #[test]
 fn ends_when_idle() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("ends_when_idle", board(&tree)) else {
+    let Some(helper) = Helper::start("ends_when_idle", control(&tree)) else {
         return;
     };
     let Helper {
@@ -868,7 +882,7 @@ fn ends_when_idle() {
 #[test]
 fn ends_with_the_bus() {
     let tree = Tree::new(V1, &[]);
-    let Some(helper) = Helper::start("ends_with_the_bus", board(&tree)) else {
+    let Some(helper) = Helper::start("ends_with_the_bus", control(&tree)) else {
         return;
     };
     let Helper {
@@ -900,8 +914,9 @@ fn bus_policy() {
         return;
     };
     let serve = |bus: &Bus| {
-        let hardware = owner(board(&tree));
-        zbus::block_on(service::serve(bus.builder(), hardware, Calls::default()))
+        let calls = Calls::default();
+        let hardware = owner(control(&tree), &calls);
+        zbus::block_on(service::serve(bus.builder(), hardware, calls))
     };
     assert!(serve(&bus).is_err());
     drop(bus);
@@ -989,8 +1004,10 @@ fn hanging_loop_stops_the_watchdog() {
     let tree = Tree::new(V1, &[]);
     let hang = Hang::at(hwmon(&tree).join("pwm16"));
     let notify = Notify::new("loop");
-    let (hardware, _owner) = Hardware::start(board(&tree), TICK, notify.watchdog()).unwrap();
-    let Some(helper) = Helper::with("hanging_loop_stops_the_watchdog", hardware) else {
+    let calls = Calls::default();
+    let started = Hardware::start(control(&tree), calls.clone(), TICK, notify.watchdog());
+    let (hardware, _owner) = started.unwrap();
+    let Some(helper) = Helper::with("hanging_loop_stops_the_watchdog", hardware, calls) else {
         return;
     };
     // Without a call, and with more calls than the loop has steps.

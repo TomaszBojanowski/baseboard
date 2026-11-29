@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The one owner of the hardware (docs/PROJEKT.md §3.5.5): a thread that has
-//! the board to itself and does one job after another, in the order they
+//! the channels to itself and does one job after another, in the order they
 //! came. Everything that touches sysfs is a job of it, so two calls never
 //! interleave on a channel, and a slow read holds up no other answer.
 //!
@@ -16,11 +16,11 @@ use std::time::{Duration, Instant};
 
 use zruntime::mpmc;
 
-use crate::board::Board;
-use crate::calls::Call;
+use crate::calls::{Call, Calls};
+use crate::control::Control;
 use crate::watchdog::Watchdog;
 
-type Job = Box<dyn FnOnce(&mut Board) + Send>;
+type Job = Box<dyn FnOnce(&mut Control) + Send>;
 
 enum Message {
     Job(Job),
@@ -31,6 +31,7 @@ enum Message {
 #[derive(Clone)]
 pub struct Hardware {
     messages: mpsc::Sender<Message>,
+    calls: Calls,
 }
 
 /// The owner is gone and the job was not done.
@@ -38,34 +39,43 @@ pub struct Hardware {
 pub struct Gone;
 
 impl Hardware {
-    /// Starts the owner of `board`, whose loop has a step every `tick`.
+    /// Starts the owner of `control`, whose loop has a step every `tick`.
+    /// It tells `calls` whether it has something to supervise, which keeps
+    /// the process.
     pub fn start(
-        mut board: Board,
+        mut control: Control,
+        calls: Calls,
         tick: Duration,
         watchdog: Watchdog,
     ) -> std::io::Result<(Self, JoinHandle<()>)> {
         let (messages, received) = mpsc::channel();
+        calls.work(control.works());
+        let its_calls = calls.clone();
         let owner = std::thread::Builder::new()
             .name("hardware".into())
             .spawn(move || {
-                run(&mut board, &received, tick, &watchdog);
+                run(&mut control, &its_calls, &received, tick, &watchdog);
                 // No job comes any more.
                 drop(received);
-                board.give_back();
+                control.give_back();
             })?;
-        Ok((Self { messages }, owner))
+        Ok((Self { messages, calls }, owner))
     }
 
     /// Has the owner do `job` for `call` and waits for what it gives.
     pub async fn ask<T: Send + 'static>(
         &self,
         _call: &Call,
-        job: impl FnOnce(&mut Board) -> T + Send + 'static,
+        job: impl FnOnce(&mut Control) -> T + Send + 'static,
     ) -> Result<T, Gone> {
         let (answer, answered) = mpmc::bounded(NonZeroUsize::MIN);
-        let job = move |board: &mut Board| {
+        let calls = self.calls.clone();
+        let job = move |control: &mut Control| {
+            let result = job(control);
+            // Before the answer, which ends the call.
+            calls.work(control.works());
             // A caller that does not wait any more needs no answer.
-            let _ = answer.try_send(job(board));
+            let _ = answer.try_send(result);
         };
         let message = Message::Job(Box::new(job));
         self.messages.send(message).map_err(|_| Gone)?;
@@ -82,16 +92,24 @@ impl Hardware {
 
 /// The loop: jobs as they come, and a step every `tick`, however many jobs
 /// there are.
-fn run(board: &mut Board, messages: &mpsc::Receiver<Message>, tick: Duration, watchdog: &Watchdog) {
+fn run(
+    control: &mut Control,
+    calls: &Calls,
+    messages: &mpsc::Receiver<Message>,
+    tick: Duration,
+    watchdog: &Watchdog,
+) {
     let mut step = Instant::now();
     loop {
         let now = Instant::now();
         if now >= step {
             watchdog.ping();
+            control.step(now);
+            calls.work(control.works());
             step = now + tick;
         }
-        match messages.recv_timeout(step - now) {
-            Ok(Message::Job(job)) => job(board),
+        match messages.recv_timeout(step.saturating_duration_since(Instant::now())) {
+            Ok(Message::Job(job)) => job(control),
             Ok(Message::End) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }

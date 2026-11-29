@@ -233,7 +233,7 @@ Przełącznik trybu aplikacja pokazuje tylko przy `controllable` i pustym `read-
 | `key` | `s` | klucz kanału |
 | `mode` | `s` | `auto`, `manual` albo `unknown` (błąd odczytu albo kanał bez `pwmN_enable`) |
 | `duty` | `y` | bieżące `pwmN`; pola nie ma, gdy odczyt się nie udał |
-| `controlled` | `b` | kanałem steruje Baseboard (wpis `manual` w dzienniku B2) |
+| `controlled` | `b` | kanałem steruje Baseboard (wpis `manual` w dzienniku B2); fałsz także wtedy, gdy wpis został tylko dlatego, że powrót do automatu się nie udał i jest ponawiany |
 | `target` | `y` | wypełnienie docelowe; jest tylko przy `controlled` |
 | `emergency` | `b` (D100) | kanał na 100 % z powodu blokady; „Pełne obroty” w wierszu (A4.5) |
 | `curve-modified` | `b` | krzywa inna niż pierwotna; w 0.3.0 zawsze fałsz |
@@ -395,7 +395,13 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 
 **Założenia kroku 7 do potwierdzenia przez właściciela** (pomocnik tylko czyta):
 - `DriverLevel`, `Emergency` i `EmergencyReason` nie mają jeszcze `PropertiesChanged` (w introspekcji `false`): przed krokiem 11 nic się nie może zablokować, a poziom sterownika pomocnik czyta przy każdym pytaniu. Sygnałów też nie ma.
-- `GetState` czyta tylko tryb i wypełnienie; `target`, `last-target` i powód w `lost` przyjdą z trybem ręcznym (kroki 10 i 11).
+
+**Założenia kroku 10 do potwierdzenia przez właściciela:**
+- **Pierwszy zapis po przejęciu:** `pwmN` jest pisane zawsze, także gdy odczyt już się zgadza z celem, bo odczyt może mieć sekundę (wyjście w automacie w tym czasie się rusza). Bez niego cel nie byłby nigdzie zapisany, a odczyt kontrolny mógłby się nie zgodzić.
+- **Okno odczytu kontrolnego (B10, D106):** od 1,1 s do 5 s po ostatnim zapisie. Zgodny odczyt w dowolnym kroku tego okna potwierdza zapis; dopiero brak zgodności po 5 s to `read-back-failed`. Granica górna jest z ostrożności: B10 mówi, że zmiana w trybie ręcznym jest natychmiastowa, ale pomiaru po samym zapisie co sekundę jeszcze nie ma (zmierzy go próba z M2.5). Cudza zmiana samego `pwmN` (D107) liczy się od potwierdzenia.
+- **Odczyt trybu albo wypełnienia kanału sterowanego, nieudany trzy kroki z rzędu:** automat i `driver-error`, tak jak D116 dla temperatur i obrotów. Specyfikacja mówiła o nim tylko przy przejęciu.
+- **Kanał, którego powrót się nie udał:** `ControlLost` idzie od razu, `controlled` jest fałszem, wpis zostaje w `claimed`, a każdy krok próbuje ponownie; pomocnik się wtedy nie kończy z bezczynności.
+- **`claimed` innego urządzenia niż w dzisiejszym profilu** (aktualizacja profilu między uruchomieniami): przy starcie przywraca go to samo, co `--restore-auto`, po ścieżce z pliku; gdy się nie uda, usługa tych kanałów nie rusza.
 
 ### 3.6 Planowana struktura repozytorium
 

@@ -56,13 +56,14 @@ fn known(roots: &Roots, run: &Run, mut claimed: Claimed) -> Result<(), String> {
 fn unknown(roots: &Roots) -> Result<(), String> {
     let board = Board::load(roots);
     let device = board.hwmon().ok_or("no hwmon device of a board profile")?;
+    let driver = SysfsDriver::new(device);
     let channels = board
-        .channels()
+        .channels(Some(&driver))
         .iter()
         .filter(|channel| channel.read_only.is_none())
         .filter_map(|channel| Some((channel.fan.key.clone(), channel.fan.pwm_index?)))
         .collect();
-    let left = to_auto(Some(SysfsDriver::new(device)), channels);
+    let left = to_auto(Some(driver), channels);
     if left.is_empty() {
         Ok(())
     } else {

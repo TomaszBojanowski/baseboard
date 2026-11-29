@@ -6,13 +6,9 @@
 use std::path::PathBuf;
 
 use baseboard_core::board::{self, Detection, Dmi, Profiles};
-use baseboard_core::fans::driver::{
-    self, Capabilities, Capability, DriverLevel, FanDriver, Mode, ReadError, SysfsDriver,
-};
+use baseboard_core::fans::driver::{self, Capabilities, Capability, DriverLevel, FanDriver};
 use baseboard_core::profile::{Fan, Profile, TestedWrite};
 use baseboard_core::system::board_hwmon;
-
-use crate::reads::Reads;
 
 /// Where the helper reads from. The service always uses
 /// [`Roots::system`]; no option or variable changes it, and only the tests
@@ -74,20 +70,12 @@ pub struct Channel<'a> {
     pub read_only: Option<ReadOnly>,
 }
 
-/// What a channel reports now; `None` without the device or a `pwm`.
-pub struct State {
-    pub key: String,
-    pub mode: Option<Result<Mode, ReadError>>,
-    pub duty: Option<Result<u8, ReadError>>,
-}
-
 /// The board, found once: a new profile needs a new start of the helper.
 pub struct Board {
     sysfs: PathBuf,
     detection: Detection,
     digest: String,
     skipped: Vec<String>,
-    reads: Reads,
 }
 
 impl Board {
@@ -104,7 +92,6 @@ impl Board {
                 .iter()
                 .map(|(path, error)| format!("{}: {error}", path.display()))
                 .collect(),
-            reads: Reads::default(),
         }
     }
 
@@ -158,14 +145,14 @@ impl Board {
         }
     }
 
-    /// The fans of the profile, in its order.
-    pub fn channels(&self) -> Vec<Channel<'_>> {
-        let hwmon = self.hwmon();
+    /// The fans of the profile, in its order, with what `driver` of its
+    /// device allows; without the device nothing is allowed.
+    pub fn channels(&self, driver: Option<&dyn FanDriver>) -> Vec<Channel<'_>> {
         self.fans()
             .iter()
             .map(|fan| {
-                let capabilities = match (&hwmon, fan.pwm_index) {
-                    (Some(hwmon), Some(pwm)) => Capabilities::detect(hwmon, pwm),
+                let capabilities = match (driver, fan.pwm_index) {
+                    (Some(driver), Some(pwm)) => driver.capabilities(pwm),
                     _ => Capabilities::default(),
                 };
                 Channel {
@@ -178,36 +165,26 @@ impl Board {
             .collect()
     }
 
-    /// The state of the fans of the profile, in its order, read now. The
-    /// journal gets every read that failed.
-    pub fn state(&mut self) -> Vec<State> {
-        let driver = self.hwmon().map(SysfsDriver::new);
-        let states: Vec<State> = self
-            .fans()
-            .iter()
-            .map(|fan| {
-                let read = driver.as_ref().zip(fan.pwm_index);
-                State {
-                    key: fan.key.clone(),
-                    mode: read.map(|(driver, pwm)| driver.mode(pwm)),
-                    duty: read.map(|(driver, pwm)| driver.duty(pwm)),
-                }
-            })
-            .collect();
-        for line in self.reads.journal(&states) {
-            eprintln!("{line}");
-        }
-        states
+    pub fn fans(&self) -> &[Fan] {
+        self.profile().map_or(&[], |profile| &profile.fans)
     }
 
-    /// The last thing before the process ends, whatever ends it but a crash:
-    /// the place where every channel that the helper controls goes back to
-    /// automatic (B3 a). It controls none, so it has none to give back.
-    pub fn give_back(&self) {
-        eprintln!(
-            "giving back the fans of board profile {:?}: none is controlled",
-            self.id()
-        );
+    pub fn fan(&self, key: &str) -> Option<&Fan> {
+        self.fans().iter().find(|fan| fan.key == key)
+    }
+
+    /// The device of the profile relative to `/sys`, and its hwmon name.
+    pub fn device(&self) -> Option<(&str, &str)> {
+        let hwmon = &self.profile()?.hwmon;
+        Some((hwmon.device.as_deref()?, &hwmon.name))
+    }
+
+    /// The folder of the hwmon device of the profile, which has to say not
+    /// only its name but which device it is (B9).
+    pub fn hwmon(&self) -> Option<PathBuf> {
+        let hwmon = &self.profile()?.hwmon;
+        hwmon.device.as_ref()?;
+        board_hwmon(&self.sysfs, hwmon)
     }
 
     fn read_only(&self, fan: &Fan, capabilities: Capabilities) -> Option<ReadOnly> {
@@ -227,17 +204,5 @@ impl Board {
 
     fn profile(&self) -> Option<&Profile> {
         self.detection.profile()
-    }
-
-    fn fans(&self) -> &[Fan] {
-        self.profile().map_or(&[], |profile| &profile.fans)
-    }
-
-    /// The folder of the hwmon device of the profile, which has to say not
-    /// only its name but which device it is (B9).
-    pub fn hwmon(&self) -> Option<PathBuf> {
-        let hwmon = &self.profile()?.hwmon;
-        hwmon.device.as_ref()?;
-        board_hwmon(&self.sysfs, hwmon)
     }
 }

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The only writes to the hardware (docs/PROJEKT.md §3.5.5, D127): what the
-//! driver takes is checked by reading it back (B10). Nothing else in the
-//! helper calls [`FanWriter`]; a test looks for it.
+//! The only writes to the hardware (docs/PROJEKT.md §3.5.5, D127). A mode
+//! is read back at once (B10); a duty cycle by the supervision, because the
+//! driver gives the value just written for a second (D106). Nothing else in
+//! the helper calls [`FanWriter`]; a test looks for it.
 
 use std::fmt;
 
 use baseboard_core::fans::driver::{FanWriter, Mode, ReadError, WriteError};
+use baseboard_core::fans::rules::next_duty;
 
 /// Why a channel is not as it should be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +39,23 @@ pub fn to_auto(driver: &mut dyn FanWriter, pwm: u8) -> Result<(), Failed> {
     set_mode(driver, pwm, Mode::Auto)
 }
 
+/// Takes the channel from the board: manual mode, in which the driver keeps
+/// the duty cycle of the moment, and the first step to `target` (B2, B8).
+/// Gives the duty cycle it has written, which it always does: what it goes
+/// by can be a second old.
+pub fn take(driver: &mut dyn FanWriter, pwm: u8, target: u8) -> Result<u8, Failed> {
+    set_mode(driver, pwm, Mode::Manual)?;
+    let now = driver.duty(pwm).map_err(Failed::Read)?;
+    let first = next_duty(now, target);
+    set_duty(driver, pwm, first)?;
+    Ok(first)
+}
+
+/// Sets the duty cycle of a channel in manual mode.
+pub fn set_duty(driver: &mut dyn FanWriter, pwm: u8, duty: u8) -> Result<(), Failed> {
+    driver.set_duty(pwm, duty).map_err(Failed::Write)
+}
+
 fn set_mode(driver: &mut dyn FanWriter, pwm: u8, mode: Mode) -> Result<(), Failed> {
     driver.set_mode(pwm, mode).map_err(Failed::Write)?;
     match driver.mode(pwm).map_err(Failed::Read)? {
@@ -52,13 +71,17 @@ mod tests {
 
     use super::*;
 
-    fn manual(channel: ModelChannel) -> ModelDriver {
+    fn model(mode: Mode, channel: ModelChannel) -> ModelDriver {
         let channel = ModelChannel {
-            mode: Some(Mode::Manual),
+            mode: Some(mode),
             duty: Some(98),
             ..channel
         };
         ModelDriver::new().with_channel(16, channel)
+    }
+
+    fn manual(channel: ModelChannel) -> ModelDriver {
+        model(Mode::Manual, channel)
     }
 
     /// Back in automatic mode only when the driver says so.
@@ -91,6 +114,48 @@ mod tests {
         assert_eq!(
             to_auto(&mut refusing, 3),
             Err(Failed::Write(WriteError::Missing))
+        );
+    }
+
+    /// Manual mode first, then the duty cycle: down by 10 % at most, up at
+    /// once (B8).
+    #[test]
+    fn taken_from_the_board() {
+        for (target, first) in [(0, 73), (80, 80), (98, 98), (200, 200), (255, 255)] {
+            let mut driver = model(Mode::Auto, ModelChannel::default());
+            assert_eq!(take(&mut driver, 16, target), Ok(first));
+            assert_eq!(driver.mode(16), Ok(Mode::Manual));
+            assert_eq!(driver.duty(16), Ok(first));
+        }
+        let mut deaf = model(
+            Mode::Auto,
+            ModelChannel {
+                ignored_writes: vec![Attribute::Mode],
+                ..ModelChannel::default()
+            },
+        );
+        assert_eq!(take(&mut deaf, 16, 0), Err(Failed::Mode(Mode::Auto)));
+        // Without the duty cycle of the moment nothing says how far down it
+        // may go.
+        let mut blind = model(
+            Mode::Auto,
+            ModelChannel {
+                failing: vec![(Attribute::Duty, 5)],
+                ..ModelChannel::default()
+            },
+        );
+        assert_eq!(take(&mut blind, 16, 0), Err(Failed::Read(ReadError::Io)));
+        let mut refusing = model(
+            Mode::Auto,
+            ModelChannel {
+                failing_writes: vec![(Attribute::Duty, 5)],
+                ..ModelChannel::default()
+            },
+        );
+        assert_eq!(
+            take(&mut refusing, 16, 98),
+            Err(Failed::Write(WriteError::Io)),
+            "also for the duty cycle it has"
         );
     }
 }
