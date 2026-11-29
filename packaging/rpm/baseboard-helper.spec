@@ -19,12 +19,16 @@ Source0:        https://github.com/TomaszBojanowski/baseboard/archive/v%{version
 Source1:        baseboard-helper-%{version}-vendor.tar.xz
 
 BuildRequires:  cargo-rpm-macros >= 26
+# The tests run the helper on a private bus, with a mock of polkit on it;
+# %%meson_test allows no skipped test.
+BuildRequires:  dbus-daemon
 BuildRequires:  gcc
 BuildRequires:  gettext
 BuildRequires:  meson >= 1.1.0
 # The rules with which msgfmt translates the polkit actions.
 BuildRequires:  polkit-devel
 BuildRequires:  python3
+BuildRequires:  python3-dbusmock
 BuildRequires:  rust >= 1.92
 BuildRequires:  systemd-rpm-macros
 
