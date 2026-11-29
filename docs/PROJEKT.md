@@ -152,7 +152,7 @@ Uwaga o uaccess: każdy proces użytkownika aktywnej sesji może wysłać do kon
 
 ### 3.5 Interfejs D-Bus pomocnika
 
-Opis pełny dla 0.3.0 (`ApiVersion` 1); to, co dochodzi w 0.4.0 i w M2c, jest oznaczone. Zasady B są w §4, tu jest ich przełożenie na zachowanie. Numery A to arkusze rundy projektu (D87–D95).
+Opis pełny dla 0.3.0 (`ApiVersion` 2); to, co dochodzi w 0.4.0 i w M2c, jest oznaczone. Zasady B są w §4, tu jest ich przełożenie na zachowanie. Numery A to arkusze rundy projektu (D87–D95).
 
 #### 3.5.1 Nazwa, obiekt, jednostki
 
@@ -187,7 +187,7 @@ Opis pełny dla 0.3.0 (`ApiVersion` 1); to, co dochodzi w 0.4.0 i w M2c, jest oz
 
 | Właściwość | Typ | Znaczenie |
 |---|---|---|
-| `ApiVersion` | `u`, const | wersja w obrębie `Fans1`; rośnie przy każdej nowej metodzie lub właściwości (§10.4): 1 = tryb ręczny (`GetChannels`, `GetState`, `SetManual`, `SetAuto`, `SetAllAuto`, `AcknowledgeEmergency`), 2 = krzywe (`GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`), 3 = źródło (`SetEcSource`) |
+| `ApiVersion` | `u`, const | wersja w obrębie `Fans1`; rośnie przy każdej nowej metodzie lub właściwości, w tym samym commicie (§10.4, D134): 1 = tylko odczyt (`GetChannels`, `GetState`; kroki 7–9, bez wydania), 2 = tryb ręczny (od kroku 10: `SetManual`, `SetAuto`, `SetAllAuto`, `AcknowledgeEmergency`, sygnały), 3 = krzywe (`GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`), 4 = źródło (`SetEcSource`). Test pomocnika porównuje listę jego metod z tą tabelą: metoda bez podbitej wersji nie przejdzie |
 | `HelperVersion` | `s`, const | wersja pakietu pomocnika, do strony System i zgłoszeń błędów (§10.4) |
 | `BoardId` | `s`, const | klucz profilu (np. `ms-7e61`); pusty, gdy brak profilu |
 | `ProfileDigest` | `s`, const | SHA-256 pliku profilu pomocnika, 64 małe cyfry szesnastkowe; pusty bez profilu; aplikacja porównuje go ze swoim (§10.4) |
@@ -365,12 +365,12 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 | Flatpak bez uprawnienia | pomocnik nie odpowiedział, a w `/.flatpak-info` polityka magistrali systemowej (`[System Bus Policy]`) nie daje nazwie pomocnika `talk` ani `own` (D122) | A4.2 | „No permission to reach it” (D111) |
 | nie zainstalowany | `ServiceUnknown` | A4.1 | „Not installed” |
 | nie odpowiada | inny błąd: brak odpowiedzi w 5 s, błąd startu jednostki, brak `Fans1`, odmowa samej magistrali (`AccessDenied`) | A4.3 | „Does not respond” |
-| starszy od aplikacji | `ApiVersion` niższe niż najwyższe, którego ta aplikacja używa | bez paska; funkcji z wyższej wersji nie ma (w 0.4.0 przy pomocniku 0.3.0: bez pozycji „Krzywa”), reszta działa | „Older than Baseboard: update the package” |
+| starszy od aplikacji | `ApiVersion` niższe niż to, którego ta aplikacja potrzebuje (najwyższe z tego, co wywołuje; osobna liczba w aplikacji, D134) | bez paska; funkcji z wyższej wersji nie ma (przy pomocniku z samym odczytem: bez przełącznika trybu; w 0.4.0 przy pomocniku 0.3.0: bez pozycji „Krzywa”), reszta działa | „Older than Baseboard: update the package” |
 | inny profil | `ProfileDigest` inny niż aplikacji, w tym pusty | bez paska; sterowanie, minima i powody `read-only` według pomocnika, nazwy i odczyty według aplikacji. Kanału, którego pomocnik nie zna, i każdego kanału przy innym `BoardId` nie da się ustawić: zdanie jak przy `untested` (D112) | „Uses another version of the board profile” |
 | działa | reszta, także `ApiVersion` wyższe od znanego aplikacji (nieznane pola i sygnały aplikacja pomija) | zwykła strona | „Version X, working” |
 
 - **Uprawnienie Flatpaka (D122):** z samego błędu nie da się go rozpoznać, bo pośrednik ukrywa nazwę bez uprawnienia i odpowiada `ServiceUnknown`, tak jak przy pomocniku, którego nie ma (sprawdzone 2026-11-29 na prawdziwym Flatpaku). Dlatego decyduje `/.flatpak-info`, wspólny opis tego, co piaskownica dostała: gdy nazwa jest w polityce (także jako przedrostek, np. `me.bojanowski.Baseboard.*`) z `talk` albo `own`, a magistrala jej nie zna, pomocnik nie jest zainstalowany. Uprawnienia piaskownicy nie zmieniają się w trakcie jej działania, więc aplikacja czyta plik raz, przy starcie; przywrócone uprawnienie działa po ponownym uruchomieniu aplikacji. Poza Flatpakiem tego stanu nie ma.
-- O „starszym” rozstrzyga `ApiVersion`, nie numer pakietu: pomocnik 0.3.1 przy aplikacji 0.3.2 jest zgodny i wiersz mówi, że działa. W 0.3.0 stan „starszy” nie może wystąpić, bo `ApiVersion` 1 jest pierwszą wersją.
+- O „starszym” rozstrzyga `ApiVersion`, nie numer pakietu: pomocnik 0.3.1 przy aplikacji 0.3.2 jest zgodny i wiersz mówi, że działa. Wersję 1 ma tylko pomocnik sprzed kroku 10, którego nie wydajemy (D123), więc w 0.3.0 stan „starszy” zobaczy tylko ktoś, kto zbudował go wcześniej ze źródeł. Dzisiejsza aplikacja potrzebuje 1 (czyta właściwości); od kroku 12, z przełącznikiem trybu, potrzebuje 2.
 - Brak `Fans1`, gdy jest nowszy `Fans2`, to zmiana niezgodna wstecz (§10.4): stary interfejs zostaje obok nowego przez co najmniej jedno wydanie, więc wiersz „Does not respond” oznacza wtedy aplikację starszą o więcej niż jedno wydanie.
 - Profile zmieniają się tylko przy starcie pomocnika: aktualizacja pakietu uruchamia go ponownie (D50), a zmiana w `/etc/baseboard/boards` działa po jego następnym starcie.
 - Po zniknięciu nazwy aplikacja przez 5 s nie wywołuje metod, żeby sama nie aktywowała pomocnika i nie pomyliła A4.6 z A4.9 (D105).
@@ -1099,9 +1099,9 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 
 | # | Krok | Kryterium zakończenia | Na sprzęcie |
 |---|---|---|---|
-| 10 | Zapis trybu i wypełnienia w `SysfsDriver` za cechą `write`, którą włącza tylko crate `helper` (B1); `SetManual`, `SetAuto`, `SetAllAuto` bez krzywych, `AcknowledgeEmergency`; dziennik B2, `--restore-auto` w `ExecStopPost` (B3 a, b), B5–B10 (z D16), B15. | testy z `ModelDriver` i na sztucznym sysfs, testy zabijania (`systemd-run`: SIGTERM, SIGKILL, SIGABRT), testy losowe argumentów D-Bus | – (zapis dopiero w kroku 13) |
+| 10 | Zapis trybu i wypełnienia w `SysfsDriver` za cechą `write`, którą włącza tylko crate `helper` (B1); `SetManual`, `SetAuto`, `SetAllAuto` bez krzywych, `AcknowledgeEmergency`; `ApiVersion` 2 (D134); dziennik B2, `--restore-auto` w `ExecStopPost` (B3 a, b), B5–B10 (z D16), B15. | testy z `ModelDriver` i na sztucznym sysfs, testy zabijania (`systemd-run`: SIGTERM, SIGKILL, SIGABRT), testy losowe argumentów D-Bus | – (zapis dopiero w kroku 13) |
 | 11 | Pętla nadzoru: B4 (z D48, blokada w `/run/baseboard`), B11, B13, B12, B3 d (`PrepareForShutdown` z blokadą opóźniającą logind), B3 f, B3 g (D49), sygnały. | testy wstrzykiwania błędów, atrapa logind na prywatnej magistrali, zawieszenie pętli i watchdog | – |
-| 12 | Interfejs trybu ręcznego: przełącznik (2 albo 3 pozycje), suwak z minimum, baner i „Przywróć automat BIOS”, wszystkie stany z `makiety/wentylatory-stany.html`. | zrzuty zgodne z makietą stanów; testy modelu widoku | – |
+| 12 | Interfejs trybu ręcznego (aplikacja potrzebuje odtąd `ApiVersion` 2): przełącznik (2 albo 3 pozycje), suwak z minimum, baner i „Przywróć automat BIOS”, wszystkie stany z `makiety/wentylatory-stany.html`. | zrzuty zgodne z makietą stanów; testy modelu widoku | – |
 | 13 | Testy na sprzęcie, w tej kolejności: SYS_FAN1; SYS_FAN2–4 (po każdym wpis w `tested_writes`, D16; CPU_FAN1 w 0.3.0 bez testu i tylko do odczytu, D85); drogi zakończenia B3; S3; próg obniżony do 50 °C; B11 z profilem testowym; zapis innym narzędziem; aktualizacja i odinstalowanie pakietu; przeładowanie modułu; polkit z Flatpaka (O19). | kryteria trybu ręcznego (M2.8) | wszystko w tym wierszu, każde za zgodą |
 | 14 | Domknięcie: README (instalacja pomocnika), strona, zrzuty trybu ręcznego (nowe, z kompozytorem: zaokrąglone rogi i cień; okno najwyżej 1000×700 według zaleceń Flathub; potem `build-aux/window-screenshots.py` dla strony i README, D75), wydanie 0.3.0 (aplikacja i pakiet `baseboard-helper`). W oknie 1000×700 Przegląd ma układ „jedna karta w rzędzie” i mieści niecałe dwie karty (stan po D80), więc pierwszy zrzut 0.3.0 to strona wentylatora w trybie ręcznym, z podpisem „Fans: a fixed speed, or the board’s own curve” na stronie projektu (D87). | kryteria trybu ręcznego | push, tag, wydanie, COPR, publikacja Flatpaka |
 
@@ -1110,7 +1110,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 | # | Krok | Kryterium zakończenia | Na sprzęcie |
 |---|---|---|---|
 | 15 | Planer B16 i walidacja B7, B14 w `core`. | testy właściwościowe (M2.8) | – |
-| 16 | Pomocnik: `GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`, migawka B18, B17, `SetAllAuto` i `--restore-all` z krzywymi, B12 dla krzywych; `ApiVersion` 2. | testy z `ModelDriver`: przycinanie, `-EIO` w połowie planu, `-ETIMEDOUT`, nieudany powrót | – |
+| 16 | Pomocnik: `GetEcCurve`, `SetEcCurve`, `RestoreOriginalCurve`, migawka B18, B17, `SetAllAuto` i `--restore-all` z krzywymi, B12 dla krzywych; `ApiVersion` 3. | testy z `ModelDriver`: przycinanie, `-EIO` w połowie planu, `-ETIMEDOUT`, nieudany powrót | – |
 | 17 | Edytor (na stronie wentylatora, D89): wykres z uchwytami, przeciąganie, klawiatura, lista punktów, tryb „Krzywa”, „Przywróć krzywą BIOS”, stany (niezapisane zmiany, błąd zapisu, krzywa łamiąca zasady, podgląd), okno „Odrzucić zmiany krzywej?”. Dwie uwagi do dużego wykresu ze zrzutów kroku 3 M2a (2026-11-11), rozwiązanie do zaprojektowania przy edytorze: uchwyt punktu przy 0 °C zasłania podpis osi wypełnienia (na prawdziwej krzywej CPU uchwyt 1 przy 48 % zakrywa „50 %”); w wąskim oknie uchwyty przy 85–95 °C i kółko progu awaryjnego przy 100 % nachodzą na siebie. | zrzuty zgodne z makietą; testy logiki edycji (ograniczenie do sąsiadów i do minimum, klawiatura, opis dla czytnika) | Orca na edytorze |
 | 18 | Testy na sprzęcie z modułem v1: `pwm16`, potem SYS 2–4 (krzywej CPU nie zapisujemy, D84); obroty pod obciążeniem idą za krzywą; S3 z krzywą; restart (po starcie krzywa BIOS-u); „Przywróć krzywą BIOS”; O17 opcjonalnie. | kryteria krzywych (M2.8) | wszystko w tym wierszu, każde za zgodą |
 | 19 | Domknięcie: zrzuty edytora, README i strona, wydanie 0.4.0; potem F3 według D51. | kryteria krzywych | push, tag, wydanie, COPR, publikacja |
@@ -1119,7 +1119,7 @@ Każdy krok kończy się działającym buildem, zielonymi sprawdzeniami z §8 i 
 
 | # | Krok | Kryterium zakończenia | Na sprzęcie |
 |---|---|---|---|
-| 20 | `source-write` według łatki 5 w kształcie przyjętym do `hwmon-next` (D17), `SetEcSource`, `ApiVersion` 3, wybór w edytorze (temperatury EC z profilu), B14 dla nowego źródła. | wybór źródła na module z łatką 5; dowód sprzętowy | test zmiany źródła, za zgodą |
+| 20 | `source-write` według łatki 5 w kształcie przyjętym do `hwmon-next` (D17), `SetEcSource`, `ApiVersion` 4, wybór w edytorze (temperatury EC z profilu), B14 dla nowego źródła. | wybór źródła na module z łatką 5; dowód sprzętowy | test zmiany źródła, za zgodą |
 
 Uwaga do projektu (D62, D67): karta „Procesor” na stronie Wentylatory zakłada jedno wspólne źródło krzywych. Gdy wentylatory będą mogły mieć różne źródła, ten układ trzeba zaprojektować od nowa.
 
@@ -1504,7 +1504,7 @@ Pakietu RPM z samą aplikacją świadomie nie ma, a gdyby był kiedyś potrzebny
 
 - **Uprawnienie D-Bus:** Flatpak dostaje tylko `--system-talk-name=me.bojanowski.Baseboard.Helper`. Okna polkit pokazuje agent gospodarza, a autoryzacja działa jak przy aplikacji natywnej (do potwierdzenia w M2b, O19).
 - **Brak pomocnika:** podgląd M2a działa bez pomocnika, bo czyta sysfs sam; wydanie 0.2.0 z pomocnikiem w ogóle się nie łączy i nie odsyła do pakietu, którego jeszcze nie ma. Od 0.3.0 przy wejściu na stronę Wentylatory aplikacja odczytuje właściwość `ApiVersion`, co aktywuje pomocnika przez D-Bus (pomocnik kończy się po 30 s bezczynności). Brak odpowiedzi oznacza „Pomocnik nie odpowiada”; przy sterowniku `read-only` strona mówi o sterowniku, nie o pomocniku. Szczegóły: §7 M2, M2.6. Błąd `ServiceUnknown` oznacza, że pomocnik nie jest zainstalowany: strona zostaje w podglądzie i mówi, że sterowanie wymaga pakietu `baseboard-helper`, z odnośnikiem do instrukcji. Odebrane uprawnienie Flatpaka aplikacja rozpoznaje po `/.flatpak-info` (§3.5.8, D122): strona podaje polecenie, które je przywraca. Strona System ma wiersz „Pomocnik systemowy” (zainstalowany z wersją, brak, niezgodny), a tekst do schowka zawiera wersję pomocnika.
-- **Zgodność wersji:** nazwa interfejsu niesie wersję główną (`Fans1`, §3.5). W jej obrębie zmiany są tylko zgodne wstecz, a `ApiVersion` rośnie przy każdej nowej metodzie lub właściwości (1 tryb ręczny, 2 krzywe, 3 źródło; §3.5). Aplikacja korzysta tylko z tego, co zgłasza `ApiVersion`, a resztę ukrywa z dopiskiem, że wymaga nowszego pomocnika. Zmiana niezgodna wstecz to `Fans2` obok `Fans1` przez co najmniej jedno wydanie. Nowa właściwość `HelperVersion` (`s`) daje wersję pakietu do strony System i zgłoszeń błędów.
+- **Zgodność wersji:** nazwa interfejsu niesie wersję główną (`Fans1`, §3.5). W jej obrębie zmiany są tylko zgodne wstecz, a `ApiVersion` rośnie przy każdej nowej metodzie lub właściwości (1 odczyt, 2 tryb ręczny, 3 krzywe, 4 źródło; §3.5). Aplikacja korzysta tylko z tego, co zgłasza `ApiVersion`, a resztę ukrywa z dopiskiem, że wymaga nowszego pomocnika. Zmiana niezgodna wstecz to `Fans2` obok `Fans1` przez co najmniej jedno wydanie. Nowa właściwość `HelperVersion` (`s`) daje wersję pakietu do strony System i zgłoszeń błędów.
 - **Profile:** o sterowaniu rozstrzyga profil pomocnika (B9, D33): aplikacja pokazuje sterowanie tylko przy kanałach, które pomocnik zgłosił w `GetChannels` jako sterowalne. Profil aplikacji z Flatpaka służy do nazw i odczytów. Nowa właściwość `ProfileDigest` (`s`, SHA-256 pliku profilu) pozwala wykryć, że oba profile się różnią. Wtedy aplikacja trzyma się danych pomocnika i pokazuje dopisek o różnych wersjach profilu.
 - **Zasady B1–B18:** wszystkie działają po stronie pomocnika i żadna nie wymaga, żeby aplikacja była z tego samego pakietu. Wspólną instalację zakładało tylko zdanie z §3.6, że aplikacja i pomocnik „liczą to samo” z tego samego `core`. Przy różnych wersjach wynik walidacji w aplikacji (B5, B7, B14) jest tylko podpowiedzią w interfejsie. Pomocnik i tak decyduje, a jego `InvalidArgument` lub `NotSupported` aplikacja pokazuje jako zwykły komunikat. B1 piaskownica dodatkowo wymusza, bo `/sys` jest w niej tylko do odczytu.
 

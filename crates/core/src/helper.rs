@@ -6,8 +6,8 @@
 pub const NAME: &str = "me.bojanowski.Baseboard.Helper";
 pub const PATH: &str = "/me/bojanowski/Baseboard/Helper";
 pub const INTERFACE: &str = "me.bojanowski.Baseboard.Fans1";
-/// `ApiVersion`: 1 is manual mode; it grows with every new method or
-/// property (§10.4).
+/// `ApiVersion` of the helper: 1 reads the channels and their state. It
+/// grows with every new method or property (§3.5.3).
 pub const API_VERSION: u32 = 1;
 
 /// What the app compares of the helper's properties.
@@ -70,7 +70,7 @@ pub enum State {
     NoPermission,
     NotInstalled,
     NoResponse,
-    /// Its `ApiVersion` is below the one this app uses.
+    /// Its `ApiVersion` is below the one this app needs.
     Older {
         version: String,
     },
@@ -85,15 +85,20 @@ pub enum State {
 
 impl State {
     /// `permitted` is false in a Flatpak that may not call the helper
-    /// ([`flatpak_permits`]); `digest` is the SHA-256 of the app's own
-    /// profile file, empty without a profile. The first state that fits
-    /// counts.
-    pub fn of(answer: Result<Properties, Failure>, permitted: bool, digest: &str) -> Self {
+    /// ([`flatpak_permits`]); `needed` is the `ApiVersion` with everything
+    /// the app calls; `digest` is the SHA-256 of the app's own profile
+    /// file, empty without a profile. The first state that fits counts.
+    pub fn of(
+        answer: Result<Properties, Failure>,
+        permitted: bool,
+        needed: u32,
+        digest: &str,
+    ) -> Self {
         match answer {
             Err(_) if !permitted => Self::NoPermission,
             Err(Failure::Unknown) => Self::NotInstalled,
             Err(Failure::NoResponse) => Self::NoResponse,
-            Ok(helper) if helper.api_version < API_VERSION => Self::Older {
+            Ok(helper) if helper.api_version < needed => Self::Older {
                 version: helper.version,
             },
             Ok(helper) if helper.profile_digest != digest => Self::OtherProfile {
@@ -110,14 +115,14 @@ impl State {
 mod tests {
     use super::*;
 
-    /// The state of a helper that answers.
+    /// The state of a helper that answers, for an app that needs version 2.
     fn answer(api_version: u32, helper: &str, app: &str) -> State {
         let properties = Properties {
             api_version,
             version: "0.3.0".into(),
             profile_digest: helper.into(),
         };
-        State::of(Ok(properties), true, app)
+        State::of(Ok(properties), true, 2, app)
     }
 
     #[test]
@@ -126,23 +131,24 @@ mod tests {
         let working = State::Working { version: version() };
         let older = State::Older { version: version() };
         let other = State::OtherProfile { version: version() };
-        assert_eq!(answer(API_VERSION, "ab", "ab"), working);
+        assert_eq!(answer(2, "ab", "ab"), working);
         // A helper newer than the app is fine.
-        assert_eq!(answer(API_VERSION + 1, "ab", "ab"), working);
+        assert_eq!(answer(3, "ab", "ab"), working);
         // Neither of them has a profile.
-        assert_eq!(answer(API_VERSION, "", ""), working);
-        assert_eq!(answer(API_VERSION, "cd", "ab"), other);
-        assert_eq!(answer(API_VERSION, "", "ab"), other);
-        assert_eq!(answer(API_VERSION, "ab", ""), other);
+        assert_eq!(answer(2, "", ""), working);
+        assert_eq!(answer(2, "cd", "ab"), other);
+        assert_eq!(answer(2, "", "ab"), other);
+        assert_eq!(answer(2, "ab", ""), other);
+        assert_eq!(answer(1, "ab", "ab"), older);
         // Older counts before another profile.
-        assert_eq!(answer(API_VERSION - 1, "cd", "ab"), older);
+        assert_eq!(answer(1, "cd", "ab"), older);
         for (failure, state) in [
             (Failure::Unknown, State::NotInstalled),
             (Failure::NoResponse, State::NoResponse),
         ] {
-            assert_eq!(State::of(Err(failure), true, "ab"), state);
+            assert_eq!(State::of(Err(failure), true, 2, "ab"), state);
             // Whatever the proxy says without the permission.
-            assert_eq!(State::of(Err(failure), false, "ab"), State::NoPermission);
+            assert_eq!(State::of(Err(failure), false, 2, "ab"), State::NoPermission);
         }
     }
 

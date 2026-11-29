@@ -15,6 +15,8 @@ use zbus::{DBusError, OwnedVariant};
 
 /// How long the helper has to answer (§3.5.2).
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// The `ApiVersion` with everything this app calls: it only reads (§3.5.3).
+const NEEDED: u32 = 1;
 
 /// The worker thread; it ends when this is dropped.
 pub struct Client {
@@ -30,13 +32,14 @@ impl Client {
         digest: String,
         deliver: impl Fn(State) + Send + 'static,
     ) -> Self {
-        Self::start_on(Builder::system, TIMEOUT, permitted, digest, deliver)
+        Self::start_on(Builder::system, TIMEOUT, permitted, NEEDED, digest, deliver)
     }
 
     fn start_on(
         bus: impl Fn() -> Builder<'static> + Send + 'static,
         timeout: Duration,
         permitted: bool,
+        needed: u32,
         digest: String,
         deliver: impl Fn(State) + Send + 'static,
     ) -> Self {
@@ -48,7 +51,7 @@ impl Client {
                     // One answer for the questions that came together.
                     while received.try_recv().is_ok() {}
                     let answer = properties(bus(), timeout);
-                    let state = State::of(answer, permitted, &digest);
+                    let state = State::of(answer, permitted, needed, &digest);
                     glib::g_debug!("baseboard", "system helper: {state:?}");
                     deliver(state);
                 }
@@ -114,6 +117,7 @@ mod bus;
 mod tests {
     use std::time::Instant;
 
+    use baseboard_core::helper::API_VERSION;
     use zbus::Connection;
 
     use super::bus::Bus;
@@ -171,15 +175,16 @@ mod tests {
         }
     }
 
-    /// The state a client of `address` gets, in a Flatpak without the
-    /// permission when not `permitted`.
-    fn ask_as(permitted: bool, address: &str, timeout: Duration) -> State {
+    /// The state a client of `address` gets that needs version `needed`, in
+    /// a Flatpak without the permission when not `permitted`.
+    fn ask_as(permitted: bool, needed: u32, address: &str, timeout: Duration) -> State {
         let (sent, received) = mpsc::channel();
         let address = address.to_owned();
         let client = Client::start_on(
             move || Builder::address(address.as_str()),
             timeout,
             permitted,
+            needed,
             "ab".into(),
             move |state| {
                 let _ = sent.send(state);
@@ -190,7 +195,7 @@ mod tests {
     }
 
     fn ask(address: &str, timeout: Duration) -> State {
-        ask_as(true, address, timeout)
+        ask_as(true, NEEDED, address, timeout)
     }
 
     fn version() -> String {
@@ -252,16 +257,36 @@ mod tests {
         let Some(bus) = Bus::session("no_permission") else {
             return;
         };
-        assert_eq!(ask_as(false, bus.address(), TIMEOUT), State::NoPermission);
-        assert_eq!(
-            ask_as(false, "unix:path=/nonexistent/bus", TIMEOUT),
-            State::NoPermission
-        );
+        let state = |address: &str| ask_as(false, NEEDED, address, TIMEOUT);
+        assert_eq!(state(bus.address()), State::NoPermission);
+        assert_eq!(state("unix:path=/nonexistent/bus"), State::NoPermission);
         let _server = serve(&bus, fake(1, "ab"));
-        assert_eq!(
-            ask_as(false, bus.address(), TIMEOUT),
-            State::Working { version: version() }
-        );
+        assert_eq!(state(bus.address()), State::Working { version: version() });
+    }
+
+    /// A helper that only reads, as step 7 of the plan has it, and an app
+    /// that needs manual mode: it is older, not working. The app of this
+    /// tree needs nothing that the helper of this tree does not have.
+    #[test]
+    fn older_than_the_app_needs() {
+        let Some(bus) = Bus::session("older_than_the_app_needs") else {
+            return;
+        };
+        let state = |needed, api_version| {
+            let server = serve(&bus, fake(api_version, "ab"));
+            let state = ask_as(true, needed, bus.address(), TIMEOUT);
+            drop(server);
+            state
+        };
+        let reading = 1;
+        let manual = 2;
+        let older = State::Older { version: version() };
+        let working = State::Working { version: version() };
+        assert_eq!(state(manual, reading), older);
+        assert_eq!(state(manual, manual), working);
+        assert_eq!(state(reading, manual), working);
+        assert_eq!(state(API_VERSION + 1, API_VERSION), older);
+        assert_eq!(state(NEEDED, API_VERSION), working);
     }
 
     /// The system bus without the policy file of the helper lets nobody
@@ -318,6 +343,7 @@ mod tests {
             move || Builder::address(address.as_str()),
             TIMEOUT,
             true,
+            NEEDED,
             String::new(),
             move |state| {
                 let _ = sent.send(state);

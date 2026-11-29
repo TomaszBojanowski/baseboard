@@ -22,7 +22,7 @@ use std::sync::{Arc, mpsc};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
-use baseboard_core::helper::{INTERFACE, NAME, PATH};
+use baseboard_core::helper::{API_VERSION, INTERFACE, NAME, PATH};
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 
 use crate::board::{Board, ReadOnly, Roots};
@@ -245,6 +245,18 @@ fn driver_level_of_each_driver() {
     assert_eq!(board.level().as_str(), "curves");
 }
 
+/// The methods that came with each `ApiVersion` (§3.5.3). A method that is
+/// there needs its version: the app goes by it.
+const METHODS: [(u32, &[&str]); 4] = [
+    (1, &["GetChannels", "GetState"]),
+    (
+        2,
+        &["SetManual", "SetAuto", "SetAllAuto", "AcknowledgeEmergency"],
+    ),
+    (3, &["GetEcCurve", "SetEcCurve", "RestoreOriginalCurve"]),
+    (4, &["SetEcSource"]),
+];
+
 /// Only what reads: two methods, no signal, no property that can be set.
 #[test]
 fn interface_only_reads() {
@@ -268,18 +280,19 @@ fn interface_only_reads() {
         names.sort_unstable();
         names
     };
-    assert_eq!(names("method"), ["GetChannels", "GetState"]);
+    let (there, later): (Vec<_>, Vec<_>) = METHODS
+        .iter()
+        .flat_map(|(version, methods)| methods.iter().map(move |method| (*version, *method)))
+        .partition(|(version, _)| *version <= API_VERSION);
+    let mut there: Vec<&str> = there.into_iter().map(|(_, method)| method).collect();
+    there.sort_unstable();
+    assert_eq!(names("method"), there);
     assert_eq!(names("signal"), [""; 0]);
     assert_eq!(names("property").len(), 7);
     assert_eq!(interface.matches("access=\"read\"").count(), 7);
 
-    for method in [
-        "SetManual",
-        "SetAuto",
-        "SetAllAuto",
-        "AcknowledgeEmergency",
-        "SetEcCurve",
-    ] {
+    assert_eq!(later.len(), 8);
+    for (_, method) in later {
         let error = fdo_error(helper.call(INTERFACE, method));
         assert!(
             matches!(error, fdo::Error::UnknownMethod(_)),
