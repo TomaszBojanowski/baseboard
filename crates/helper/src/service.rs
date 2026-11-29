@@ -89,12 +89,14 @@ impl Fans {
     }
 }
 
-/// Serves the board on the bus of `builder`, under [`NAME`].
-pub async fn serve(builder: Builder<'_>, board: Board) -> zbus::Result<Connection> {
+/// Serves the board of `hardware` on the bus of `builder`, under [`NAME`].
+pub async fn serve(builder: Builder<'_>, hardware: Hardware) -> zbus::Result<Connection> {
+    let read = |board: &Board| (board.id().to_owned(), board.digest().to_owned());
+    let (board_id, profile_digest) = hardware.ask(read).await.map_err(fdo::Error::from)?;
     let fans = Fans {
-        board_id: board.id().to_owned(),
-        profile_digest: board.digest().to_owned(),
-        hardware: Hardware::start(board)?,
+        hardware,
+        board_id,
+        profile_digest,
     };
     builder.serve_at(PATH, fans).name(NAME).build().await
 }

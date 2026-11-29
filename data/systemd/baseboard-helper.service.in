@@ -10,7 +10,9 @@ Type=dbus
 BusName=me.bojanowski.Baseboard.Helper
 ExecStart=@libexecdir@/baseboard-helper
 NotifyAccess=main
+# The supervision loop tells systemd every second that it runs.
 WatchdogSec=10
+Restart=on-watchdog
 TimeoutStopSec=10
 # /run/baseboard stays when the helper stops: it is for what has to outlive
 # the process, until the computer restarts.

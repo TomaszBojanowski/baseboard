@@ -10,8 +10,6 @@ use std::time::{Duration, Instant};
 use baseboard_core::helper::NAME;
 use zbus::Connection;
 
-use crate::watchdog::Watchdog;
-
 /// For calls that came in just before the name was released: they were
 /// meant for this process and get their answers.
 const SETTLE: Duration = Duration::from_millis(200);
@@ -30,11 +28,10 @@ pub fn abort_on_panic() {
 
 /// Returns when the connection had no traffic for `idle`, after releasing
 /// the name, or when the bus closed the connection.
-pub fn run(connection: Connection, idle: Duration, tick: Duration, watchdog: &Watchdog) {
+pub fn run(connection: Connection, idle: Duration, tick: Duration) {
     let mut used = Instant::now();
     let mut activity = connection.monitor_activity();
     while used.elapsed() < idle && !connection.is_closed() {
-        watchdog.ping();
         std::thread::sleep(tick);
         // Every call and every reply counts, also introspection.
         if is_ready(Pin::new(&mut activity)) {

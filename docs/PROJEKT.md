@@ -299,7 +299,8 @@ Oba polecenia wymagają roota i nie używają D-Bus: czytają `/run/baseboard/cl
 - **Koniec:** po 30 s bez wywołania i bez pracy pętli (wywołanie czekające na hasło liczy się jako praca). Zniknięcie nazwy, gdy żaden kanał nie jest `controlled` i nie ma blokady, to zwykłe uśpienie: aplikacja nic nie pokazuje i przy następnej potrzebie aktywuje pomocnika ponownie.
 - **Jeden właściciel sprzętu (D127):** osobny wątek ma płytę dla siebie i wykonuje zadania po kolei, w kolejności zgłoszenia. Wszystko, co dotyka sysfs, jest jego zadaniem: odczyty przy wywołaniach, od kroku 10 zapisy razem ze sprawdzeniem, od kroku 11 krok pętli. Dlatego dwa wywołania ani wywołanie i pętla nie przeplotą się na kanale. Wywołanie D-Bus czeka na wynik zadania bez blokowania magistrali: wolny albo zawieszony odczyt nie wstrzymuje wywołań, które sprzętu nie potrzebują. Czekanie na polkit (krok 10) jest poza tym wątkiem, a to, co po nim, jest jednym zadaniem.
 - **Panika (D126):** w dowolnym wątku, także w obsłudze wywołania, kończy cały proces (SIGABRT), a wywołujący dostaje od magistrali błąd. Wpis w dzienniku podaje miejsce.
-- **Jednostka (D104):** `Type=dbus`, `NotifyAccess=main`, `WatchdogSec=10`, `TimeoutStopSec=10`, `RuntimeDirectory=baseboard`, `RuntimeDirectoryPreserve=yes`, bez `Restart=`, utwardzenie z §3.3. `WATCHDOG=1` wysyła ten sam zegar 1 s także wtedy, gdy pętla nie działa (bezczynność do 30 s, uśpienie).
+- **Jednostka (D104, D128):** `Type=dbus`, `NotifyAccess=main`, `WatchdogSec=10`, `Restart=on-watchdog`, `TimeoutStopSec=10`, `RuntimeDirectory=baseboard`, `RuntimeDirectoryPreserve=yes`, utwardzenie z §3.3.
+- **Watchdog (B13, D128):** `WATCHDOG=1` wysyła co sekundę sama pętla, czyli wątek, który ma sprzęt, także wtedy, gdy niczego nie nadzoruje (bezczynność do 30 s, uśpienie). Wywołania nie opóźniają jej kroku, a pełna kolejka systemd jej nie wstrzymuje. Gdy pętla zawiśnie, choćby na odczycie z kontrolera, po 10 s systemd zabija proces, a po `ExecStopPost` (krok 10) uruchamia go ponownie; bez wywołań nowy proces kończy się po 30 s. Procesu, który stoi w samym jądrze, nie da się zabić, dopóki jądro nie odda odczytu (ryzyko szczątkowe, §4).
 - **logind:** gdy pętla działa, pomocnik trzyma blokadę opóźniającą `shutdown:sleep` (D115: `sleep` tylko po to, żeby pętla stanęła przed uśpieniem; przed uśpieniem nic nie jest zapisywane, D13).
 - **Koszt** (wyliczony z odczytów na MS-7E61 2026-11-28, przy sześciu kanałach z trybem; pomocnik czyta sam i nie bierze próbek aplikacji):
 
@@ -393,7 +394,6 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - `DriverLevel`, `Emergency` i `EmergencyReason` nie mają jeszcze `PropertiesChanged` (w introspekcji `false`): przed krokiem 11 nic się nie może zablokować, a poziom sterownika pomocnik czyta przy każdym pytaniu. Sygnałów też nie ma.
 - `GetState` czyta tylko tryb i wypełnienie; `target`, `last-target` i powód w `lost` przyjdą z trybem ręcznym (kroki 10 i 11).
 - Jednostka nie ma `ExecStopPost`, a pomocnik nie przyjmuje `--restore-auto` ani `--restore-all` (krok 10). Ma za to `ProtectKernelTunables=yes`, czyli `/sys` tylko do odczytu; krok 10 musi to zwęzić do katalogu urządzenia hwmon (§3.3).
-- `WATCHDOG=1` wysyła pętla, która czeka na bezczynność, co sekundę.
 
 ### 3.6 Planowana struktura repozytorium
 
@@ -1200,7 +1200,7 @@ Bez banera i ramek u góry, bez grupy „Źródło temperatury” i bez legendy 
 | B10 weryfikacja i cudze zmiany | 10, 11, 16 | sztuczny sysfs: zmiana trybu albo krzywej z zewnątrz → `ControlLost: external-change` bez nadpisania (wyjątek w czasie blokady: D117); niezgodny odczyt → automat | zapis innym narzędziem przy trybie ręcznym (`sudo`) | – |
 | B11 zatrzymany wentylator | 11 | zero obrotów przez 5 s przy wypełnieniu ≥ minimum → automat i ostrzeżenie | odłączenie wentylatora SYS, któremu profil testowy nadał rolę `cpu` | zatrzymanie prawdziwego wentylatora procesora i pompy (nie zatrzymujemy) |
 | B12 wybudzenie | 11, 16 | `ModelDriver` z odtwarzaniem stanu i bez | S3 z trybem ręcznym i z krzywą | S4 i kexec (O4, O17), opcjonalnie |
-| B13 watchdog | 11 | zawieszenie pętli (punkt zaczepienia tylko w buildzie testowym) → zabicie → `--restore-auto` | `kill -STOP` pomocnika przy trybie ręcznym, odczyt po czasie watchdoga | – |
+| B13 watchdog | 11 | pętla zawieszona na odczycie przestaje wysyłać `WATCHDOG=1`, choć magistrala odpowiada (jest, D128); zabicie → `--restore-auto` | `kill -STOP` pomocnika przy trybie ręcznym, odczyt po czasie watchdoga | – |
 | B14 krzywe bez nadzoru | 15 | proptest: `cpu` i `pump` mają 255 najpóźniej na progu; źródło bez progu → `NotSupported`; `sys` bez wymogu (D19) | edytor nie pozwala zastosować takiej krzywej | czy krzywa spełniająca B14 wystarczy do chłodzenia w każdych warunkach (założenie projektu) |
 | B15 dziennik systemd | 10, 11, 16 | przechwycony dziennik: klucz kanału i przyczyna przy każdym zdarzeniu | `journalctl -u baseboard-helper` po testach | – |
 | B16 kolejność zapisu krzywej | 15 | proptest: każdy stan pośredni niemalejący i chłodzący co najmniej jak obie krzywe; `ModelDriver` sprawdza, że przycinanie nie zachodzi | odczyt po każdym kroku planu na `pwm16` (dziennik) | – |

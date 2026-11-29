@@ -110,7 +110,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D101 | 2026-11-29 | `SetAuto` wolno wywołać także na kanale, który w tryb ręczny wprowadził inny program: to wyraźny wybór użytkownika i kierunek bezpieczny | §3.5.3 |
 | D102 | 2026-11-29 | Blokadę awaryjną wolno zdjąć, gdy każdy czujnik z progiem jest odczytany i co najmniej 10 °C poniżej swojego progu, nie tylko ten, który ją wywołał. Zaostrzenie B4 | §3.5.3, §4 (B4) |
 | D103 | 2026-11-29 | W czasie blokady pomocnik odmawia także automatu (`SetAuto`, `SetAllAuto` → `EmergencyActive`), bo inaczej blokadę dałoby się obejść bez jej zdjęcia | §3.5.3, §4 (B4) |
-| D104 | 2026-11-29 | Jednostka pomocnika: `WatchdogSec=10`, `TimeoutStopSec=10`, `RuntimeDirectoryPreserve=yes`, bez `Restart=` | §3.5.5 |
+| D104 | 2026-11-29 | Jednostka pomocnika: `WatchdogSec=10`, `TimeoutStopSec=10`, `RuntimeDirectoryPreserve=yes`, bez `Restart=`. Brak `Restart=` **zastąpione przez D128** | §3.5.5 |
 | D105 | 2026-11-29 | Aplikacja: nazwa pomocnika wraca na magistralę w 5 s = ponowny start (A4.9), inaczej awaria (A4.6); w tym czasie aplikacja nie wywołuje metod. Odczyty z limitem 5 s, metody zmieniające bez limitu | §3.5.2, §3.5.6, §3.5.8 |
 | D106 | 2026-11-29 | Kontrola `pwmN` po zapisie (B10) w pętli, najwcześniej 1,1 s po zapisie, bo wcześniej sterownik oddaje z pamięci podręcznej wartość właśnie zapisaną; od razu sprawdzany jest tryb i wynik zapisu | §3.5.6, §4 (B10) |
 | D107 | 2026-11-29 | Samo `pwmN` zmienione przez inny program to też cudza zmiana (B10), po dwóch kolejnych krokach pętli; zmiana trybu od razu | §3.5.6, §4 (B10) |
@@ -134,6 +134,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D125 | 2026-11-29 | SHA-256 profilu (`ProfileDigest`) liczy crate `sha2`, w `core`, dla aplikacji i pomocnika. Uzasadnienie: nie utrzymujemy własnej funkcji skrótu; własna implementacja usunięta | §3.3, §3.5.3 |
 | D126 | 2026-11-29 | Panika w dowolnym wątku pomocnika kończy cały proces (SIGABRT), jak przy `panic = "abort"`, ale przez hak paniki w kodzie, a nie klucz profilu cargo. Powód: cargo nie ustawia `panic` dla jednego pakietu (objąłby też aplikację), ignoruje go w testach, a dystrybucje budują własnym profilem; hak działa w każdym buildzie i ma test na prawdziwym procesie. Bez niego wykonawca zbus łapie panikę w zadaniu wywołania i proces działa dalej | §3.5.5, §4 (B3 b) |
 | D127 | 2026-11-29 | Sprzęt ma w pomocniku jednego właściciela: wątek, który jako jedyny ma płytę i wykonuje zadania po kolei. Wszystko, co dotyka sysfs (wywołania, od kroku 10 zapisy, od kroku 11 krok pętli), jest jego zadaniem; wywołania czekają na wynik bez blokowania magistrali. `zruntime` (wykonawca, który przynosi zbus; nowej paczki w `Cargo.lock` nie ma) staje się bezpośrednią zależnością pomocnika | §3.3, §3.5.5 |
+| D128 | 2026-11-29 | `WATCHDOG=1` wysyła sama pętla nadzoru, czyli wątek, który ma sprzęt (D127), a nie wątek czekający na koniec procesu. Zawieszenie pętli daje restart przez systemd: `Restart=on-watchdog`. Sygnał nie blokuje pętli, gdy systemd go nie odbiera | §3.5.5, §4 (B13) |
 
 ## Szczegóły decyzji
 

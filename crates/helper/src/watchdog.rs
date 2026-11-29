@@ -27,14 +27,21 @@ impl Watchdog {
             Some(name) => SocketAddr::from_abstract_name(name),
             None => SocketAddr::from_pathname(socket),
         };
-        Self(UnixDatagram::unbound().ok().zip(address.ok()))
+        Self(unbound().ok().zip(address.ok()))
     }
 
-    /// A lost datagram is no error here: systemd stops the unit after
+    /// A lost datagram is no error here: systemd restarts the unit after
     /// several of them, which is what the watchdog is for.
     pub fn ping(&self) {
         if let Some((datagram, address)) = &self.0 {
             let _ = datagram.send_to_addr(b"WATCHDOG=1", address);
         }
     }
+}
+
+/// A full queue must not hold up the loop, which has fans to watch.
+fn unbound() -> std::io::Result<UnixDatagram> {
+    let datagram = UnixDatagram::unbound()?;
+    datagram.set_nonblocking(true)?;
+    Ok(datagram)
 }

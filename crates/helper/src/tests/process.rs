@@ -107,7 +107,7 @@ fn child() {
     let bus = Builder::address(address.as_str()).serve_at("/broken", Broken);
     let idle = Duration::from_secs(60);
     let tick = Duration::from_millis(50);
-    let code = crate::run(&roots, bus, idle, tick, &Watchdog::from_env());
+    let code = crate::run(&roots, bus, idle, tick, Watchdog::from_env());
     assert_eq!(code, ExitCode::SUCCESS);
 }
 

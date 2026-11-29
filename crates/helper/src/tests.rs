@@ -15,8 +15,8 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,14 @@ fn board(tree: &Tree) -> Board {
     })
 }
 
+/// How often the loop has a step in the tests.
+const TICK: Duration = Duration::from_millis(50);
+
+/// The owner of `board`, with no watchdog.
+fn owner(board: Board) -> Hardware {
+    Hardware::start(board, TICK, Watchdog::at("/nonexistent".as_ref())).unwrap()
+}
+
 /// The helper on a private bus, and a client of it.
 struct Helper {
     client: Connection,
@@ -56,8 +64,12 @@ struct Helper {
 impl Helper {
     /// `None` when the test is skipped.
     fn start(test: &str, board: Board) -> Option<Self> {
+        Self::with(test, owner(board))
+    }
+
+    fn with(test: &str, hardware: Hardware) -> Option<Self> {
         let bus = Bus::session(test)?;
-        let server = zbus::block_on(service::serve(bus.builder(), board)).unwrap();
+        let server = zbus::block_on(service::serve(bus.builder(), hardware)).unwrap();
         let client = connect(&bus);
         Some(Self {
             client,
@@ -603,7 +615,7 @@ fn hanging_read() {
 #[test]
 fn one_job_at_a_time() {
     let tree = Tree::new(V1, &[]);
-    let hardware = Hardware::start(board(&tree)).unwrap();
+    let hardware = owner(board(&tree));
     let inside = Arc::new(AtomicUsize::new(0));
     let most = Arc::new(AtomicUsize::new(0));
     let job = || {
@@ -651,10 +663,7 @@ fn ends_when_idle() {
         bus,
     } = helper;
     let idle = Duration::from_millis(1500);
-    let tick = Duration::from_millis(50);
-    let running = std::thread::spawn(move || {
-        life::run(server, idle, tick, &Watchdog::at("/nonexistent".as_ref()));
-    });
+    let running = std::thread::spawn(move || life::run(server, idle, TICK));
     // Calls keep it there for longer than it would stay without them.
     let start = Instant::now();
     while start.elapsed() < idle * 2 {
@@ -677,15 +686,7 @@ fn ends_with_the_bus() {
         return;
     };
     let Helper { server, bus, .. } = helper;
-    let running = std::thread::spawn(move || {
-        let tick = Duration::from_millis(50);
-        life::run(
-            server,
-            Duration::from_secs(60),
-            tick,
-            &Watchdog::at("/nonexistent".as_ref()),
-        );
-    });
+    let running = std::thread::spawn(move || life::run(server, Duration::from_secs(60), TICK));
     drop(bus);
     let start = Instant::now();
     running.join().unwrap();
@@ -709,14 +710,14 @@ fn bus_policy() {
     let Some(bus) = Bus::system("bus_policy", &for_user(&other.to_string())) else {
         return;
     };
-    let refused = zbus::block_on(service::serve(bus.builder(), board(&tree)));
+    let refused = zbus::block_on(service::serve(bus.builder(), owner(board(&tree))));
     assert!(refused.is_err());
     drop(bus);
 
     let Some(bus) = Bus::system("bus_policy", &for_user(&uid.to_string())) else {
         return;
     };
-    let server = zbus::block_on(service::serve(bus.builder(), board(&tree))).unwrap();
+    let server = zbus::block_on(service::serve(bus.builder(), owner(board(&tree)))).unwrap();
     let client = connect(&bus);
     call(&client, INTERFACE, "GetChannels").unwrap();
     call(&client, "org.freedesktop.DBus.Introspectable", "Introspect").unwrap();
@@ -726,19 +727,116 @@ fn bus_policy() {
     drop(server);
 }
 
+/// The socket systemd gives a unit with a watchdog.
+struct Notify {
+    path: PathBuf,
+    socket: UnixDatagram,
+}
+
+impl Notify {
+    fn new(test: &str) -> Self {
+        let file = format!("baseboard-helper-{test}-{}", std::process::id());
+        let path = std::env::temp_dir().join(file);
+        let _ = std::fs::remove_file(&path);
+        let socket = UnixDatagram::bind(&path).unwrap();
+        Self { path, socket }
+    }
+
+    fn watchdog(&self) -> Watchdog {
+        Watchdog::at(self.path.as_os_str())
+    }
+
+    /// Whether the helper says within `wait` that it is alive.
+    fn alive(&self, wait: Duration) -> bool {
+        self.socket.set_read_timeout(Some(wait)).unwrap();
+        let mut buffer = [0; 64];
+        let Ok(length) = self.socket.recv(&mut buffer) else {
+            return false;
+        };
+        assert_eq!(&buffer[..length], b"WATCHDOG=1");
+        true
+    }
+
+    /// How often the helper has said so since it was last asked.
+    fn said(&self) -> u32 {
+        let mut said = 0;
+        while self.alive(Duration::from_millis(1)) {
+            said += 1;
+        }
+        said
+    }
+}
+
+impl Drop for Notify {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
 #[test]
 fn watchdog_datagram() {
-    let path = std::env::temp_dir().join(format!("baseboard-helper-notify-{}", std::process::id()));
-    let _ = std::fs::remove_file(&path);
-    let socket = UnixDatagram::bind(&path).unwrap();
-    socket
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    Watchdog::at(path.as_os_str()).ping();
-    let mut buffer = [0; 64];
-    let length = socket.recv(&mut buffer).unwrap();
-    assert_eq!(&buffer[..length], b"WATCHDOG=1");
-    std::fs::remove_file(path).unwrap();
+    let notify = Notify::new("datagram");
+    notify.watchdog().ping();
+    assert!(notify.alive(Duration::from_secs(5)));
     // Nobody listens: nothing happens.
     Watchdog::at("@baseboard-helper-nobody".as_ref()).ping();
+    // Nobody takes them: the queue is full, and the loop goes on.
+    let watchdog = notify.watchdog();
+    let (done, all) = mpsc::channel();
+    std::thread::spawn(move || {
+        (0..10_000).for_each(|_| watchdog.ping());
+        let _ = done.send(());
+    });
+    all.recv_timeout(Duration::from_secs(5)).unwrap();
+}
+
+/// The loop itself says that the helper is alive: when it hangs, nothing
+/// does, though the bus still gets its answers (B13).
+#[test]
+fn hanging_loop_stops_the_watchdog() {
+    let tree = Tree::new(V1, &[]);
+    let hang = Hang::at(hwmon(&tree).join("pwm16"));
+    let notify = Notify::new("loop");
+    let hardware = Hardware::start(board(&tree), TICK, notify.watchdog()).unwrap();
+    let Some(helper) = Helper::with("hanging_loop_stops_the_watchdog", hardware) else {
+        return;
+    };
+    // Without a call, and with more calls than the loop has steps.
+    let wait = TICK * 20;
+    assert!(notify.alive(wait) && notify.alive(wait));
+    notify.said();
+    let start = Instant::now();
+    while start.elapsed() < TICK * 10 {
+        helper.channels();
+    }
+    let said = notify.said();
+    assert!((3..=11).contains(&said), "{said}");
+    let state = {
+        let client = helper.client.clone();
+        std::thread::spawn(move || call(&client, INTERFACE, "GetState"))
+    };
+    std::thread::sleep(TICK * 4);
+    notify.said();
+    assert!(!notify.alive(wait), "a hanging loop says it is alive");
+    call(&helper.client, "org.freedesktop.DBus.Peer", "Ping").unwrap();
+
+    hang.end("98\n");
+    state.join().unwrap().unwrap();
+    assert!(notify.alive(wait));
+}
+
+/// What the unit makes of it: a loop that is silent for several steps is
+/// started again.
+#[test]
+fn watchdog_of_the_unit() {
+    let unit = Path::new(DATA).join("systemd/baseboard-helper.service.in");
+    let unit = std::fs::read_to_string(unit).unwrap();
+    let value = |name: &str| -> Vec<&str> {
+        let all = unit.lines().filter_map(|line| line.split_once('='));
+        all.filter(|(n, _)| *n == name).map(|(_, v)| v).collect()
+    };
+    assert_eq!(value("Restart"), ["on-watchdog"]);
+    assert_eq!(value("NotifyAccess"), ["main"]);
+    let watchdog = Duration::from_secs(value("WatchdogSec")[0].parse().unwrap());
+    assert!(watchdog >= crate::TICK * 5, "{watchdog:?}");
 }

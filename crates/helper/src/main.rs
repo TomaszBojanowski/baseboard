@@ -21,12 +21,14 @@ use std::time::Duration;
 
 use baseboard_core::helper::NAME;
 use board::{Board, Roots};
+use hardware::Hardware;
 use watchdog::Watchdog;
 use zbus::connection::Builder;
 
 /// How long the helper stays without a call (§3.5.5).
 const IDLE: Duration = Duration::from_secs(30);
-/// How often it looks whether it is idle and tells systemd it is alive.
+/// How often the loop has a step, which tells systemd it is alive, and how
+/// often the helper looks whether it is idle.
 const TICK: Duration = Duration::from_secs(1);
 
 fn main() -> ExitCode {
@@ -35,7 +37,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let bus = Builder::system();
-    run(&Roots::system(), bus, IDLE, TICK, &Watchdog::from_env())
+    run(&Roots::system(), bus, IDLE, TICK, Watchdog::from_env())
 }
 
 /// The whole life of the process, on `bus`.
@@ -44,18 +46,25 @@ fn run(
     bus: Builder<'_>,
     idle: Duration,
     tick: Duration,
-    watchdog: &Watchdog,
+    watchdog: Watchdog,
 ) -> ExitCode {
     life::abort_on_panic();
     let board = Board::load(roots);
     eprintln!("{}", board.summary());
-    let connection = match zbus::block_on(service::serve(bus, board)) {
+    let hardware = match Hardware::start(board, tick, watchdog) {
+        Ok(hardware) => hardware,
+        Err(error) => {
+            eprintln!("cannot start the loop: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let connection = match zbus::block_on(service::serve(bus, hardware)) {
         Ok(connection) => connection,
         Err(error) => {
             eprintln!("cannot serve {NAME} on the bus: {error}");
             return ExitCode::FAILURE;
         }
     };
-    life::run(connection, idle, tick, watchdog);
+    life::run(connection, idle, tick);
     ExitCode::SUCCESS
 }
