@@ -10,8 +10,8 @@ use baseboard_core::fans::driver::{Mode, WriteError};
 use baseboard_core::fans::reads::FailedReads;
 use baseboard_core::fans::rules::{Overruns, Threshold, clear_below};
 
-use super::watch::{READ_BACK_FROM, journal};
-use super::{Control, Device, Event, Lost, Refusal, WRITE_EVERY, keys};
+use super::watch::{READ_BACK_FROM, RESUMED_UNTIL, journal};
+use super::{Control, Device, Event, Lost, Refusal, keys};
 use crate::output::{self, Failed};
 use crate::run::{Emergency, Stored};
 
@@ -237,13 +237,10 @@ impl Control {
         hold.rounds = Some(0);
         hold.wrote(FULL, now);
         match output::set_duty(&mut *device.driver, pwm, FULL) {
-            Ok(()) => {
+            // What is another program's, the rest of the step sees.
+            Ok(()) | Err(Failed::Write(WriteError::Busy)) => {
                 eprintln!("{key}: full speed");
                 self.events.push(Event::Changed(key.to_owned()));
-            }
-            Err(Failed::Write(WriteError::Busy)) => {
-                self.events.push(Event::Changed(key.to_owned()));
-                self.lost_round(device, key, now);
             }
             Err(error) => {
                 eprintln!("{key}: not at full speed: {error}");
@@ -267,9 +264,16 @@ impl Control {
             journal(&key, "mode", &mode);
             journal(&key, "duty", &duty);
             let since = now.saturating_duration_since(hold.written_at);
-            let other_mode = mode == Ok(Mode::Auto) && since >= WRITE_EVERY;
-            let other_duty = duty.is_ok_and(|duty| duty != FULL) && since >= READ_BACK_FROM;
-            if other_mode || other_duty {
+            let there = if hold.resumed {
+                RESUMED_UNTIL
+            } else {
+                READ_BACK_FROM
+            };
+            if since >= READ_BACK_FROM && duty == Ok(FULL) {
+                hold.verify();
+            }
+            let other_duty = duty.is_ok_and(|duty| duty != FULL) && since >= there;
+            if mode == Ok(Mode::Auto) || other_duty {
                 self.lost_round(device, &key, now);
             }
         }

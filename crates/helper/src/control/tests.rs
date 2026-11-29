@@ -5,6 +5,7 @@
 
 mod emergency;
 mod manual;
+mod sleep;
 
 use std::sync::{Arc, Mutex, MutexGuard};
 

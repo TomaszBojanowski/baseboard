@@ -6,6 +6,7 @@
 //! for anything but the driver, and the time is an argument.
 
 mod emergency;
+mod sleep;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -21,6 +22,7 @@ use baseboard_core::fans::reads::FailedReads;
 use baseboard_core::fans::rules::{PumpStops, accepted_duty, next_duty};
 use baseboard_core::profile::Fan;
 use emergency::{Lock, Sensor};
+use sleep::Rest;
 
 use crate::board::{Board, Channel, ReadOnly, Roots};
 use crate::output::{self, Failed};
@@ -112,6 +114,8 @@ pub enum Lost {
     Stall,
     /// Another program took the channel from the emergency (D117).
     EmergencyOverridden,
+    /// It could not be set again after sleep (B12).
+    ResumeFailed,
 }
 
 impl Lost {
@@ -126,6 +130,7 @@ impl Lost {
             Self::SpeedError => "speed-error",
             Self::Stall => "stall",
             Self::EmergencyOverridden => "emergency-overridden",
+            Self::ResumeFailed => "resume-failed",
         }
     }
 }
@@ -183,6 +188,8 @@ struct Hold {
     written_at: Instant,
     /// The driver gave back what was written last.
     verified: bool,
+    /// Set again after sleep, and not verified since.
+    resumed: bool,
     /// The steps in a row in which it gave something else.
     foreign: u8,
     mode_reads: FailedReads,
@@ -205,6 +212,7 @@ impl Hold {
             written,
             written_at: now,
             verified: false,
+            resumed: false,
             foreign: 0,
             mode_reads: FailedReads::default(),
             duty_reads: FailedReads::default(),
@@ -221,6 +229,13 @@ impl Hold {
         self.verified = false;
         self.foreign = 0;
     }
+
+    /// The driver gives what was written.
+    fn verify(&mut self) {
+        self.verified = true;
+        self.resumed = false;
+        self.foreign = 0;
+    }
 }
 
 pub struct Control {
@@ -235,6 +250,7 @@ pub struct Control {
     lost: BTreeMap<String, (Lost, u8)>,
     sensors: Vec<Sensor>,
     lock: Option<Lock>,
+    rest: Rest,
     events: Vec<Event>,
     reads: Reads,
 }
@@ -262,6 +278,7 @@ impl Control {
             claims: Vec::new(),
             stale: false,
             lost: BTreeMap::new(),
+            rest: Rest::Awake,
             events: Vec::new(),
             reads: Reads::default(),
         };
@@ -434,7 +451,7 @@ impl Control {
 
     /// One step of the supervision.
     pub fn step(&mut self, now: Instant) {
-        if !self.works() {
+        if !self.rested(now) || !self.works() {
             return;
         }
         // Without the device there is nothing to read (D113).

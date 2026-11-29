@@ -17,6 +17,7 @@ mod calls;
 mod control;
 mod hardware;
 mod life;
+mod logind;
 mod output;
 mod reads;
 mod restore;
@@ -118,7 +119,13 @@ fn run(
         }
     };
     let served = zbus::block_on(service::serve(bus, hardware.clone(), calls.clone()));
+    let mut following = None;
     if let Ok(connection) = &served {
+        let follow = logind::follow(connection, &hardware, &calls);
+        match zbus::block_on(follow) {
+            Ok(logind) => following = Some(logind),
+            Err(error) => eprintln!("cannot listen to logind: {error}"),
+        }
         let end = life::wait(connection, &calls, &terminated, idle, tick);
         eprintln!("ending: {end}");
     }
@@ -126,6 +133,9 @@ fn run(
     hardware.end();
     // A panic of the owner has ended the process.
     let _ = owner.join();
+    if let Some(logind) = following {
+        logind.stop();
+    }
     match served {
         Ok(connection) => {
             life::leave(connection);

@@ -18,6 +18,9 @@ use super::{Control, Device, Lost};
 pub(super) const READ_BACK_FROM: Duration = Duration::from_millis(1100);
 /// How long the duty cycle may take to get there.
 const READ_BACK_UNTIL: Duration = Duration::from_secs(5);
+/// The same for one that was set again after sleep: measured, it was not
+/// there at once, but 10 s after the computer woke up.
+pub(super) const RESUMED_UNTIL: Duration = Duration::from_secs(10);
 /// The steps in a row with another duty cycle that mean another program
 /// (D107).
 const FOREIGN: u8 = 2;
@@ -28,7 +31,8 @@ impl Control {
     /// At each call: whether another program has changed the mode of a
     /// channel (B10).
     pub(super) fn look(&mut self) {
-        if self.claims.iter().all(|claim| claim.hold.is_none()) {
+        // Around sleep a difference is nobody's change.
+        if self.rests() || self.held().is_empty() {
             return;
         }
         let Some(device) = self.find_device() else {
@@ -95,12 +99,13 @@ impl Control {
         }
         let duty = duty.ok()?;
         if duty == hold.written {
-            hold.verified = true;
-            hold.foreign = 0;
+            hold.verify();
             None
         } else if hold.verified {
             hold.foreign += 1;
             (hold.foreign >= FOREIGN).then_some(Lost::ExternalChange)
+        } else if hold.resumed {
+            (since >= RESUMED_UNTIL).then_some(Lost::ResumeFailed)
         } else {
             (since >= READ_BACK_UNTIL).then_some(Lost::ReadBackFailed)
         }

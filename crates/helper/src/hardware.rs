@@ -9,6 +9,7 @@
 //! helper is alive, so a loop that hangs is noticed (B13). The last thing
 //! it does is to give the fans back (B3 a).
 
+use std::collections::VecDeque;
 use std::num::NonZeroUsize;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::JoinHandle;
@@ -24,6 +25,9 @@ type Job = Box<dyn FnOnce(&mut Control) + Send>;
 
 enum Message {
     Job(Job),
+    /// A job that changes something, which waits while the supervision
+    /// rests (D115).
+    Change(Job),
     End,
 }
 
@@ -68,6 +72,35 @@ impl Hardware {
         _call: &Call,
         job: impl FnOnce(&mut Control) -> T + Send + 'static,
     ) -> Result<T, Gone> {
+        self.post(Message::Job, job).await
+    }
+
+    /// The same for a job that changes something.
+    pub async fn change<T: Send + 'static>(
+        &self,
+        _call: &Call,
+        job: impl FnOnce(&mut Control) -> T + Send + 'static,
+    ) -> Result<T, Gone> {
+        self.post(Message::Change, job).await
+    }
+
+    /// Tells the owner what happens to the computer, and waits until it has
+    /// done what that needs. No call is behind it.
+    pub async fn tell(&self, news: impl FnOnce(&mut Control) + Send + 'static) -> Result<(), Gone> {
+        self.post(Message::Job, news).await
+    }
+
+    /// Has the owner end after the jobs it has got so far.
+    pub fn end(&self) {
+        // An owner that is gone has ended.
+        let _ = self.messages.send(Message::End);
+    }
+
+    async fn post<T: Send + 'static>(
+        &self,
+        kind: fn(Job) -> Message,
+        job: impl FnOnce(&mut Control) -> T + Send + 'static,
+    ) -> Result<T, Gone> {
         let (answer, answered) = mpmc::bounded(NonZeroUsize::MIN);
         let calls = self.calls.clone();
         let job = move |control: &mut Control| {
@@ -77,16 +110,9 @@ impl Hardware {
             // A caller that does not wait any more needs no answer.
             let _ = answer.try_send(result);
         };
-        let message = Message::Job(Box::new(job));
-        self.messages.send(message).map_err(|_| Gone)?;
+        self.messages.send(kind(Box::new(job))).map_err(|_| Gone)?;
         // A job that is dropped undone closes the channel.
         answered.recv().await.map_err(|_| Gone)
-    }
-
-    /// Has the owner end after the jobs it has got so far.
-    pub fn end(&self) {
-        // An owner that is gone has ended.
-        let _ = self.messages.send(Message::End);
     }
 }
 
@@ -100,6 +126,7 @@ fn run(
     watchdog: &Watchdog,
 ) {
     let mut step = Instant::now();
+    let mut waiting: VecDeque<Job> = VecDeque::new();
     loop {
         let now = Instant::now();
         if now >= step {
@@ -108,8 +135,14 @@ fn run(
             calls.work(control.works());
             step = now + tick;
         }
+        while !control.rests()
+            && let Some(job) = waiting.pop_front()
+        {
+            job(control);
+        }
         match messages.recv_timeout(step.saturating_duration_since(Instant::now())) {
             Ok(Message::Job(job)) => job(control),
+            Ok(Message::Change(job)) => waiting.push_back(job),
             Ok(Message::End) | Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
         }

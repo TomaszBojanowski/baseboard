@@ -405,6 +405,9 @@ Aplikacja przy wejściu na stronę czyta wszystkie właściwości jednym `GetAll
 - **Blokada ma pierwszeństwo przed B11 i błędem obrotów:** w czasie blokady zatrzymany wentylator i nieodczytane obroty nie oddają kanałów do automatu, bo 100 % jest wtedy zasadą silniejszą. Nieodczytany tryb albo wypełnienie kanału na 100 % to nie przegrana runda.
 - **Plik blokady, którego nie da się zapisać:** kanały i tak idą na 100 %, a blokada trwa do końca procesu; wpis jest w dzienniku.
 - **Próg i profil z pakietu:** porównuje się z profilem tej samej płyty z `/usr/share`, także gdy plik w `/etc` ma inną nazwę; temperaturę rozpoznaje numer `tempN`, nie klucz (D109).
+- **Po wybudzeniu (B12):** tryb i wypełnienie są porównywane po 5 s, ale wypełnienie ponownie nałożone ma na odczyt kontrolny 10 s zamiast 5 s, bo według pomiaru zaraz po S3 `pwm16` czytał się niżej niż cel (136–141 przy 153) i dopiero po ok. 10 s był równy; w tym czasie brak zgodności nie jest ani `resume-failed`, ani przegraną rundą blokady. Ponowne nałożenie idzie według B8 (w dół 25 jednostek na sekundę). Gdy urządzenia po wybudzeniu nie ma, pomocnik na nie czeka.
+- **`PrepareForSleep(false)`, które nie przyszło:** po 30 s czasu, który stoi w czasie uśpienia, pomocnik uznaje komputer za wybudzony, żeby nadzór nie stanął na zawsze.
+- **Sygnały logind:** pomocnik sprawdza, że nadawcą jest właściciel nazwy `org.freedesktop.login1`, bo magistrala pozwala każdemu wysłać sygnał prosto do pomocnika, a `PrepareForSleep(true)` wstrzymuje nadzór. Bez logind (brak odpowiedzi na `Inhibit`) zostaje wpis w dzienniku.
 - **`claimed` innego urządzenia niż w dzisiejszym profilu** (aktualizacja profilu między uruchomieniami): przy starcie przywraca go to samo, co `--restore-auto`, po ścieżce z pliku; gdy się nie uda, usługa tych kanałów nie rusza.
 
 ### 3.6 Planowana struktura repozytorium

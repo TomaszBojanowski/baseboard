@@ -385,18 +385,21 @@ fn automatic_mode_is_insisted_on() {
 /// Writes that fail when an emergency begins.
 #[test]
 fn write_errors_at_full_speed() {
-    // Out of manual mode: a lost round, set again at once.
+    // Out of manual mode: another program, so it is set again.
     let mut bench = Bench::new("write_errors_at_full_speed");
     bench.settled("sys1", 120);
     bench.temp(T_CPU, 96.0);
     bench.steps(2);
     bench.channel(SYS1, |c| c.failing_writes = vec![(Attribute::Duty, EBUSY)]);
     bench.step();
-    let again = ["pwm16=255!", "pwm16_enable=1!", "pwm16=255!"];
-    assert_eq!(bench.writes(), again);
+    assert_eq!(bench.writes(), ["pwm16=255!"]);
     assert!(bench.state("sys1").emergency);
-    bench.channel(SYS1, |c| c.failing_writes.clear());
-    bench.steps(2);
+    bench.channel(SYS1, |c| {
+        c.failing_writes.clear();
+        c.mode = Some(Mode::Auto);
+    });
+    bench.step();
+    assert_eq!(bench.writes(), ["pwm16_enable=1!", "pwm16=255!"]);
     assert_eq!(bench.duty(SYS1), 255);
 
     // Refused: automatic mode, where the board has its curve.
@@ -416,6 +419,20 @@ fn write_errors_at_full_speed() {
     );
     assert_eq!(bench.mode(SYS1), Mode::Auto);
     assert!(bench.control.emergency().is_some());
+}
+
+/// A channel at full speed that cannot be read stays there: nothing says
+/// that it is not at full speed, and it is too hot.
+#[test]
+fn channel_is_not_read_during_the_emergency() {
+    for attribute in [Attribute::Mode, Attribute::Duty] {
+        let mut bench = Bench::hot("channel_is_not_read_during_the_emergency");
+        bench.steps(3);
+        bench.channel(SYS1, |c| c.failing = vec![(attribute, EIO)]);
+        bench.steps(10);
+        assert!(bench.writes().is_empty() && bench.events().is_empty());
+        assert!(bench.state("sys1").emergency, "{attribute:?}");
+    }
 }
 
 /// Three failed readings of a temperature in a row: every channel goes
@@ -582,7 +599,7 @@ fn standing_still() {
     still(&never);
     never.settled("cpu1", 120);
     never.steps(60);
-    assert!(never.writes().is_empty());
+    assert_eq!(never.state("cpu1").target, Some(120));
 }
 
 /// The administrator may lower a threshold, and not raise one (D109).

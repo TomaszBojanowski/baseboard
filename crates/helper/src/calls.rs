@@ -8,6 +8,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use zruntime::mpmc;
+
 #[derive(Clone, Default)]
 pub struct Calls(Arc<Mutex<Count>>);
 
@@ -16,6 +18,8 @@ struct Count {
     under_way: usize,
     /// The supervision has something to do.
     work: bool,
+    /// Who wants to know that.
+    told: Vec<mpmc::Sender<bool>>,
     /// When the last call or the work ended.
     last: Option<Instant>,
     ending: bool,
@@ -46,10 +50,26 @@ impl Calls {
     /// of calls then (D91).
     pub fn work(&self, work: bool) {
         let mut count = self.lock();
-        if count.work && !work {
+        if count.work == work {
+            return;
+        }
+        if !work {
             count.last = Some(Instant::now());
         }
         count.work = work;
+        for told in &count.told {
+            // Somebody who does not want to know any more.
+            let _ = told.try_send(work);
+        }
+    }
+
+    /// Whether the supervision has work, now and at each change.
+    pub fn watch_work(&self) -> mpmc::Receiver<bool> {
+        let (told, changes) = mpmc::unbounded();
+        let mut count = self.lock();
+        let _ = told.try_send(count.work);
+        count.told.push(told);
+        changes
     }
 
     /// Decides to end, whatever is under way.

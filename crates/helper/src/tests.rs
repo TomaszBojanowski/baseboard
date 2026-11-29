@@ -8,6 +8,7 @@ mod tree;
 
 mod bus;
 mod ending;
+mod logind;
 mod polkit;
 mod process;
 mod restoring;
@@ -85,6 +86,15 @@ const TICK: Duration = Duration::from_millis(50);
 
 fn control(tree: &Tree) -> Control {
     Control::load(&roots(tree))
+}
+
+/// With a folder for what outlives the process, so that a channel can be
+/// taken.
+fn control_in(tree: &Tree, run: &Folder) -> Control {
+    Control::load(&Roots {
+        run: run.0.clone(),
+        ..roots(tree)
+    })
 }
 
 /// The owner of `control`, with no watchdog.
