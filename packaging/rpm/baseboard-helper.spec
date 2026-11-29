@@ -2,6 +2,9 @@
 
 # The system helper alone, without the app (docs/PROJEKT.md §10.4, §10.5).
 # `sh packaging/rpm/srpm.sh OUTDIR` makes the source package.
+#
+# Not to be built or released before step 10 of docs/PROJEKT.md §7 (D123):
+# %%preun calls --restore-all, which the helper does not have until then.
 
 Name:           baseboard-helper
 # srpm.sh puts the version of meson.build here.
