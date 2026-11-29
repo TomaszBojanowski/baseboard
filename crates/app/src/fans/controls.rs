@@ -142,7 +142,7 @@ fn notice(view: &View) -> Option<NoticeView> {
         ),
         FanNotice::Stopped(lost) => {
             let why = match lost {
-                Lost::SpeedError => gettext("Its speed could not be read."),
+                Lost::SpeedError => gettext("The speed of a fan could not be read."),
                 Lost::Stall => gettext("A fan that has to turn stood still."),
                 _ => gettext("The fan driver was loaded again."),
             };
@@ -532,7 +532,7 @@ mod tests {
         let stopped = said(FanNotice::Stopped(Lost::SpeedError), Mode::Auto);
         assert_eq!(
             stopped.text,
-            "Its speed could not be read. The fan is back in Automatic BIOS."
+            "The speed of a fan could not be read. The fan is back in Automatic BIOS."
         );
         let stopped = said(FanNotice::Stopped(Lost::Stall), Mode::Manual);
         assert_eq!(stopped.text, "A fan that has to turn stood still.");

@@ -748,8 +748,8 @@ msgstr ""
 "żeby znów nim sterować."
 
 #: crates/app/src/fans/controls.rs:145
-msgid "Its speed could not be read."
-msgstr "Nie udało się odczytać jego obrotów."
+msgid "The speed of a fan could not be read."
+msgstr "Nie udało się odczytać obrotów jednego z wentylatorów."
 
 #: crates/app/src/fans/controls.rs:146
 msgid "A fan that has to turn stood still."
