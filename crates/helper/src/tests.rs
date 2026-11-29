@@ -10,6 +10,7 @@ mod bus;
 mod ending;
 mod polkit;
 mod process;
+mod unit;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -392,6 +393,31 @@ fn another_device_of_the_same_name() {
         sysfs: tree.root.clone(),
         boards: vec![dir],
     }));
+}
+
+/// A driver loaded again makes new folders, with another number: the same
+/// helper finds its device there, and nothing while it is away.
+#[test]
+fn driver_loaded_again() {
+    let tree = Tree::new(V1, &[]);
+    let mut board = board(&tree);
+    let device = tree.root.join(DEVICE);
+    let away = tree.root.join("away");
+    let entry = |n: u8| tree.root.join(format!("class/hwmon/hwmon{n}"));
+    let duty = |board: &mut Board| board.state()[2].duty.clone();
+    assert_eq!(duty(&mut board), Some(Ok(98)));
+
+    std::fs::rename(&device, &away).unwrap();
+    std::fs::remove_file(entry(7)).unwrap();
+    assert_eq!(duty(&mut board), None);
+    assert_eq!(board.level().as_str(), "read-only");
+
+    let made = Command::new("cp").arg("-a").args([&away, &device]).status();
+    assert!(made.unwrap().success());
+    std::fs::rename(device.join("hwmon/hwmon7"), device.join("hwmon/hwmon9")).unwrap();
+    std::os::unix::fs::symlink(device.join("hwmon/hwmon9"), entry(9)).unwrap();
+    assert_eq!(duty(&mut board), Some(Ok(98)));
+    assert_eq!(board.level().as_str(), "curves");
 }
 
 /// Why a channel is read-only, in the order the reasons count.
@@ -937,20 +963,4 @@ fn hanging_loop_stops_the_watchdog() {
     hang.end("98\n");
     state.join().unwrap().unwrap();
     assert!(notify.alive(wait));
-}
-
-/// What the unit makes of it: a loop that is silent for several steps is
-/// started again.
-#[test]
-fn watchdog_of_the_unit() {
-    let unit = Path::new(DATA).join("systemd/baseboard-helper.service.in");
-    let unit = std::fs::read_to_string(unit).unwrap();
-    let value = |name: &str| -> Vec<&str> {
-        let all = unit.lines().filter_map(|line| line.split_once('='));
-        all.filter(|(n, _)| *n == name).map(|(_, v)| v).collect()
-    };
-    assert_eq!(value("Restart"), ["on-watchdog"]);
-    assert_eq!(value("NotifyAccess"), ["main"]);
-    let watchdog = Duration::from_secs(value("WatchdogSec")[0].parse().unwrap());
-    assert!(watchdog >= crate::TICK * 5, "{watchdog:?}");
 }

@@ -22,6 +22,10 @@ UMask=0022
 
 # The helper runs as root, because the fan files belong to root, but with no
 # capability, and it only reads: ProtectKernelTunables keeps /sys read-only.
+# The step that writes takes the next line in, and no other path of /sys
+# (docs/PROJEKT.md §3.5.5): the folder of the device itself is another one
+# after its driver was loaded again, and only the folder above it stays.
+#ReadWritePaths=/sys/devices/platform
 # To confirm (docs/PROJEKT.md §3.5.9): no ExecStopPost, because there is
 # nothing to take back.
 CapabilityBoundingSet=
