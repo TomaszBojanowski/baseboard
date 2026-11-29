@@ -262,17 +262,34 @@ pub enum Source {
 pub enum ReadError {
     /// The attribute does not exist.
     Missing,
-    /// The read failed with this errno, e.g. EIO when the controller did
-    /// not answer.
+    /// EIO: the controller refused, or somebody else changed its state.
+    Io,
+    /// ETIMEDOUT: the controller did not answer.
+    TimedOut,
+    /// The read failed with another errno.
     Os(i32),
     /// The attribute holds a value its ABI does not allow.
     Invalid { attribute: String, text: String },
+}
+
+impl ReadError {
+    fn from_os(error: &std::io::Error) -> Self {
+        const EIO: i32 = 5;
+        match (error.kind(), error.raw_os_error()) {
+            (std::io::ErrorKind::NotFound, _) => Self::Missing,
+            (std::io::ErrorKind::TimedOut, _) => Self::TimedOut,
+            (_, Some(EIO)) => Self::Io,
+            (_, errno) => Self::Os(errno.unwrap_or(-1)),
+        }
+    }
 }
 
 impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Missing => write!(f, "attribute missing"),
+            Self::Io => write!(f, "EIO, refused by the controller"),
+            Self::TimedOut => write!(f, "ETIMEDOUT, no answer of the controller"),
             Self::Os(errno) => write!(f, "{}", std::io::Error::from_raw_os_error(*errno)),
             Self::Invalid { attribute, text } => {
                 write!(f, "unexpected value in {attribute}: {text:?}")
@@ -372,9 +389,8 @@ const ENODATA: i32 = 61;
 
 fn read_text(path: &Path, attribute: &str) -> Result<String, ReadError> {
     std::fs::read_to_string(path).map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => ReadError::Missing,
         std::io::ErrorKind::InvalidData => invalid(attribute, "(not UTF-8)"),
-        _ => ReadError::Os(e.raw_os_error().unwrap_or(-1)),
+        _ => ReadError::from_os(&e),
     })
 }
 
@@ -874,9 +890,29 @@ mod tests {
             Ok(Source::Unreported)
         );
         assert_eq!(
-            source_from(attribute, Err(ReadError::Os(5))),
-            Err(ReadError::Os(5))
+            source_from(attribute, Err(ReadError::Io)),
+            Err(ReadError::Io)
         );
+    }
+
+    /// The errors of the driver that mean something, each its own.
+    #[test]
+    fn errors_by_errno() {
+        let error = |errno| ReadError::from_os(&std::io::Error::from_raw_os_error(errno));
+        let enoent = 2;
+        let eio = 5;
+        let enodev = 19;
+        let etimedout = 110;
+        assert_eq!(error(enoent), ReadError::Missing);
+        assert_eq!(error(eio), ReadError::Io);
+        assert_eq!(error(etimedout), ReadError::TimedOut);
+        assert_eq!(error(enodev), ReadError::Os(enodev));
+        assert_eq!(error(ENODATA), ReadError::Os(ENODATA));
+        // Each has its own words in the journal.
+        let words: BTreeSet<String> = [enoent, eio, etimedout, enodev, ENODATA]
+            .map(|errno| error(errno).to_string())
+            .into();
+        assert_eq!(words.len(), 5, "{words:?}");
     }
 
     #[test]
@@ -892,6 +928,10 @@ mod tests {
         hwmon.write("pwm1_enable", "2\n");
         assert!(matches!(driver.duty(1), Err(ReadError::Os(_))));
         assert_eq!(driver.mode(1), Ok(Mode::Auto));
+        // A file whose reading fails with EIO at its beginning.
+        std::fs::remove_dir(hwmon.0.join("pwm1")).unwrap();
+        std::os::unix::fs::symlink("/proc/self/mem", hwmon.0.join("pwm1")).unwrap();
+        assert_eq!(driver.duty(1), Err(ReadError::Io));
         // A curve without every point is no curve.
         hwmon.curve_values(1, &SYS1);
         std::fs::remove_file(hwmon.0.join("pwm1_auto_point5_pwm")).unwrap();

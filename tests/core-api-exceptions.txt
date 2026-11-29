@@ -7,4 +7,5 @@
 # Names are written with their module, e.g. `sensors::inode`.
 #
 # name  reason
+fans::reads::count_step  step 11: three failed reads in a row (D116), counted by the steps of the supervision
 sensors::inode  read by the derived comparison of `sensors::Device`, which notices a driver loaded again (§5.1)

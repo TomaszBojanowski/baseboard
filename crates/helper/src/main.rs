@@ -12,6 +12,7 @@ mod board;
 mod calls;
 mod hardware;
 mod life;
+mod reads;
 mod service;
 #[cfg(test)]
 mod tests;

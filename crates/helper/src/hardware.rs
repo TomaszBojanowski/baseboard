@@ -20,7 +20,7 @@ use crate::board::Board;
 use crate::calls::Call;
 use crate::watchdog::Watchdog;
 
-type Job = Box<dyn FnOnce(&Board) + Send>;
+type Job = Box<dyn FnOnce(&mut Board) + Send>;
 
 enum Message {
     Job(Job),
@@ -40,7 +40,7 @@ pub struct Gone;
 impl Hardware {
     /// Starts the owner of `board`, whose loop has a step every `tick`.
     pub fn start(
-        board: Board,
+        mut board: Board,
         tick: Duration,
         watchdog: Watchdog,
     ) -> std::io::Result<(Self, JoinHandle<()>)> {
@@ -48,7 +48,7 @@ impl Hardware {
         let owner = std::thread::Builder::new()
             .name("hardware".into())
             .spawn(move || {
-                run(&board, &received, tick, &watchdog);
+                run(&mut board, &received, tick, &watchdog);
                 // No job comes any more.
                 drop(received);
                 board.give_back();
@@ -60,10 +60,10 @@ impl Hardware {
     pub async fn ask<T: Send + 'static>(
         &self,
         _call: &Call,
-        job: impl FnOnce(&Board) -> T + Send + 'static,
+        job: impl FnOnce(&mut Board) -> T + Send + 'static,
     ) -> Result<T, Gone> {
         let (answer, answered) = mpmc::bounded(NonZeroUsize::MIN);
-        let job = move |board: &Board| {
+        let job = move |board: &mut Board| {
             // A caller that does not wait any more needs no answer.
             let _ = answer.try_send(job(board));
         };
@@ -82,7 +82,7 @@ impl Hardware {
 
 /// The loop: jobs as they come, and a step every `tick`, however many jobs
 /// there are.
-fn run(board: &Board, messages: &mpsc::Receiver<Message>, tick: Duration, watchdog: &Watchdog) {
+fn run(board: &mut Board, messages: &mpsc::Receiver<Message>, tick: Duration, watchdog: &Watchdog) {
     let mut step = Instant::now();
     loop {
         let now = Instant::now();

@@ -346,7 +346,7 @@ fn channels() {
 /// device. The same for a profile that does not say which device it is.
 #[test]
 fn another_device_of_the_same_name() {
-    let untouched = |board: &Board| {
+    let untouched = |board: &mut Board| {
         assert_eq!(board.id(), "ms-7e61");
         assert_eq!(board.level().as_str(), "read-only");
         for channel in board.channels() {
@@ -359,7 +359,7 @@ fn another_device_of_the_same_name() {
         }
     };
     let tree = Tree::new(V1, &[]);
-    let right = board(&tree);
+    let mut right = board(&tree);
     assert_eq!(right.level().as_str(), "curves");
     assert!(!right.summary().contains("no hwmon device"));
 
@@ -373,13 +373,13 @@ fn another_device_of_the_same_name() {
         "nct6687\n"
     );
     // Found while it was the right one, or not.
-    untouched(&right);
-    untouched(&board(&tree));
+    untouched(&mut right);
+    untouched(&mut board(&tree));
     let line = format!("no hwmon device nct6687 at {DEVICE}: read only");
     assert!(board(&tree).summary().contains(&line));
     // Also when the right place is there, for a device of another name.
     std::fs::create_dir(tree.root.join(DEVICE)).unwrap();
-    untouched(&right);
+    untouched(&mut right);
 
     let tree = Tree::new(V1, &[]);
     let dir = tree.root.join("boards");
@@ -388,7 +388,7 @@ fn another_device_of_the_same_name() {
     let without = text.replace(&format!("device = \"{DEVICE}\"\n"), "");
     assert_ne!(without, text);
     std::fs::write(dir.join("ms-7e61.toml"), without).unwrap();
-    untouched(&Board::load(&Roots {
+    untouched(&mut Board::load(&Roots {
         sysfs: tree.root.clone(),
         boards: vec![dir],
     }));
@@ -694,7 +694,7 @@ fn one_job_at_a_time() {
     let most = Arc::new(AtomicUsize::new(0));
     let job = || {
         let (inside, most) = (inside.clone(), most.clone());
-        move |board: &Board| {
+        move |board: &mut Board| {
             most.fetch_max(inside.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
             assert_eq!(board.id(), "ms-7e61");
             std::thread::sleep(Duration::from_millis(1));
@@ -738,7 +738,7 @@ fn jobs_before_the_end_are_done() {
     let slow = {
         let hardware = hardware.clone();
         let call = Calls::default().begin().ok().unwrap();
-        let job = move |_: &Board| wait.recv().is_ok();
+        let job = move |_: &mut Board| wait.recv().is_ok();
         std::thread::spawn(move || zbus::block_on(hardware.ask(&call, job)))
     };
     std::thread::sleep(TICK * 4);

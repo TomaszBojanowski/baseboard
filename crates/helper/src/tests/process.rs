@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use zbus::connection::Builder;
 
 use super::bus::Bus;
-use super::{Hang, Tree, V1, call, connect, hwmon, owned, shipped_profiles};
+use super::{Fields, Hang, Tree, V1, by_key, call, connect, hwmon, owned, shipped_profiles};
 use crate::board::Roots;
 use crate::watchdog::Watchdog;
 use baseboard_core::helper::{INTERFACE, NAME};
@@ -180,6 +180,39 @@ fn panic_in_a_call_ends_the_process() {
     assert!(journal.contains("a panic on purpose"), "{journal}");
 }
 
+/// Reads that fail are in the journal: each time, but a missing attribute
+/// once (EZ Conn has no mode).
+#[test]
+fn failed_reads_are_in_the_journal() {
+    let Some(bus) = Bus::session("failed_reads_are_in_the_journal") else {
+        return;
+    };
+    let tree = Tree::new(V1, &[]);
+    // Its reading fails with EIO at the beginning.
+    let duty = hwmon(&tree).join("pwm16");
+    std::fs::remove_file(&duty).unwrap();
+    std::os::unix::fs::symlink("/proc/self/mem", duty).unwrap();
+    let mut process = Process::start(&bus, &tree, LONG);
+    let client = connect(&bus);
+    for _ in 0..2 {
+        let reply = call(&client, INTERFACE, "GetState").unwrap();
+        let states: Vec<Fields> = reply.body().deserialize().unwrap();
+        let sys1 = by_key(&states, "sys1");
+        assert_eq!(sys1["mode"], "s auto");
+        assert!(!sys1.contains_key("duty"));
+    }
+    process.terminate();
+    process.end().unwrap();
+    let journal = process.stderr();
+    let reads: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("sys1") || line.contains("driver does not have"))
+        .collect();
+    let failed = "cannot read the duty of sys1: EIO, refused by the controller";
+    let missing = "the driver does not have: mode of ezconn";
+    assert_eq!(reads, [failed, missing, failed], "{journal}");
+}
+
 /// Each way to end but a crash gives the fans back (B3 a).
 #[test]
 fn every_end_gives_the_fans_back() {
@@ -210,9 +243,10 @@ fn ends_after_the_owner() {
         return;
     };
     let tree = Tree::new(V1, &[]);
-    let hang = Hang::at(hwmon(&tree).join("pwm16"));
     let mut process = Process::start(&bus, &tree, LONG);
     let client = connect(&bus);
+    call(&client, INTERFACE, "GetState").unwrap();
+    let hang = Hang::at(hwmon(&tree).join("pwm16"));
     let state = std::thread::spawn(move || call(&client, INTERFACE, "GetState"));
     std::thread::sleep(Duration::from_millis(300));
     drop(bus);

@@ -7,10 +7,12 @@ use std::path::PathBuf;
 
 use baseboard_core::board::{self, Detection, Dmi, Profiles};
 use baseboard_core::fans::driver::{
-    self, Capabilities, Capability, DriverLevel, FanDriver, Mode, SysfsDriver,
+    self, Capabilities, Capability, DriverLevel, FanDriver, Mode, ReadError, SysfsDriver,
 };
 use baseboard_core::profile::{Fan, Profile, TestedWrite};
 use baseboard_core::system::board_hwmon;
+
+use crate::reads::Reads;
 
 /// Where the helper reads from. The service always uses
 /// [`Roots::system`]; no option or variable changes it, and only the tests
@@ -69,12 +71,11 @@ pub struct Channel<'a> {
     pub read_only: Option<ReadOnly>,
 }
 
-/// What a channel reports now; `None` where the driver does not have the
-/// attribute or the read failed.
-pub struct State<'a> {
-    pub key: &'a str,
-    pub mode: Option<Mode>,
-    pub duty: Option<u8>,
+/// What a channel reports now; `None` without the device or a `pwm`.
+pub struct State {
+    pub key: String,
+    pub mode: Option<Result<Mode, ReadError>>,
+    pub duty: Option<Result<u8, ReadError>>,
 }
 
 /// The board, found once: a new profile needs a new start of the helper.
@@ -83,6 +84,7 @@ pub struct Board {
     detection: Detection,
     digest: String,
     skipped: Vec<String>,
+    reads: Reads,
 }
 
 impl Board {
@@ -99,6 +101,7 @@ impl Board {
                 .iter()
                 .map(|(path, error)| format!("{}: {error}", path.display()))
                 .collect(),
+            reads: Reads::default(),
         }
     }
 
@@ -172,20 +175,26 @@ impl Board {
             .collect()
     }
 
-    /// The state of the fans of the profile, in its order, read now.
-    pub fn state(&self) -> Vec<State<'_>> {
+    /// The state of the fans of the profile, in its order, read now. The
+    /// journal gets every read that failed.
+    pub fn state(&mut self) -> Vec<State> {
         let driver = self.hwmon().map(SysfsDriver::new);
-        self.fans()
+        let states: Vec<State> = self
+            .fans()
             .iter()
             .map(|fan| {
                 let read = driver.as_ref().zip(fan.pwm_index);
                 State {
-                    key: &fan.key,
-                    mode: read.and_then(|(driver, pwm)| driver.mode(pwm).ok()),
-                    duty: read.and_then(|(driver, pwm)| driver.duty(pwm).ok()),
+                    key: fan.key.clone(),
+                    mode: read.map(|(driver, pwm)| driver.mode(pwm)),
+                    duty: read.map(|(driver, pwm)| driver.duty(pwm)),
                 }
             })
-            .collect()
+            .collect();
+        for line in self.reads.journal(&states) {
+            eprintln!("{line}");
+        }
+        states
     }
 
     /// The last thing before the process ends, whatever ends it but a crash:

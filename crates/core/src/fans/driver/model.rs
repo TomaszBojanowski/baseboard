@@ -63,7 +63,9 @@ impl ModelDriver {
     fn get(&self, pwm: u8, attribute: Attribute) -> Result<&ModelChannel, ReadError> {
         let channel = self.channels.get(&pwm).ok_or(ReadError::Missing)?;
         match channel.failing.iter().find(|(a, _)| *a == attribute) {
-            Some((_, errno)) => Err(ReadError::Os(*errno)),
+            Some((_, errno)) => Err(ReadError::from_os(&std::io::Error::from_raw_os_error(
+                *errno,
+            ))),
             None => Ok(channel),
         }
     }
@@ -224,8 +226,8 @@ mod tests {
         let mut driver = ModelDriver::new().with_channel(16, hwmon_next());
         driver.channel_mut(16).unwrap().failing =
             vec![(Attribute::Curve, 5), (Attribute::Duty, 110)];
-        assert_eq!(driver.curve(16), Err(ReadError::Os(5)));
-        assert_eq!(driver.duty(16), Err(ReadError::Os(110)));
+        assert_eq!(driver.curve(16), Err(ReadError::Io));
+        assert_eq!(driver.duty(16), Err(ReadError::TimedOut));
         // Other attributes still read.
         assert_eq!(driver.mode(16), Ok(Mode::Auto));
         // A failing read does not change the capabilities.

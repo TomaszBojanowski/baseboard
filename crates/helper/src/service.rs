@@ -58,7 +58,7 @@ impl Fans {
     /// What `job` gives; the call is under way until then.
     async fn ask<T: Send + 'static>(
         &self,
-        job: impl FnOnce(&Board) -> T + Send + 'static,
+        job: impl FnOnce(&mut Board) -> T + Send + 'static,
     ) -> Result<T, Error> {
         let call = self.calls.begin()?;
         Ok(self.hardware.ask(&call, job).await?)
@@ -136,7 +136,7 @@ pub async fn serve(
         board_id: String::new(),
         profile_digest: String::new(),
     };
-    let read = |board: &Board| (board.id().to_owned(), board.digest().to_owned());
+    let read = |board: &mut Board| (board.id().to_owned(), board.digest().to_owned());
     (fans.board_id, fans.profile_digest) = fans
         .ask(read)
         .await
@@ -178,21 +178,21 @@ fn channel_fields(channel: &Channel<'_>) -> Fields {
     ])
 }
 
-fn state_fields(state: &State<'_>) -> Fields {
+fn state_fields(state: &State) -> Fields {
     let mode = match state.mode {
-        Some(Mode::Auto) => "auto",
-        Some(Mode::Manual) => "manual",
-        None => "unknown",
+        Some(Ok(Mode::Auto)) => "auto",
+        Some(Ok(Mode::Manual)) => "manual",
+        Some(Err(_)) | None => "unknown",
     };
     let mut fields = Fields::from([
-        ("key", Variant::from(state.key.to_owned())),
+        ("key", Variant::from(state.key.clone())),
         ("mode", Variant::from(mode)),
         ("controlled", Variant::from(false)),
         ("emergency", Variant::from(false)),
         ("curve-modified", Variant::from(false)),
         ("lost", Variant::from("")),
     ]);
-    if let Some(duty) = state.duty {
+    if let Some(Ok(duty)) = state.duty {
         fields.insert("duty", Variant::from(duty));
     }
     fields
