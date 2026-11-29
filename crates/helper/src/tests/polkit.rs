@@ -6,7 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use super::bus::{Bus, skip};
-use super::connect;
+use super::{connect, owned};
 
 pub const NAME: &str = "org.freedesktop.PolicyKit1";
 
@@ -33,18 +33,7 @@ impl Mock {
                 skip(test, &format!("python3 -m dbusmock: {status}"));
                 return None;
             }
-            let owned: bool = zbus::block_on(client.call_method(
-                Some("org.freedesktop.DBus"),
-                "/org/freedesktop/DBus",
-                Some("org.freedesktop.DBus"),
-                "NameHasOwner",
-                &NAME,
-            ))
-            .unwrap()
-            .body()
-            .deserialize()
-            .unwrap();
-            if owned {
+            if owned(&client, NAME) {
                 return Some(mock);
             }
             std::thread::sleep(Duration::from_millis(50));

@@ -21,6 +21,7 @@ use std::time::Duration;
 use baseboard_core::helper::NAME;
 use board::{Board, Roots};
 use watchdog::Watchdog;
+use zbus::connection::Builder;
 
 /// How long the helper stays without a call (§3.5.5).
 const IDLE: Duration = Duration::from_secs(30);
@@ -32,16 +33,28 @@ fn main() -> ExitCode {
         eprintln!("baseboard-helper takes no arguments; systemd starts it over D-Bus");
         return ExitCode::from(2);
     }
-    let board = Board::load(&Roots::system());
+    let bus = Builder::system();
+    run(&Roots::system(), bus, IDLE, TICK, &Watchdog::from_env())
+}
+
+/// The whole life of the process, on `bus`.
+fn run(
+    roots: &Roots,
+    bus: Builder<'_>,
+    idle: Duration,
+    tick: Duration,
+    watchdog: &Watchdog,
+) -> ExitCode {
+    life::abort_on_panic();
+    let board = Board::load(roots);
     eprintln!("{}", board.summary());
-    let served = service::serve(zbus::connection::Builder::system(), board);
-    let connection = match zbus::block_on(served) {
+    let connection = match zbus::block_on(service::serve(bus, board)) {
         Ok(connection) => connection,
         Err(error) => {
-            eprintln!("cannot serve {NAME} on the system bus: {error}");
+            eprintln!("cannot serve {NAME} on the bus: {error}");
             return ExitCode::FAILURE;
         }
     };
-    life::run(connection, IDLE, TICK, &Watchdog::from_env());
+    life::run(connection, idle, tick, watchdog);
     ExitCode::SUCCESS
 }

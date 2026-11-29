@@ -8,6 +8,7 @@ mod tree;
 
 mod bus;
 mod polkit;
+mod process;
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -93,6 +94,17 @@ fn connect(bus: &Bus) -> Connection {
 
 fn call(client: &Connection, interface: &str, method: &str) -> zbus::Result<zbus::Message> {
     zbus::block_on(client.call_method(Some(NAME), PATH, Some(interface), method, &()))
+}
+
+/// Whether somebody has `name` on the bus.
+fn owned(client: &Connection, name: &str) -> bool {
+    let bus = "org.freedesktop.DBus";
+    let path = "/org/freedesktop/DBus";
+    zbus::block_on(client.call_method(Some(bus), path, Some(bus), "NameHasOwner", &name))
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap()
 }
 
 fn fdo_error(result: zbus::Result<zbus::Message>) -> fdo::Error {

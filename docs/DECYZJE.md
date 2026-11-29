@@ -132,6 +132,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D123 | 2026-11-29 | `%preun` pakietu pomocnika zostaje z `--restore-all`, bez obejść. Pakietu nie budujemy i nie wydajemy przed krokiem 10, w którym pomocnik dostaje to polecenie | §7 M2 (M2.3 krok 9) |
 | D124 | 2026-11-29 | Warunek wydania: 0.3.0 nie wychodzi przed ukończeniem kroków 9 (pakiet pomocnika) i 10 (zapis, `--restore-all`) | §7 M2 (M2.7), §10.7 |
 | D125 | 2026-11-29 | SHA-256 profilu (`ProfileDigest`) liczy crate `sha2`, w `core`, dla aplikacji i pomocnika. Uzasadnienie: nie utrzymujemy własnej funkcji skrótu; własna implementacja usunięta | §3.3, §3.5.3 |
+| D126 | 2026-11-29 | Panika w dowolnym wątku pomocnika kończy cały proces (SIGABRT), jak przy `panic = "abort"`, ale przez hak paniki w kodzie, a nie klucz profilu cargo. Powód: cargo nie ustawia `panic` dla jednego pakietu (objąłby też aplikację), ignoruje go w testach, a dystrybucje budują własnym profilem; hak działa w każdym buildzie i ma test na prawdziwym procesie. Bez niego wykonawca zbus łapie panikę w zadaniu wywołania i proces działa dalej | §3.5.5, §4 (B3 b) |
 
 ## Szczegóły decyzji
 
