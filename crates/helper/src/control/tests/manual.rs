@@ -192,6 +192,38 @@ fn the_first_one_is_always_written() {
     assert_eq!(bench.writes(), ["pwm16_enable=1", "pwm16=98"]);
 }
 
+/// Manual mode is written only when the channel is in another one (D144):
+/// one that another program has in manual mode gets its duty cycle alone.
+/// When the mode cannot be read nothing is written: a claim made for the
+/// call goes again, and one that waits to go back stays.
+#[test]
+fn manual_mode_only_when_it_is_not() {
+    let mut bench = Bench::new("manual_mode_only_when_it_is_not");
+    bench.channel(SYS1, |c| c.mode = Some(Mode::Manual));
+    assert_eq!(bench.set("sys1", 120), Ok(120));
+    assert_eq!(bench.writes(), ["pwm16=120"]);
+    assert_eq!(bench.claimed(), ["sys1"]);
+    assert_eq!(bench.control.set_auto("sys1"), Ok(()));
+    bench.writes();
+    bench.events();
+
+    bench.channel(SYS1, |c| c.failing = vec![(Attribute::Mode, EIO)]);
+    let refusal = bench.set("sys1", 120);
+    assert!(matches!(refusal, Err(Refusal::Hardware(_))), "{refusal:?}");
+    assert!(bench.writes().is_empty() && bench.claimed().is_empty());
+    assert!(bench.events().is_empty());
+
+    bench.channel(SYS1, |c| c.failing.clear());
+    bench.settled("sys1", 120);
+    bench.channel(SYS1, |c| c.failing_writes = vec![(Attribute::Mode, EIO)]);
+    assert!(bench.control.set_auto("sys1").is_err());
+    bench.writes();
+    bench.channel(SYS1, |c| c.failing = vec![(Attribute::Mode, EIO)]);
+    assert!(bench.set("sys1", 120).is_err());
+    assert!(bench.writes().is_empty());
+    assert_eq!(bench.claimed(), ["sys1"]);
+}
+
 /// The duty cycle is read back, late and for a while (B10, D106).
 #[test]
 fn duty_cycle_is_read_back() {

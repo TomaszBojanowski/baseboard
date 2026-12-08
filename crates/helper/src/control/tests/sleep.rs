@@ -80,6 +80,21 @@ fn set_again() {
     assert_eq!(bench.writes(), ["pwm16_enable=1", "pwm16=98"]);
 }
 
+/// The mode is restored and the duty cycle is not: the duty cycle alone is
+/// set again, manual mode is not written twice (D144).
+#[test]
+fn mode_restored_duty_cycle_not() {
+    let mut bench = Bench::new("mode_restored_duty_cycle_not");
+    bench.settled("sys1", 120);
+    bench.sleep(true);
+    bench.channel(SYS1, |c| c.duty = Some(BOARD));
+    bench.wake();
+    assert_eq!(bench.writes(), ["pwm16=120"]);
+    bench.steps(20);
+    assert!(bench.writes().is_empty() && bench.events().is_empty());
+    assert_eq!(bench.state("sys1").target, Some(120));
+}
+
 /// The mode is restored and the duty cycle is on its way, as measured: it
 /// is set again, and has some time to get there.
 #[test]
@@ -157,9 +172,10 @@ fn emergency() {
     bench.wake();
     bench.steps(2);
     bench.writes();
+    // Still in manual mode: the duty cycle alone (D144).
     bench.channel(SYS1, |c| c.duty = Some(60));
     bench.step();
-    assert_eq!(bench.writes(), ["pwm16_enable=1!", "pwm16=255!"]);
+    assert_eq!(bench.writes(), ["pwm16=255!"]);
     bench.steps(3);
     // On its way to 255 it is no lost round either.
     bench.sleep(false);
@@ -170,7 +186,7 @@ fn emergency() {
     assert!(bench.writes().is_empty());
     bench.channel(SYS1, |c| c.ignored_writes.clear());
     bench.step();
-    assert_eq!(bench.writes(), ["pwm16_enable=1!", "pwm16=255!"]);
+    assert_eq!(bench.writes(), ["pwm16=255!"]);
 }
 
 /// The driver was loaded again in between (B3 g), or is not there yet.

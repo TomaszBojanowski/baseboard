@@ -291,18 +291,24 @@ fn not_written_down() {
 
 /// Another program changes the mode or the duty cycle of a channel at full
 /// speed: twice it is set again, the third time it goes back, for the whole
-/// emergency (D117).
+/// emergency (D117). Manual mode is written only when it is not (D144).
 #[test]
 fn another_program_during_the_emergency() {
     type Change = fn(&mut ModelChannel);
-    let changes: [Change; 2] = [
-        |c| c.mode = Some(Mode::Auto),
-        |c| {
-            c.mode = Some(Mode::Manual);
-            c.duty = Some(60);
-        },
+    let changes: [(Change, &[&str]); 2] = [
+        (
+            |c| c.mode = Some(Mode::Auto),
+            &["pwm16_enable=1!", "pwm16=255!"],
+        ),
+        (
+            |c| {
+                c.mode = Some(Mode::Manual);
+                c.duty = Some(60);
+            },
+            &["pwm16=255!"],
+        ),
     ];
-    for change in changes {
+    for (change, again) in changes {
         let mut bench = Bench::hot("another_program_during_the_emergency");
         bench.steps(3);
         for round in 1..=2 {
@@ -310,7 +316,6 @@ fn another_program_during_the_emergency() {
             // A call does not count.
             bench.control.states();
             bench.step();
-            let again = ["pwm16_enable=1!", "pwm16=255!"];
             assert_eq!(bench.writes(), again, "round {round}");
             assert!(bench.state("sys1").emergency);
             // Quiet times in between do not begin again.

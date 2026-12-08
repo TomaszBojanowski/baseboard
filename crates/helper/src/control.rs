@@ -466,7 +466,8 @@ impl Control {
         if self.held().is_empty() {
             self.forget_readings();
         }
-        if !self.claims.iter().any(|claim| claim.key == key) {
+        let new_claim = !self.claims.iter().any(|claim| claim.key == key);
+        if new_claim {
             self.claims.push(Claim {
                 key: key.to_owned(),
                 pwm,
@@ -490,9 +491,19 @@ impl Control {
                 }
                 Ok(())
             }
-            // Out of manual mode right after it got there.
+            // Out of manual mode right after it was found or put there.
             Err(error @ Failed::Write(WriteError::Busy)) => {
                 self.release(key, target);
+                Err(refusal(key, &error))
+            }
+            // Nothing was written (D144): a claim made for this call goes
+            // again, and one that waits to go back stays.
+            Err(error @ Failed::NotRead(_)) => {
+                eprintln!("{key}: not taken: {error}");
+                if new_claim {
+                    self.claims.retain(|claim| claim.key != key);
+                    self.save_rest();
+                }
                 Err(refusal(key, &error))
             }
             Err(error) => {
@@ -715,6 +726,7 @@ fn refusal(key: &str, error: &Failed) -> Refusal {
         Failed::Write(WriteError::TimedOut) => Refusal::TimedOut(what),
         Failed::Write(WriteError::Missing | WriteError::Os(_))
         | Failed::Read(_)
+        | Failed::NotRead(_)
         | Failed::Mode(_) => Refusal::Hardware(what),
     }
 }

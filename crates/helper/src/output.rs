@@ -17,6 +17,9 @@ pub enum Failed {
     Read(ReadError),
     /// The mode is another one than the one just written.
     Mode(Mode),
+    /// The mode could not be read before anything was written, so nothing
+    /// was (D144).
+    NotRead(ReadError),
 }
 
 impl fmt::Display for Failed {
@@ -24,6 +27,7 @@ impl fmt::Display for Failed {
         match self {
             Self::Write(error) => write!(f, "{error}"),
             Self::Read(error) => write!(f, "not read back: {error}"),
+            Self::NotRead(error) => write!(f, "mode not read, nothing written: {error}"),
             Self::Mode(Mode::Auto) => write!(f, "still in automatic mode"),
             Self::Mode(Mode::Manual) => write!(f, "still in manual mode"),
         }
@@ -41,10 +45,16 @@ pub fn to_auto(driver: &mut dyn FanWriter, pwm: u8) -> Result<(), Failed> {
 
 /// Takes the channel from the board: manual mode, in which the driver keeps
 /// the duty cycle of the moment, and the first step to `target` (B2, B8).
-/// Gives the duty cycle it has written, which it always does: what it goes
-/// by can be a second old.
+/// Manual mode is written only when the driver says another one (D144): a
+/// second write of it can make the driver restore a wrong duty cycle after
+/// resume. When the mode cannot be read nothing is written. Gives the duty
+/// cycle it has written, which it always does: what it goes by can be a
+/// second old.
 pub fn take(driver: &mut dyn FanWriter, pwm: u8, target: u8) -> Result<u8, Failed> {
-    set_mode(driver, pwm, Mode::Manual)?;
+    match driver.mode(pwm).map_err(Failed::NotRead)? {
+        Mode::Manual => {}
+        Mode::Auto => set_mode(driver, pwm, Mode::Manual)?,
+    }
     let now = driver.duty(pwm).map_err(Failed::Read)?;
     let first = next_duty(now, target);
     set_duty(driver, pwm, first)?;
@@ -157,5 +167,31 @@ mod tests {
             Err(Failed::Write(WriteError::Io)),
             "also for the duty cycle it has"
         );
+    }
+
+    /// Manual mode only when the channel is in another one (D144); a write
+    /// of the mode that would be refused shows that none is made. Without
+    /// its mode nothing is written.
+    #[test]
+    fn manual_mode_only_when_it_is_not() {
+        let mut manual_already = manual(ModelChannel {
+            failing_writes: vec![(Attribute::Mode, 5)],
+            ..ModelChannel::default()
+        });
+        assert_eq!(take(&mut manual_already, 16, 120), Ok(120));
+        assert_eq!(manual_already.duty(16), Ok(120));
+        let mut unread = model(
+            Mode::Auto,
+            ModelChannel {
+                failing: vec![(Attribute::Mode, 5)],
+                failing_writes: vec![(Attribute::Mode, 5), (Attribute::Duty, 5)],
+                ..ModelChannel::default()
+            },
+        );
+        assert_eq!(
+            take(&mut unread, 16, 120),
+            Err(Failed::NotRead(ReadError::Io))
+        );
+        assert_eq!(unread.duty(16), Ok(98));
     }
 }
