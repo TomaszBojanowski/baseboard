@@ -35,12 +35,20 @@ endif
 # One run for each package, as each program is built: with several at once
 # cargo builds core with the features of all of them, and the app would be
 # tested with the code that writes. No test is skipped silently: a missing
-# tool, library or display fails (docs/PROJEKT.md §8, Z12).
+# tool, library or display fails (docs/PROJEKT.md §8, Z12). The tests of the
+# app, some with widgets, run on an invisible X server, never on the
+# desktop (tests/gtk-tests.sh, D145).
 foreach name, package : tested_packages
+  runner = cargo
+  arguments = ['test', cargo_build_options, '--package', package]
+  if name == 'app'
+    runner = find_program(meson.project_source_root() / 'tests' / 'gtk-tests.sh')
+    arguments = [cargo.full_path()] + arguments
+  endif
   test(
     'cargo-test-' + name,
-    cargo,
-    args: ['test', cargo_build_options, '--package', package],
+    runner,
+    args: arguments,
     env: cargo_env + ['BASEBOARD_TESTS_STRICT=1'],
     timeout: 600,
   )

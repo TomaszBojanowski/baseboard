@@ -2,9 +2,12 @@
 
 //! Tests with widgets. GTK runs on the one thread that initialized it,
 //! while each test has a thread of its own, so the tests hand their
-//! widgets work to one thread of GTK's and wait for it. Without a display
-//! GTK does not start and the tests are skipped (`test_env::skip`). A
-//! warning or an error of GTK or GLib during a test fails it.
+//! widgets work to one thread of GTK's and wait for it. GTK starts only on
+//! the invisible X server of `tests/gtk-tests.sh`, which `meson test` runs
+//! these tests on (D145), so that no test opens a window on the desktop of
+//! whoever runs them. Elsewhere, and without a display, the tests with
+//! widgets are skipped (`test_env::skip`). A warning or an error of GTK or
+//! GLib during a test fails it.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc;
@@ -44,11 +47,17 @@ fn record_warnings() {
     });
 }
 
-/// The thread of GTK, or `None` without a display.
-fn gtk_thread() -> Option<&'static Mutex<mpsc::Sender<Job>>> {
-    static THREAD: OnceLock<Option<Mutex<mpsc::Sender<Job>>>> = OnceLock::new();
+/// The thread of GTK, or why there is none.
+fn gtk_thread() -> Result<&'static Mutex<mpsc::Sender<Job>>, &'static str> {
+    static THREAD: OnceLock<Result<Mutex<mpsc::Sender<Job>>, &'static str>> = OnceLock::new();
     THREAD
         .get_or_init(|| {
+            if std::env::var_os("BASEBOARD_TEST_DISPLAY").is_none_or(|display| display != "xvfb") {
+                return Err(
+                    "tests with widgets run only on the invisible X server of tests/gtk-tests.sh \
+                     (meson test), never on the desktop",
+                );
+            }
             let (jobs, receive_jobs) = mpsc::channel::<Job>();
             let (started, receive_started) = mpsc::channel();
             thread::spawn(move || {
@@ -70,8 +79,10 @@ fn gtk_thread() -> Option<&'static Mutex<mpsc::Sender<Job>>> {
                 .recv()
                 .unwrap_or(false)
                 .then(|| Mutex::new(jobs))
+                .ok_or("no display")
         })
         .as_ref()
+        .map_err(|why| *why)
 }
 
 /// Registers the resources of the app, once, for a test of a page made
@@ -132,11 +143,15 @@ pub fn wait(time: Duration) {
 }
 
 /// Runs `test` on the thread of GTK; a failure there fails the test.
-/// Without a display the test is skipped.
+/// Outside `tests/gtk-tests.sh`, and without a display, the test is
+/// skipped.
 pub fn run(name: &str, test: impl FnOnce() + Send + 'static) {
-    let Some(thread) = gtk_thread() else {
-        crate::test_env::skip(name, "no display");
-        return;
+    let thread = match gtk_thread() {
+        Ok(thread) => thread,
+        Err(why) => {
+            crate::test_env::skip(name, why);
+            return;
+        }
     };
     let (done, receive_done) = mpsc::channel();
     let job: Job = Box::new(move || {

@@ -131,7 +131,7 @@ Open an issue at <https://github.com/TomaszBojanowski/baseboard/issues> and past
 
 ## Building
 
-Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1.
+Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1. `meson test` also needs `xvfb-run` and `xauth` (on Fedora `xorg-x11-server-Xvfb` and `xorg-x11-xauth`): the tests with widgets and the tour of the app run on an invisible X server, never on your desktop. Without them `meson test` fails and says what to install; a plain `cargo test` skips the tests with widgets.
 
 ```sh
 meson setup build
