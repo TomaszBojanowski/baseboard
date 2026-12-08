@@ -142,6 +142,33 @@ pub fn wait(time: Duration) {
     }
 }
 
+/// Lets `window`, which is shown, draw `frames` more frames, as GTK does
+/// by itself after a change: each one lays out what changed before it is
+/// drawn. Fails after ten seconds without them.
+pub fn draw(window: &gtk::Window, frames: u32) {
+    use gtk::prelude::*;
+
+    let clock = window
+        .frame_clock()
+        .expect("a window that is shown has a frame clock");
+    let drawn = std::rc::Rc::new(std::cell::Cell::new(0));
+    let handler = clock.connect_after_paint({
+        let drawn = drawn.clone();
+        move |_| drawn.set(drawn.get() + 1)
+    });
+    let start = Instant::now();
+    while drawn.get() < frames {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "no frame in 10 s"
+        );
+        clock.request_phase(gtk::gdk::FrameClockPhase::AFTER_PAINT);
+        glib::MainContext::default().iteration(false);
+        thread::sleep(Duration::from_millis(1));
+    }
+    clock.disconnect(handler);
+}
+
 /// Runs `test` on the thread of GTK; a failure there fails the test.
 /// Outside `tests/gtk-tests.sh`, and without a display, the test is
 /// skipped.

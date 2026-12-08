@@ -407,6 +407,9 @@ mod imp {
         pub(super) reading: RefCell<Option<Status>>,
         /// Told when that changes (the window passes it on).
         pub(super) on_status: RefCell<Option<StatusCallback>>,
+        /// The scroll of "All Sensors" that waits for its group to be laid
+        /// out; a newer one and closing the page take it back.
+        pub(super) scroll: RefCell<Option<gtk::TickCallbackId>>,
     }
 
     #[glib::object_subclass]
@@ -443,6 +446,14 @@ mod imp {
             layout::watch(&self.sensors_bin, move |width| {
                 if let Some(page) = page.upgrade() {
                     page.set_wide(width.columns());
+                }
+            });
+            // A scroll of a page that was closed is not done when it opens
+            // again for something else.
+            let page = obj.downgrade();
+            self.sensors_page.connect_hidden(move |_| {
+                if let Some(page) = page.upgrade() {
+                    page.cancel_scroll();
                 }
             });
         }
@@ -607,48 +618,71 @@ impl OverviewPage {
     }
 
     /// Scrolls "All Sensors" so that the group of `kind` stands on top, once
-    /// it is laid out, and moves the keyboard focus into it.
+    /// it is laid out, or to the top for `None`, and moves the keyboard
+    /// focus where it scrolls: into that group, or into the first one
+    /// (D146). It replaces the focus that libadwaita gives the page back
+    /// from its last visit. A scroll that still waits goes.
     fn scroll_to_group(&self, kind: Option<GroupKind>) {
         let imp = self.imp();
-        let target = kind.and_then(|kind| {
-            imp.state
-                .borrow()
-                .groups
-                .iter()
-                .find(|g| g.kind == kind)
-                .map(|g| g.widget.clone())
-        });
+        self.cancel_scroll();
+        let target = {
+            let state = imp.state.borrow();
+            match kind {
+                Some(kind) => state.groups.iter().find(|g| g.kind == kind),
+                None => state.groups.first(),
+            }
+            .map(|g| g.widget.clone())
+        };
         // Where the group was in the frame before, and the frames so far.
         let last = Cell::new(None);
         let frames = Cell::new(0);
-        imp.sensors_scrolled.add_tick_callback(move |scrolled, _| {
-            let adjustment = scrolled.vadjustment();
-            let Some(target) = &target else {
-                adjustment.set_value(0.0);
-                return glib::ControlFlow::Break;
+        let page = self.downgrade();
+        let scroll = imp.sensors_scrolled.add_tick_callback(move |scrolled, _| {
+            let y = match (&target, kind) {
+                (Some(target), Some(_)) => {
+                    // The content under the viewport, which does not scroll.
+                    let content = scrolled.child().and_then(|viewport| viewport.first_child());
+                    let y = content
+                        .and_then(|content| {
+                            target.compute_point(&content, &graphene::Point::zero())
+                        })
+                        .map(|point| f64::from(point.y()));
+                    // A frame runs this before its layout. The first one
+                    // after the page is pushed still has the layout from
+                    // when it was last shown, before the readings since then
+                    // changed its rows: the group must stay in place for a
+                    // frame (at most a second).
+                    frames.set(frames.get() + 1);
+                    let settled = target.height() > 0 && y.is_some() && last.replace(y) == y;
+                    if !settled && frames.get() < 60 {
+                        return glib::ControlFlow::Continue;
+                    }
+                    y
+                }
+                // The top, or a group that is not there: at once.
+                _ => Some(0.0),
             };
-            // The content under the viewport, which does not scroll.
-            let content = scrolled.child().and_then(|viewport| viewport.first_child());
-            let y = content
-                .and_then(|content| target.compute_point(&content, &graphene::Point::zero()))
-                .map(|point| f64::from(point.y()));
-            // A frame runs this before its layout. The first one after the
-            // page is pushed still has the layout from when it was last
-            // shown, before the readings since then changed its rows: the
-            // group must stay in place for a frame (at most a second).
-            frames.set(frames.get() + 1);
-            let settled = target.height() > 0 && y.is_some() && last.replace(y) == y;
-            if !settled && frames.get() < 60 {
-                return glib::ControlFlow::Continue;
-            }
             // The focus first: the viewport scrolls to it on its own, by
             // less than the group needs.
-            target.child_focus(gtk::DirectionType::TabForward);
+            if let Some(target) = &target {
+                target.child_focus(gtk::DirectionType::TabForward);
+            }
             if let Some(y) = y {
-                adjustment.set_value(y);
+                scrolled.vadjustment().set_value(y);
+            }
+            if let Some(page) = page.upgrade() {
+                page.imp().scroll.take();
             }
             glib::ControlFlow::Break
         });
+        imp.scroll.replace(Some(scroll));
+    }
+
+    /// Takes back the scroll of "All Sensors" that still waits, if any.
+    fn cancel_scroll(&self) {
+        if let Some(scroll) = self.imp().scroll.take() {
+            scroll.remove();
+        }
     }
 
     fn rebuild(&self, groups: &[Group], shape: Vec<Shape>) {
@@ -708,10 +742,22 @@ impl OverviewPage {
         adjustment.set_value(adjustment.upper() - adjustment.page_size());
     }
 
-    /// Puts the groups in one column in the order of §5.1, or in two.
+    /// Puts the groups in one column in the order of §5.1, or in two. The
+    /// keyboard focus stays on the row of a group that has it (D146): GTK
+    /// gives it to the page around a group taken out of its column.
     fn layout(&self) {
         let imp = self.imp();
         let state = imp.state.borrow();
+        let focus = imp
+            .sensors_page
+            .root()
+            .and_then(|root| root.focus())
+            .filter(|focus| {
+                state
+                    .groups
+                    .iter()
+                    .any(|group| focus.is_ancestor(&group.widget))
+            });
         for group in &state.groups {
             if let Some(column) = group.widget.parent().and_downcast::<gtk::Box>() {
                 column.remove(&group.widget);
@@ -727,5 +773,171 @@ impl OverviewPage {
             }
         }
         imp.right.set_visible(right);
+        if let Some(focus) = focus {
+            focus.grab_focus();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+    use crate::sampler::{FanReads, Options, Sampler, Setup};
+
+    const TREE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/sysfs-ms7e61-v1"
+    );
+    const PROFILE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../data/boards/ms-7e61.toml"
+    );
+
+    /// The Overview with a sample of the v1 tree under a navigation view,
+    /// as in the window, without animations; the window is 1200 × 800, so
+    /// that "All Sensors" scrolls. The keyboard focus is on the Overview,
+    /// as after a click on one of its cards.
+    struct Shown {
+        window: gtk::Window,
+        view: adw::NavigationView,
+        page: OverviewPage,
+    }
+
+    impl Shown {
+        fn new() -> Self {
+            crate::gtk_test::resources();
+            let page: OverviewPage = glib::Object::new();
+            // The cards come with the histories, as the window gives them.
+            page.set_histories(Rc::default());
+            let profile = baseboard_core::profile::load(Path::new(PROFILE)).unwrap();
+            let mut sampler = Sampler::new(Setup {
+                root: TREE.into(),
+                profile: Some(profile),
+                labels: None,
+                board_name: None,
+                cpu: None,
+                options: Options::default(),
+                reads: FanReads::Nothing,
+            });
+            page.show(sampler.sample());
+            let view = adw::NavigationView::builder()
+                .animate_transitions(false)
+                .build();
+            view.add(
+                &adw::NavigationPage::builder()
+                    .child(&page)
+                    .title("Overview")
+                    .tag("root")
+                    .build(),
+            );
+            let window = gtk::Window::builder()
+                .default_width(1200)
+                .default_height(800)
+                .child(&view)
+                .build();
+            window.present();
+            crate::gtk_test::draw(&window, 2);
+            window.child_focus(gtk::DirectionType::TabForward);
+            let focus = RootExt::focus(&window);
+            assert!(
+                focus.as_ref().is_some_and(|focus| focus.is_ancestor(&page)),
+                "{focus:?}"
+            );
+            Self { window, view, page }
+        }
+
+        /// Opens "All Sensors" as a card of the Overview does: on the group
+        /// of `key`, or at its top for "".
+        fn open(&self, key: &str) {
+            self.view.push(&self.page.sensors_page(key));
+        }
+
+        /// The group with the keyboard focus, and how far "All Sensors" is
+        /// scrolled, after the frames that settle a scroll.
+        fn seen(&self) -> (Option<GroupKind>, f64) {
+            crate::gtk_test::draw(&self.window, 10);
+            let focus = RootExt::focus(&self.window);
+            let group = self
+                .page
+                .imp()
+                .state
+                .borrow()
+                .groups
+                .iter()
+                .find_map(|group| {
+                    focus
+                        .as_ref()
+                        .is_some_and(|focus| focus.is_ancestor(&group.widget))
+                        .then_some(group.kind)
+                });
+            let value = self.page.imp().sensors_scrolled.vadjustment().value();
+            (group, value)
+        }
+    }
+
+    /// "All Sensors" closed before its group was laid out forgets that
+    /// group: opened again at the top it stays there, with the keyboard
+    /// focus on the first group (D146). Needs a display.
+    #[test]
+    fn scroll_of_a_closed_page_goes() {
+        crate::gtk_test::run("scroll_of_a_closed_page_goes", || {
+            let shown = Shown::new();
+            shown.open("disks");
+            shown.view.pop();
+            shown.open("");
+            let top = shown.seen();
+            shown.window.destroy();
+            assert_eq!(top, (Some(GroupKind::Cpu), 0.0));
+        });
+    }
+
+    /// The keyboard focus goes where "All Sensors" scrolls (D146): at the
+    /// top into the first group, also the first time, before the page was
+    /// ever laid out, where libadwaita puts it on the first thing of the
+    /// page that takes it; into the group it opens on; and at the top again
+    /// into the first group, not where libadwaita gives the page back the
+    /// focus it had before. Needs a display.
+    #[test]
+    fn focus_goes_where_the_list_scrolls() {
+        crate::gtk_test::run("focus_goes_where_the_list_scrolls", || {
+            let shown = Shown::new();
+            shown.open("");
+            let first = shown.seen();
+            shown.view.pop();
+            crate::gtk_test::draw(&shown.window, 2);
+            shown.open("disks");
+            let disks = shown.seen();
+            shown.view.pop();
+            crate::gtk_test::draw(&shown.window, 2);
+            shown.open("");
+            let top = shown.seen();
+            shown.window.destroy();
+            assert_eq!(first, (Some(GroupKind::Cpu), 0.0));
+            assert_eq!(disks.0, Some(GroupKind::Disks));
+            assert!(disks.1 > 0.0, "scrolled to {}", disks.1);
+            assert_eq!(top, (Some(GroupKind::Cpu), 0.0));
+        });
+    }
+
+    /// The groups put again in one column or two, as when the page is laid
+    /// out for the first time or the window gets narrower or wider, keep
+    /// the keyboard focus on the row that had it (D146). Needs a display.
+    #[test]
+    fn new_layout_keeps_the_focus() {
+        crate::gtk_test::run("new_layout_keeps_the_focus", || {
+            let shown = Shown::new();
+            shown.open("disks");
+            let before = (shown.seen().0, RootExt::focus(&shown.window));
+            let mut after = Vec::new();
+            for wide in [false, true] {
+                shown.page.set_wide(wide);
+                after.push((shown.seen().0, RootExt::focus(&shown.window)));
+            }
+            shown.window.destroy();
+            assert_eq!(before.0, Some(GroupKind::Disks));
+            assert_eq!(after, [before.clone(), before]);
+        });
     }
 }
