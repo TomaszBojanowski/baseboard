@@ -145,7 +145,7 @@ Two Meson options say what is built, both on by default: `app` and `helper`. `-D
 
 ### System helper
 
-`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet, and has not set a fan on real hardware so far: do not install it unless you want to test that. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
+`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet. It has been tried on real hardware once, on SYS_FAN1 of an MSI MAG B850M MORTAR WIFI with a test build of the kernel driver. Do not install it unless you want to test it. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
 
 ```sh
 meson setup build/helper -Dapp=false --prefix=/usr --buildtype=release
