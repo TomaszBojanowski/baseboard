@@ -18,6 +18,7 @@ use super::methods::{call as call_with, set_sys1};
 use super::polkit::Mock;
 use super::{
     Fields, Folder, Hang, Tree, V1, by_key, call, connect, hwmon, owned, roots, shipped_profiles,
+    show,
 };
 use crate::board::Roots;
 use crate::logind::next;
@@ -347,7 +348,9 @@ fn started_again_after_a_kill() {
 }
 
 /// SIGTERM gives the fans back before the name is gone (B3 a), and no
-/// signal tells of it: that the name is gone does (D105).
+/// signal tells of it: that the name is gone does (D105). The answer of
+/// `SetManual` waits neither for its signal nor for logind, which is not
+/// here: both may still come after SIGTERM.
 #[test]
 fn terminated_in_manual_mode() {
     let Some(mut manual) = Manual::start("terminated_in_manual_mode", LONG) else {
@@ -359,8 +362,8 @@ fn terminated_in_manual_mode() {
     let mut signals = zbus::block_on(signals).unwrap();
     let (tell, told) = mpsc::channel();
     std::thread::spawn(move || {
-        while let Some(Ok(_)) = zbus::block_on(next(&mut signals)) {
-            let _ = tell.send(());
+        while let Some(Ok(signal)) = zbus::block_on(next(&mut signals)) {
+            let _ = tell.send(signal);
         }
     });
     manual.process.terminate();
@@ -372,6 +375,7 @@ fn terminated_in_manual_mode() {
     let lines: Vec<&str> = journal
         .lines()
         .skip_while(|line| !line.starts_with("ending"))
+        .filter(|line| !line.starts_with("logind does not wait"))
         .collect();
     assert_eq!(
         lines,
@@ -382,7 +386,10 @@ fn terminated_in_manual_mode() {
         ],
         "{journal}"
     );
-    assert!(told.recv_timeout(Duration::from_millis(300)).is_err());
+    while let Ok(signal) = told.recv_timeout(Duration::from_millis(300)) {
+        let (_, state): (String, Fields) = signal.body().deserialize().unwrap();
+        assert_eq!(show(&state["controlled"]), "b true", "{state:?}");
+    }
 }
 
 /// The helper stays as long as it controls a channel (D91), whoever calls

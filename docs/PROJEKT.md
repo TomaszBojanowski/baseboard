@@ -247,7 +247,7 @@ Przełącznik trybu aplikacja pokazuje tylko przy `controllable` i pustym `read-
 4. Wypełnienie docelowe = większe z żądanego i minimum (B5).
 5. Kanał, którym Baseboard jeszcze nie steruje: wpis w `claimed` (B2; gdy się nie uda, `HardwareError` i żadnego zapisu do sysfs), odczyt `pwmN_enable`, a tylko gdy pokazuje automat: `pwmN_enable = 1` i odczyt kontrolny trybu (D144). Kanał, który już jest w trybie ręcznym (np. ustawionym przez inny program), dostaje samo `pwmN`. Gdy trybu nie da się odczytać, nic nie jest zapisane: wpis dodany w tym wywołaniu znika z `claimed` i jest `HardwareError`. Sterownik zachowuje przy przejściu na tryb ręczny bieżące wypełnienie, więc skoku nie ma.
 6. `pwmN` według B8: w górę od razu, w dół najwyżej 25 jednostek (10 p.p., D114) na krok pętli. Na tym samym kanale najwyżej jeden zapis na sekundę; wywołanie w tym czasie tylko zmienia wypełnienie docelowe, a zapisze je najbliższy krok (wygrywa ostatnie). Zapis tylko przy zmianie o co najmniej 1 jednostkę.
-7. `ChannelChanged`, zwrot wypełnienia docelowego, pętla działa.
+7. Zwrot wypełnienia docelowego i `ChannelChanged`; pętla działa. Kolejność odpowiedzi i sygnału nie jest ustalona: odpowiedź nie czeka na wysłanie sygnału.
 
 Błąd zapisu w kroku 5 albo 6 pierwszego przejęcia: powrót do automatu, wpis z `claimed` usunięty po potwierdzonym odczycie, błąd dla wywołującego, bez `ControlLost`. Błąd późniejszego zapisu: to samo i `ControlLost` (§3.5.6).
 
