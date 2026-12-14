@@ -17,12 +17,14 @@ mod unit;
 mod writing;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fs::File;
+use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -739,33 +741,63 @@ fn reading_never_asks_polkit() {
 /// A file of the tree whose reading hangs, as the controller of the board
 /// can, until [`Hang::end`] or at the latest for [`Hang::LIMIT`]: a test
 /// that waits for what hangs fails then.
-struct Hang(PathBuf);
+struct Hang {
+    path: PathBuf,
+    /// The other end of the file, once somebody reads it: the read hangs
+    /// as long as this is open and nothing is written.
+    writer: Arc<Mutex<Option<File>>>,
+}
 
 impl Hang {
     const LIMIT: Duration = Duration::from_secs(8);
 
     fn at(path: PathBuf) -> Self {
-        const O_NONBLOCK: i32 = 0o4000;
         std::fs::remove_file(&path).unwrap();
         let made = Command::new("mkfifo").arg(&path).status().unwrap();
         assert!(made.success());
-        let file = path.clone();
+        let hang = Self {
+            path: path.clone(),
+            writer: Arc::default(),
+        };
+        let writer = hang.writer.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Self::LIMIT);
-            let mut writer = std::fs::OpenOptions::new();
-            let _ = writer.write(true).custom_flags(O_NONBLOCK).open(file);
+            // Who reads the file gets its end.
+            drop(writer.lock().map(|mut writer| writer.take()));
+            drop(Self::other_end(&path));
         });
-        Self(path)
+        hang
+    }
+
+    /// Fails while nobody reads the file.
+    fn other_end(path: &Path) -> std::io::Result<File> {
+        const O_NONBLOCK: i32 = 0o4000;
+        let mut writer = File::options();
+        writer.write(true).custom_flags(O_NONBLOCK).open(path)
+    }
+
+    /// Returns once somebody reads the file; the read goes on hanging.
+    fn reached(&self) {
+        let start = Instant::now();
+        let mut writer = self.writer.lock().unwrap();
+        while writer.is_none() {
+            assert!(start.elapsed() < Self::LIMIT, "nobody reads the file");
+            *writer = Self::other_end(&self.path).ok();
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     /// Returns once somebody reads the file, who then gets `content`.
     fn end(&self, content: &str) {
-        std::fs::write(&self.0, content).unwrap();
+        self.reached();
+        let writer = self.writer.lock().unwrap().take();
+        writer.unwrap().write_all(content.as_bytes()).unwrap();
     }
 }
 
 /// A read that hangs holds up neither the bus nor what needs no hardware;
-/// what does need it waits for its turn.
+/// what does need it waits for its turn, also `GetChannels`, which does not
+/// read the file itself and would be answered before the read.
 #[test]
 fn hanging_read() {
     let tree = Tree::new(V1, &[]);
@@ -777,6 +809,7 @@ fn hanging_read() {
         let client = helper.client.clone();
         std::thread::spawn(move || call(&client, INTERFACE, "GetState"))
     };
+    hang.reached();
     let channels = {
         let client = connect(&helper.bus);
         std::thread::spawn(move || call(&client, INTERFACE, "GetChannels"))
