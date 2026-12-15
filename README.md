@@ -153,7 +153,10 @@ meson compile -C build/helper
 sudo meson install -C build/helper --no-rebuild
 sudo systemctl daemon-reload
 sudo systemctl reload dbus.service
+sudo systemctl reload polkit.service
 ```
+
+The two reloads are needed with SELinux: `meson install` copies the files with the label of the build directory and fixes it only at its end, and D-Bus and polkit try to read their new files in between. Until the reload of polkit, its actions are unknown and even the way back to automatic mode is refused.
 
 Nothing runs after that: the first call over D-Bus starts the helper, and after 30 seconds without a call it ends, unless it controls a fan.
 
@@ -171,6 +174,7 @@ sudo /usr/libexec/baseboard-helper --restore-all
 sudo ninja -C build/helper uninstall
 sudo systemctl daemon-reload
 sudo systemctl reload dbus.service
+sudo systemctl reload polkit.service
 sudo rm -rf /run/baseboard
 ```
 
