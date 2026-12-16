@@ -285,7 +285,6 @@ fn refused_before_polkit() {
         ("pump1", 0, "InvalidArgument"),
         ("pump1", 255, "NotSupported"),
         ("cpu1", 255, "NotSupported"),
-        ("sys2", 255, "NotSupported"),
         ("ezconn", 255, "NotSupported"),
     ] {
         let result = call(client, "SetManual", &(key, duty as u8));
@@ -469,7 +468,8 @@ fn any_argument() {
     }
     call(client, "SetAllAuto", &()).unwrap();
     for name in changed(&bench.tree, &before) {
-        assert!(["pwm16", "pwm16_enable"].contains(&name.as_str()), "{name}");
+        let channel = name.trim_end_matches("_enable");
+        assert!(["pwm15", "pwm16"].contains(&channel), "{name}");
     }
     assert_eq!(bench.file("pwm1_enable"), "2\n");
     bench.no_files();

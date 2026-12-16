@@ -53,7 +53,7 @@ fn restored_by_the_driver() {
 /// A driver that restores nothing: set again, and read back.
 #[test]
 fn set_again() {
-    let mut bench = Bench::all_system_fans("set_again");
+    let mut bench = Bench::new("set_again");
     bench.settled("sys1", 120);
     bench.settled("sys2", 30);
     bench.sleep(false);
@@ -243,7 +243,7 @@ fn without_a_channel() {
 /// speed; nobody says that it was lost (B3 d).
 #[test]
 fn shut_down() {
-    let mut bench = Bench::all_system_fans("shut_down");
+    let mut bench = Bench::new("shut_down");
     bench.settled("sys1", 120);
     bench.settled("sys2", 130);
     bench.control.shut_down();

@@ -17,7 +17,7 @@ const T_VRM: u8 = 3;
 impl Bench {
     /// sys1 and sys2 at some speed, and too hot for long enough.
     fn hot(test: &str) -> Self {
-        let mut bench = Self::all_system_fans(test);
+        let mut bench = Self::new(test);
         bench.settled("sys1", 120);
         bench.settled("sys2", 40);
         bench.temp(T_CPU, 96.0);
@@ -37,7 +37,7 @@ impl Bench {
 /// helper controls at once at full speed, and no other (D85).
 #[test]
 fn full_speed() {
-    let mut bench = Bench::all_system_fans("full_speed");
+    let mut bench = Bench::new("full_speed");
     bench.settled("sys1", 120);
     bench.settled("sys2", 40);
     // Not the helper's.
@@ -140,7 +140,7 @@ fn readings_in_a_row() {
 /// What was read before the helper controlled anything does not count.
 #[test]
 fn readings_before() {
-    let mut bench = Bench::all_system_fans("readings_before");
+    let mut bench = Bench::new("readings_before");
     bench.settled("sys1", 120);
     bench.temp(T_CPU, 96.0);
     bench.steps(2);
@@ -455,7 +455,7 @@ fn channel_is_not_read_during_the_emergency() {
 /// back, and nothing is locked (D116).
 #[test]
 fn temperature_is_not_read() {
-    let mut bench = Bench::all_system_fans("temperature_is_not_read");
+    let mut bench = Bench::new("temperature_is_not_read");
     bench.settled("sys1", 120);
     bench.settled("sys2", 120);
     bench.no_temp(T_VRM);
@@ -527,7 +527,7 @@ fn temperature_is_not_read_during_the_emergency() {
 /// from an emergency.
 #[test]
 fn speed_is_not_read() {
-    let mut bench = Bench::all_system_fans("speed_is_not_read");
+    let mut bench = Bench::new("speed_is_not_read");
     bench.settled("sys1", 120);
     bench.settled("sys2", 120);
     // A channel that is not controlled does not matter.

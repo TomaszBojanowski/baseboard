@@ -6,7 +6,7 @@
 # of a fake sysfs tree. It is no helper: it checks nothing, asks nobody for
 # a password and never touches the real /sys.
 #
-# sys1 and sys2 can be set. To set 100 % is an emergency, which can be
+# sys1 to sys4 can be set. To set 100 % is an emergency, which can be
 # cleared at once; to set 99 % is refused by the controller, and 98 % by
 # polkit. Another program gets in between at 97 %, which the driver refuses
 # too, and after SetAuto of sys2.
@@ -29,7 +29,7 @@ FANS = "me.bojanowski.Baseboard.Fans1"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 ERROR = "me.bojanowski.Baseboard.Error."
 PWM = {"cpu1": 1, "pump1": 2, "sys1": 16, "sys2": 15, "sys3": 14, "sys4": 13, "ezconn": 4}
-REASONS = {"sys1": "", "sys2": "", "ezconn": "driver"}
+REASONS = {"sys1": "", "sys2": "", "sys3": "", "sys4": "", "ezconn": "driver"}
 
 
 def error(name):

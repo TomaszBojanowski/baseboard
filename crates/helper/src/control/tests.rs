@@ -132,7 +132,8 @@ struct Bench {
 }
 
 impl Bench {
-    /// With the shipped profile, which only lets sys1 be set.
+    /// With the shipped profile, which lets the system fans be set and not
+    /// the processor's fan and the pump.
     fn new(test: &str) -> Self {
         Self::with(test, &[])
     }
@@ -202,11 +203,6 @@ impl Bench {
         let board = Board::load(&self.roots);
         let run = Run::at(self.files());
         self.control = Control::new(board, Box::new(self.model.clone()), run);
-    }
-
-    /// With a profile that lets every system fan be set.
-    fn all_system_fans(test: &str) -> Self {
-        Self::with(test, &[ALL_SYSTEM_FANS])
     }
 
     fn set(&mut self, key: &str, duty: u8) -> Result<u8, Refusal> {
@@ -305,10 +301,3 @@ impl Bench {
         self.control.state(key).unwrap()
     }
 }
-
-/// The system fans 2 to 4 have no tested writes in the shipped profile, and
-/// neither have the processor's fan and the pump.
-const ALL_SYSTEM_FANS: (&str, &str) = (
-    "controllable = true\nverified = true\ntested_writes = []",
-    "controllable = true\nverified = true\ntested_writes = [\"manual\"]",
-);

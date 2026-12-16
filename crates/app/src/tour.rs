@@ -607,6 +607,15 @@ impl Tour {
         .await;
         self.whole_texts(&cpu).await;
 
+        let sys4 = name(FanRole::Sys, 4);
+        self.open_fan(&sys4).await;
+        let unchecked = gettext("Changing this header has not been checked on this board.");
+        self.shows("the last system fan can be set", move |tour| {
+            let switches = tour.mapped::<adw::ToggleGroup>();
+            !tour.says(&unchecked) && switches.first().is_some_and(|switch| switch.is_sensitive())
+        })
+        .await;
+
         self.control_sys1(&sys1).await;
 
         let other = gettext("Another program changed this fan");

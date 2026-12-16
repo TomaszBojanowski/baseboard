@@ -71,7 +71,7 @@ fan = 15
 pwm = 15
 controllable = true
 verified = true
-tested_writes = []
+tested_writes = ["manual"]
 
 [[fan]]
 key = "sys3"
@@ -82,7 +82,7 @@ fan = 14
 pwm = 14
 controllable = true
 verified = true
-tested_writes = []
+tested_writes = ["manual"]
 
 [[fan]]
 key = "sys4"
@@ -93,7 +93,7 @@ fan = 13
 pwm = 13
 controllable = true
 verified = true
-tested_writes = []
+tested_writes = ["manual"]
 
 [[fan]]
 key = "ezconn"

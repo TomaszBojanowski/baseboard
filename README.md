@@ -145,7 +145,7 @@ Two Meson options say what is built, both on by default: `app` and `helper`. `-D
 
 ### System helper
 
-`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet. It has been tried on real hardware once, on SYS_FAN1 of an MSI MAG B850M MORTAR WIFI with a test build of the kernel driver. Do not install it unless you want to test it. It needs the prefix `/usr`, because polkit reads its actions only from `/usr/share/polkit-1/actions`.
+`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet. It has been tried on real hardware, on SYS_FAN1 to SYS_FAN4 of an MSI MAG B850M MORTAR WIFI with a test build of the kernel driver; CPU_FAN1 and PUMP_SYS1 stay read only. Do not install it unless you want to test it. It needs the prefix `/usr`, because the system bus reads the policy that lets the helper take its name only from `/usr/share/dbus-1/system.d` and `/etc/dbus-1/system.d`.
 
 ```sh
 meson setup build/helper -Dapp=false --prefix=/usr --buildtype=release

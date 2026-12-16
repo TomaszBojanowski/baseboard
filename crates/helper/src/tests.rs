@@ -580,7 +580,8 @@ fn reasons_for_read_only() {
     });
     let admin_reasons = reasons(&admin);
     assert_eq!(of(&admin_reasons, "sys1"), "profile");
-    assert_eq!(of(&admin_reasons, "sys2"), "untested");
+    assert_eq!(of(&admin_reasons, "sys2"), "");
+    assert_eq!(of(&admin_reasons, "cpu1"), "untested");
     // The digest is of the file in use.
     assert_ne!(admin.digest(), board(&tree).digest());
     std::fs::remove_dir_all(dir).unwrap();

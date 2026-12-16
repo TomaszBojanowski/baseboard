@@ -225,7 +225,8 @@ fn unreadable_file() {
     left.emergency();
     let before = left.snapshot();
     assert_eq!(restore(&left.roots(), false), Ok(()));
-    assert_eq!(left.changed(&before), ["pwm16_enable"]);
+    let system_fans = [13, 14, 15, 16].map(|n| format!("pwm{n}_enable"));
+    assert_eq!(left.changed(&before), system_fans);
     assert_eq!(left.files(), ["emergency"]);
 
     // Without the device there is nothing to tell the channels by.

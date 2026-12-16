@@ -73,7 +73,6 @@ fn refused() {
     for (key, reason) in [
         ("pump1", ReadOnly::Untested),
         ("cpu1", ReadOnly::Untested),
-        ("sys2", ReadOnly::Untested),
         ("ezconn", ReadOnly::Driver),
     ] {
         let refusal = Err(Refusal::NotSupported(reason));
@@ -93,12 +92,12 @@ fn refused() {
 }
 
 /// The processor's fan and the pump are never written to (D84, D85, D52),
-/// nor any channel but the one with tested writes, whatever is asked for.
+/// nor any channel but the ones with tested writes, whatever is asked for.
 #[test]
 fn processor_fan_and_pump_are_never_written() {
     let mut bench = Bench::new("processor_fan_and_pump_are_never_written");
     // Another program has them in manual mode.
-    for pwm in [CPU, PUMP, SYS2] {
+    for pwm in [CPU, PUMP] {
         bench.channel(pwm, |c| c.mode = Some(Mode::Manual));
     }
     let keys = ["cpu1", "pump1", "sys1", "sys2", "sys4", "ezconn", "x"];
@@ -119,9 +118,10 @@ fn processor_fan_and_pump_are_never_written() {
     assert!(writes.len() > 100, "{}", writes.len());
     for write in &writes {
         let attribute = write.split('=').next().unwrap();
-        assert!(["pwm16", "pwm16_enable"].contains(&attribute), "{write}");
+        let channel = attribute.trim_end_matches("_enable");
+        assert!(["pwm13", "pwm15", "pwm16"].contains(&channel), "{write}");
     }
-    for pwm in [CPU, PUMP, SYS2] {
+    for pwm in [CPU, PUMP] {
         assert_eq!((bench.mode(pwm), bench.duty(pwm)), (Mode::Manual, BOARD));
     }
 }
@@ -469,7 +469,7 @@ fn another_program_changes_the_mode() {
         assert!(!bench.control.works());
     }
     // A call for another channel sees it too.
-    let mut bench = Bench::all_system_fans("another_program_changes_the_mode");
+    let mut bench = Bench::new("another_program_changes_the_mode");
     bench.settled("sys1", 120);
     bench.channel(SYS1, |c| c.mode = Some(Mode::Auto));
     assert_eq!(bench.set("sys2", 120), Ok(120));
@@ -572,7 +572,7 @@ fn automatic_on_request() {
 /// none.
 #[test]
 fn all_automatic() {
-    let mut bench = Bench::all_system_fans("all_automatic");
+    let mut bench = Bench::new("all_automatic");
     assert_eq!(bench.control.set_all_auto(), Ok(()));
     // Another program's.
     bench.channel(13, |c| c.mode = Some(Mode::Manual));
@@ -610,7 +610,7 @@ fn all_automatic() {
 /// stays written down for `--restore-auto`.
 #[test]
 fn given_back_at_the_end() {
-    let mut bench = Bench::all_system_fans("given_back_at_the_end");
+    let mut bench = Bench::new("given_back_at_the_end");
     bench.control.give_back();
     assert!(bench.writes().is_empty());
     bench.settled("sys1", 120);
@@ -696,7 +696,7 @@ fn left_by_an_earlier_service() {
 /// soon as it can.
 #[test]
 fn written_down_later() {
-    let mut bench = Bench::all_system_fans("written_down_later");
+    let mut bench = Bench::new("written_down_later");
     bench.settled("sys1", 120);
     bench.settled("sys2", 120);
     // In the place of the new file.

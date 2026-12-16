@@ -764,6 +764,9 @@ tolerance_pct = 5.0
             fan("sys1").tested_writes,
             [TestedWrite::Manual, TestedWrite::Curve]
         );
+        for key in ["sys2", "sys3", "sys4"] {
+            assert_eq!(fan(key).tested_writes, [TestedWrite::Manual]);
+        }
         assert!(fan("cpu1").tested_writes.is_empty());
         assert!(fan("pump1").tested_writes.is_empty());
         assert!(!fan("pump1").verified);
