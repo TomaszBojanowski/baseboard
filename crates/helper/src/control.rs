@@ -424,12 +424,14 @@ impl Control {
 
     /// The last thing before the process ends, whatever ends it but a
     /// crash: every channel that the helper has goes back (B3 a).
+    /// Without a channel there may be no profile either, so that line names
+    /// none; the journal has it from the start.
     pub fn give_back(&mut self) {
-        let id = self.board.id();
         if self.claims.is_empty() {
-            eprintln!("giving back the fans of board profile {id:?}: none is controlled");
+            eprintln!("giving back the fans: none is controlled");
             return;
         }
+        let id = self.board.id();
         let keys = keys(&self.claims).join(", ");
         eprintln!("giving back the fans of board profile {id:?}: {keys}");
         self.back_all("the helper ends");

@@ -148,7 +148,7 @@ impl Drop for Process {
     }
 }
 
-const GIVEN_BACK: &str = "giving back the fans of board profile \"ms-7e61\": none is controlled";
+const GIVEN_BACK: &str = "giving back the fans: none is controlled";
 
 /// Not a test by itself: the child process of the tests below.
 #[test]
