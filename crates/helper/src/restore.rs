@@ -3,7 +3,9 @@
 //! `--restore-auto` and `--restore-all` (docs/PROJEKT.md §3.5.4): every
 //! channel of `/run/baseboard/claimed` goes back to automatic, without
 //! D-Bus and, as long as that file can be read, without the board profile.
-//! systemd runs the first one after each end of the service (B3 b).
+//! systemd runs the first one after each end of the service (B3 b). In
+//! 0.3.0 both do the same; from 0.4.0 `--restore-all` gives back the
+//! original curves too. Neither ends the emergency lock (D149).
 
 use baseboard_core::fans::driver::SysfsDriver;
 use baseboard_core::profile::Hwmon;
@@ -13,23 +15,28 @@ use crate::board::{Board, Roots};
 use crate::output;
 use crate::run::{Claimed, Run, Stored};
 
-/// Restores the channels; the error is for stderr. With `all` the state of
-/// Baseboard goes too, once every channel is back.
-pub fn restore(roots: &Roots, all: bool) -> Result<(), String> {
+/// What is said when the emergency lock is there after restoring.
+pub const LOCK_STAYS: &str = "the emergency lock stays: clear it in Baseboard once it has \
+                              cooled down, or restart the computer";
+
+/// Restores the channels; the error is for stderr.
+pub fn restore(roots: &Roots) -> Result<(), String> {
     let run = Run::at(roots.run.clone());
     match run.claimed() {
         Stored::Nothing => return Ok(()),
         Stored::Is(claimed) => known(roots, &run, claimed)?,
         Stored::Unreadable => unknown(roots)?,
     }
-    let removed = run.remove_claimed().and_then(|()| {
-        if all {
-            run.remove_emergency()?;
-        }
-        Ok(())
-    });
     let folder = roots.run.display();
-    removed.map_err(|error| format!("cannot remove the files of {folder}: {error}"))
+    run.remove_claimed()
+        .map_err(|error| format!("cannot remove the files of {folder}: {error}"))
+}
+
+/// Whether the emergency lock is there, also in a file that cannot be read:
+/// only clearing it once it has cooled down, a restart of the computer or
+/// the removal of the helper ends it, never restoring (D149).
+pub fn lock_stays(roots: &Roots) -> bool {
+    Run::at(roots.run.clone()).emergency() != Stored::Nothing
 }
 
 /// The channels of the file, on the device of the file.

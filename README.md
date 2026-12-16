@@ -99,7 +99,8 @@ The changes in `hwmon-next` are accepted by the hwmon maintainer, but they are n
   - minimum duty cycles for the CPU fan and the pump;
   - the pump never stops;
   - curves for the CPU and the pump reach 100 % by the emergency temperature;
-  - headers in manual mode return to firmware control when the helper exits or crashes, before shutdown, and when a temperature passes its emergency threshold;
+  - headers in manual mode return to firmware control when the helper exits or crashes, and before shutdown;
+  - when a temperature reaches its emergency threshold (the processor's for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers return to firmware control;
   - settings last until the next reboot;
   - control only on a board whose profile matches, PCB revision included, and only on headers whose writes were tested on that board.
 - **More boards:** profiles of other boards only from their manuals, public sources and tests on the hardware. Until the header mapping is tested, such a profile shows readings and names without fan control.

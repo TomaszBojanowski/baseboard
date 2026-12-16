@@ -11,7 +11,7 @@ use super::{DEVICE, Folder, Snapshot, Tree, V1, changed, hwmon, replace, roots, 
 use crate::Task;
 use crate::board::Roots;
 use crate::control::Control;
-use crate::restore::restore;
+use crate::restore::{lock_stays, restore};
 use crate::run::{Claim, Claimed, Emergency, Kind, Run, Stored};
 
 #[test]
@@ -20,10 +20,9 @@ fn arguments() {
         let args: Vec<OsString> = args.iter().map(Into::into).collect();
         Task::from_args(&args)
     };
-    let restore = |all| Some(Task::Restore { all });
     assert_eq!(task(&[]), Some(Task::Serve));
-    assert_eq!(task(&["--restore-auto"]), restore(false));
-    assert_eq!(task(&["--restore-all"]), restore(true));
+    assert_eq!(task(&["--restore-auto"]), Some(Task::Restore));
+    assert_eq!(task(&["--restore-all"]), Some(Task::Restore));
     for args in [
         &["--restore"][..],
         &["--help"],
@@ -105,44 +104,44 @@ impl Left {
 }
 
 /// Without the file nothing is done, whatever mode the channels are in: it
-/// is not the helper's.
+/// is not the helper's. The lock stays, and is told about (D149).
 #[test]
 fn nothing_claimed() {
     let left = Left::new("nothing_claimed", &[15, 16]);
     left.emergency();
     let before = left.snapshot();
-    for all in [false, true] {
-        assert_eq!(restore(&left.roots(), all), Ok(()));
-        assert!(left.changed(&before).is_empty());
-        assert_eq!(left.files(), ["emergency"]);
-    }
+    assert_eq!(restore(&left.roots()), Ok(()));
+    assert!(left.changed(&before).is_empty());
+    assert_eq!(left.files(), ["emergency"]);
+    assert!(lock_stays(&left.roots()));
+    // One that cannot be read locks all the same (§3.5.7).
+    std::fs::write(left.run.0.join("emergency"), "{").unwrap();
+    assert!(lock_stays(&left.roots()));
     let missing = Roots {
         run: left.run.0.join("missing"),
         ..left.roots()
     };
-    assert_eq!(restore(&missing, true), Ok(()));
+    assert_eq!(restore(&missing), Ok(()));
     assert!(left.changed(&before).is_empty());
+    assert!(!lock_stays(&missing));
 }
 
-/// The channels of the file and no others; the lock stays, but for the end
-/// of Baseboard.
+/// The channels of the file and no others; the lock stays (D149).
 #[test]
 fn channels_of_the_file() {
-    for all in [false, true] {
-        let left = Left::new("channels_of_the_file", &[14, 15, 16]);
-        // The curve of the board has the last one already.
-        left.claim(&[("sys1", 16), ("sys2", 15), ("sys4", 13)]);
-        left.emergency();
-        let before = left.snapshot();
-        assert_eq!(restore(&left.roots(), all), Ok(()));
-        assert_eq!(left.changed(&before), ["pwm15_enable", "pwm16_enable"]);
-        let mode = |pwm: u8| {
-            std::fs::read_to_string(hwmon(&left.tree).join(format!("pwm{pwm}_enable"))).unwrap()
-        };
-        assert_eq!((mode(16), mode(15)), ("2\n".into(), "2\n".into()));
-        let files: &[&str] = if all { &[] } else { &["emergency"] };
-        assert_eq!(left.files(), files, "{all}");
-    }
+    let left = Left::new("channels_of_the_file", &[14, 15, 16]);
+    // The curve of the board has the last one already.
+    left.claim(&[("sys1", 16), ("sys2", 15), ("sys4", 13)]);
+    left.emergency();
+    let before = left.snapshot();
+    assert_eq!(restore(&left.roots()), Ok(()));
+    assert_eq!(left.changed(&before), ["pwm15_enable", "pwm16_enable"]);
+    let mode = |pwm: u8| {
+        std::fs::read_to_string(hwmon(&left.tree).join(format!("pwm{pwm}_enable"))).unwrap()
+    };
+    assert_eq!((mode(16), mode(15)), ("2\n".into(), "2\n".into()));
+    assert_eq!(left.files(), ["emergency"]);
+    assert!(lock_stays(&left.roots()));
 }
 
 /// One that fails holds up no other, and stays in the file.
@@ -156,7 +155,7 @@ fn one_that_fails() {
     std::fs::remove_file(&mode).unwrap();
     std::os::unix::fs::symlink("/proc/self/mem", &mode).unwrap();
     assert_eq!(
-        restore(&left.roots(), true),
+        restore(&left.roots()),
         Err("not restored: sys1, gone".to_owned())
     );
     let sys2 = std::fs::read_to_string(hwmon(&left.tree).join("pwm15_enable"));
@@ -172,7 +171,7 @@ fn one_that_fails() {
     std::fs::remove_file(&mode).unwrap();
     std::fs::write(&mode, "1\n").unwrap();
     left.claim(&[("sys1", 16)]);
-    assert_eq!(restore(&left.roots(), false), Ok(()));
+    assert_eq!(restore(&left.roots()), Ok(()));
     assert_eq!(std::fs::read_to_string(&mode).unwrap(), "2\n");
     assert_eq!(left.files(), ["emergency"]);
 }
@@ -190,7 +189,7 @@ fn another_device() {
     ] {
         left.claim_on(device, name, &[("sys1", 16)]);
         assert_eq!(
-            restore(&left.roots(), true),
+            restore(&left.roots()),
             Err("not restored: sys1".to_owned()),
             "{device} {name}"
         );
@@ -209,7 +208,7 @@ fn without_a_profile() {
         ..left.roots()
     };
     let before = left.snapshot();
-    assert_eq!(restore(&roots, false), Ok(()));
+    assert_eq!(restore(&roots), Ok(()));
     assert_eq!(left.changed(&before), ["pwm16_enable"]);
     assert!(left.files().is_empty());
 }
@@ -224,7 +223,7 @@ fn unreadable_file() {
     std::fs::write(&claimed, "{").unwrap();
     left.emergency();
     let before = left.snapshot();
-    assert_eq!(restore(&left.roots(), false), Ok(()));
+    assert_eq!(restore(&left.roots()), Ok(()));
     let system_fans = [13, 14, 15, 16].map(|n| format!("pwm{n}_enable"));
     assert_eq!(left.changed(&before), system_fans);
     assert_eq!(left.files(), ["emergency"]);
@@ -234,7 +233,7 @@ fn unreadable_file() {
     std::fs::write(left.run.0.join("claimed"), "{").unwrap();
     replace(&hwmon(&left.tree).join("name"), "other\n");
     let before = left.snapshot();
-    assert!(restore(&left.roots(), true).is_err());
+    assert!(restore(&left.roots()).is_err());
     assert!(left.changed(&before).is_empty());
     assert_eq!(left.files(), ["claimed"]);
 }
@@ -296,7 +295,7 @@ fn without_the_right_to_write() {
         // Root.
         return;
     }
-    assert!(restore(&left.roots(), false).is_err());
+    assert!(restore(&left.roots()).is_err());
     assert_eq!(left.files(), ["claimed"]);
     assert_eq!(std::fs::read_to_string(mode).unwrap(), "1\n");
 }

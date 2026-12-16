@@ -225,7 +225,7 @@ impl Control {
     /// The board of `roots`, after the channels that a service before this
     /// one left went back to automatic.
     pub fn load(roots: &Roots) -> Self {
-        if let Err(error) = restore::restore(roots, false) {
+        if let Err(error) = restore::restore(roots) {
             eprintln!("{error}");
         }
         let board = Board::load(roots);

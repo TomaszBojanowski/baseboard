@@ -319,7 +319,7 @@ fn killed_in_manual_mode() {
         assert_eq!(status.signal(), Some(signal), "{status}");
         assert_eq!(manual.mode(), "1\n");
         assert!(manual.claimed());
-        assert_eq!(restore(&manual.roots(), false), Ok(()));
+        assert_eq!(restore(&manual.roots()), Ok(()));
         assert_eq!(manual.mode(), "2\n");
         assert!(!manual.claimed());
     }

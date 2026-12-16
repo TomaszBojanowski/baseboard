@@ -51,16 +51,19 @@ const TICK: Duration = Duration::from_secs(1);
 enum Task {
     /// To be the service: systemd starts it, over D-Bus.
     Serve,
-    /// To give the channels back; with `all` before Baseboard is removed.
-    Restore { all: bool },
+    /// To give the channels back: `--restore-auto` after each end of the
+    /// service, `--restore-all` before Baseboard is removed. Both do the
+    /// same in 0.3.0; from 0.4.0 the second gives back the curves too.
+    Restore,
 }
 
 impl Task {
     fn from_args(args: &[OsString]) -> Option<Self> {
         match args {
             [] => Some(Self::Serve),
-            [option] if option == "--restore-auto" => Some(Self::Restore { all: false }),
-            [option] if option == "--restore-all" => Some(Self::Restore { all: true }),
+            [option] if option == "--restore-auto" || option == "--restore-all" => {
+                Some(Self::Restore)
+            }
             _ => None,
         }
     }
@@ -71,7 +74,7 @@ fn main() -> ExitCode {
     let roots = Roots::system();
     match Task::from_args(&args) {
         Some(Task::Serve) => run(&roots, Builder::system(), IDLE, TICK, Watchdog::from_env()),
-        Some(Task::Restore { all }) => restore(&roots, all),
+        Some(Task::Restore) => restore(&roots),
         None => {
             eprintln!("usage: baseboard-helper [--restore-auto | --restore-all]");
             ExitCode::from(2)
@@ -79,8 +82,12 @@ fn main() -> ExitCode {
     }
 }
 
-fn restore(roots: &Roots, all: bool) -> ExitCode {
-    match restore::restore(roots, all) {
+fn restore(roots: &Roots) -> ExitCode {
+    let restored = restore::restore(roots);
+    if restore::lock_stays(roots) {
+        eprintln!("{}", restore::LOCK_STAYS);
+    }
+    match restored {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
