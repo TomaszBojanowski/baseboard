@@ -352,10 +352,11 @@ fn signals() {
     assert_eq!(sys1["lost"], "s external-change");
     assert_eq!(sys1["last-target"], "y 120");
 
-    // Too hot.
+    // Too hot: above 125 °C at the third reading, also of the processor,
+    // which waits a minute at its threshold (D148).
     set(130);
-    replace(&hwmon(&bench.tree).join("temp1_input"), "96000\n");
-    assert_eq!(bench.signal(), "emergency: cpu 96 95");
+    replace(&hwmon(&bench.tree).join("temp1_input"), "126000\n");
+    assert_eq!(bench.signal(), "emergency: cpu 126 95");
     assert_eq!(bench.signal(), "properties: Emergency, EmergencyReason");
     assert_eq!(bench.signal(), "sys1: s manual b true y 255");
     let properties = bench.helper.properties();
@@ -369,7 +370,7 @@ fn signals() {
         ["clear-below", "sensor", "threshold", "unreadable", "value"]
     );
     assert_eq!(f64::try_from(&reason["clear-below"]).unwrap(), 85.0);
-    assert_eq!(f64::try_from(&reason["value"]).unwrap(), 96.0);
+    assert_eq!(f64::try_from(&reason["value"]).unwrap(), 126.0);
     assert_eq!(bench.file("pwm16"), "255\n");
     let client = &bench.helper.client;
     for result in [

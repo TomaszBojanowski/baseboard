@@ -22,6 +22,8 @@ const SYS1: u8 = 16;
 const SYS2: u8 = 15;
 /// The duty cycle the board sets on every channel of the model.
 const BOARD: u8 = 98;
+/// How many readings of the processor in a row are an emergency (D148).
+const CPU_READINGS: usize = 60;
 
 /// A model of the device, and what was written to it.
 struct Model {

@@ -41,8 +41,12 @@ const IMPLAUSIBLE: f64 = 125.0;
 /// How far below its threshold a sensor has to be before an emergency may
 /// be cleared, °C (D102).
 const HYSTERESIS: f64 = 10.0;
-/// How many readings in a row have to reach a threshold (B4).
+/// How many readings in a row have to reach a threshold (B4), and to be
+/// above [`IMPLAUSIBLE`] whatever the sensor.
 const READINGS: u8 = 3;
+/// The same for the processor: under load it reaches its own limit for some
+/// seconds, until its fan has caught up with the curve (D148).
+const PROCESSOR_READINGS: u8 = 60;
 
 /// A temperature that can be an emergency (B4).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +76,14 @@ impl Threshold {
     pub fn cooled(&self, celsius: f64) -> bool {
         celsius <= clear_below(f64::from(self.limit))
     }
+
+    /// How many readings in a row have to reach the threshold.
+    fn readings(&self) -> u8 {
+        match self.role {
+            TempRole::Cpu => PROCESSOR_READINGS,
+            TempRole::System | TempRole::Vrm | TempRole::Chipset => READINGS,
+        }
+    }
 }
 
 /// At or below this an emergency of the threshold `limit` may be cleared,
@@ -86,17 +98,16 @@ pub fn clear_below(limit: f64) -> f64 {
 #[derive(Debug, Clone, Default)]
 pub struct Overruns {
     in_a_row: u8,
+    implausible_in_a_row: u8,
 }
 
 impl Overruns {
     /// Counts a good reading and says whether it is an emergency now.
     pub fn count(&mut self, threshold: &Threshold, celsius: f64) -> bool {
-        self.in_a_row = if threshold.reached(celsius) {
-            self.in_a_row.saturating_add(1)
-        } else {
-            0
-        };
-        self.in_a_row >= READINGS
+        let next = |count: u8, more: bool| if more { count.saturating_add(1) } else { 0 };
+        self.in_a_row = next(self.in_a_row, threshold.reached(celsius));
+        self.implausible_in_a_row = next(self.implausible_in_a_row, celsius > IMPLAUSIBLE);
+        self.in_a_row >= threshold.readings() || self.implausible_in_a_row >= READINGS
     }
 }
 
@@ -233,19 +244,32 @@ mod tests {
         assert_eq!(clear_below(95.0), 85.0);
     }
 
-    /// Three good readings in a row, and only good ones.
+    /// Readings in a row, and only good ones: three of most sensors, 60 of
+    /// the processor (D148), and three above 125 °C of any.
     #[test]
-    fn third_reading_in_a_row() {
+    fn readings_in_a_row() {
+        let first = |threshold: &Threshold, readings: &[f64]| {
+            let mut overruns = Overruns::default();
+            let counts: Vec<bool> = readings
+                .iter()
+                .map(|t| overruns.count(threshold, *t))
+                .collect();
+            counts.iter().position(|emergency| *emergency)
+        };
+        let vrm = threshold(TempRole::Vrm, 90);
+        assert_eq!(first(&vrm, &[91.0, 91.0, 89.0, 91.0, 91.0, 91.0]), Some(5));
+
         let cpu = threshold(TempRole::Cpu, 95);
+        let mut hot = vec![95.0; 59];
+        assert_eq!(first(&cpu, &hot), None);
+        hot.push(96.0);
+        assert_eq!(first(&cpu, &hot), Some(59));
+        hot[30] = 94.0;
+        assert_eq!(first(&cpu, &hot), None);
+        assert_eq!(first(&cpu, &[95.0, 126.0, 126.0, 126.0]), Some(3));
+        assert_eq!(first(&cpu, &[126.0, 126.0, 99.0, 126.0]), None);
+
         let mut overruns = Overruns::default();
-        let counts: Vec<bool> = [96.0, 96.0, 94.0, 95.0, 95.0, 95.0, 97.0, 90.0, 96.0]
-            .iter()
-            .map(|t| overruns.count(&cpu, *t))
-            .collect();
-        assert_eq!(
-            counts,
-            [false, false, false, false, false, true, true, false, false]
-        );
         for _ in 0..300 {
             overruns.count(&cpu, 99.0);
         }

@@ -21,7 +21,7 @@ impl Bench {
         bench.settled("sys1", 120);
         bench.settled("sys2", 40);
         bench.temp(T_CPU, 96.0);
-        bench.steps(3);
+        bench.steps(CPU_READINGS);
         assert!(bench.control.emergency().is_some());
         bench.writes();
         bench.events();
@@ -33,8 +33,9 @@ impl Bench {
     }
 }
 
-/// At the third reading: in the file first, then every channel that the
-/// helper controls at once at full speed, and no other (D85).
+/// At the 60th reading of the processor (D148): in the file first, then
+/// every channel that the helper controls at once at full speed, and no
+/// other (D85).
 #[test]
 fn full_speed() {
     let mut bench = Bench::new("full_speed");
@@ -45,7 +46,7 @@ fn full_speed() {
         bench.channel(pwm, |c| c.mode = Some(Mode::Manual));
     }
     bench.temp(T_CPU, 95.0);
-    bench.steps(2);
+    bench.steps(CPU_READINGS - 1);
     assert!(bench.writes().is_empty() && bench.events().is_empty());
     assert_eq!(bench.control.emergency(), None);
     bench.step();
@@ -94,23 +95,26 @@ fn full_speed() {
     assert!(bench.control.works());
 }
 
-/// Every sensor of the profile, by its own threshold; above 125 °C whatever
-/// it is.
+/// Every sensor of the profile, by its own threshold and number of readings
+/// (D148); above 125 °C whatever it is, at the third.
 #[test]
 fn each_sensor() {
-    for (input, key, below, above) in [
-        (1, "cpu", 94.5, 95.0),
-        (2, "system", 80.0, 80.5),
-        (3, "vrm", 90.0, 90.5),
-        (4, "chipset", 80.0, 126.0),
+    for (input, key, below, above, readings) in [
+        (1, "cpu", 94.5, 95.0, CPU_READINGS),
+        (1, "cpu", 94.5, 126.0, 3),
+        (2, "system", 80.0, 80.5, 3),
+        (3, "vrm", 90.0, 90.5, 3),
+        (4, "chipset", 80.0, 126.0, 3),
     ] {
         let mut bench = Bench::new("each_sensor");
         bench.settled("sys1", 120);
         bench.temp(input, below);
-        bench.steps(10);
+        bench.steps(100);
         assert_eq!(bench.control.emergency(), None, "{key}");
         bench.temp(input, above);
-        bench.steps(3);
+        bench.steps(readings - 1);
+        assert_eq!(bench.control.emergency(), None, "{key} {above}");
+        bench.step();
         let reason = bench.control.emergency().unwrap();
         assert_eq!(reason.cause.unwrap().sensor, key);
     }
@@ -131,10 +135,12 @@ fn readings_in_a_row() {
         }
         bench.control.emergency().is_some()
     };
-    let hot = Some(96.0);
-    assert!(!readings(&[hot, hot, Some(94.0), hot, hot]));
+    let hot = [Some(96.0); CPU_READINGS - 1];
+    assert!(!readings(&hot));
+    assert!(!readings(&[Some(94.0)]));
+    assert!(!readings(&hot));
     assert!(!readings(&[None, None]));
-    assert!(readings(&[hot]));
+    assert!(readings(&hot[..1]));
 }
 
 /// What was read before the helper controlled anything does not count.
@@ -143,11 +149,11 @@ fn readings_before() {
     let mut bench = Bench::new("readings_before");
     bench.settled("sys1", 120);
     bench.temp(T_CPU, 96.0);
-    bench.steps(2);
+    bench.steps(CPU_READINGS - 1);
     assert_eq!(bench.control.set_auto("sys1"), Ok(()));
     bench.steps(2);
     assert_eq!(bench.set("sys1", 120), Ok(120));
-    bench.steps(2);
+    bench.steps(CPU_READINGS - 1);
     assert_eq!(bench.control.emergency(), None);
     // Another channel begins nothing.
     assert_eq!(bench.set("sys2", 120), Ok(120));
@@ -284,7 +290,7 @@ fn not_written_down() {
     bench.settled("sys1", 120);
     std::fs::create_dir(bench.files().join(".emergency.new")).unwrap();
     bench.temp(T_CPU, 96.0);
-    bench.steps(3);
+    bench.steps(CPU_READINGS);
     assert_eq!(bench.writes(), ["pwm16=255"]);
     assert!(bench.control.emergency().is_some());
 }
@@ -404,7 +410,7 @@ fn write_errors_at_full_speed() {
     let mut bench = Bench::new("write_errors_at_full_speed");
     bench.settled("sys1", 120);
     bench.temp(T_CPU, 96.0);
-    bench.steps(2);
+    bench.steps(CPU_READINGS - 1);
     bench.channel(SYS1, |c| c.failing_writes = vec![(Attribute::Duty, EBUSY)]);
     bench.step();
     assert_eq!(bench.writes(), ["pwm16=255!"]);
@@ -421,7 +427,7 @@ fn write_errors_at_full_speed() {
     let mut bench = Bench::new("write_errors_at_full_speed");
     bench.settled("sys1", 120);
     bench.temp(T_CPU, 96.0);
-    bench.steps(2);
+    bench.steps(CPU_READINGS - 1);
     bench.channel(SYS1, |c| c.failing_writes = vec![(Attribute::Duty, EIO)]);
     bench.step();
     assert_eq!(
@@ -630,13 +636,13 @@ fn threshold_of_the_administrator() {
     };
     let mut low = threshold("50");
     assert_eq!(low.set("sys1", 120), Ok(120));
-    low.steps(3);
+    low.steps(CPU_READINGS);
     let cause = low.control.emergency().unwrap().cause.unwrap();
     assert_eq!((cause.value, cause.threshold), (60.0, 50.0));
     let mut high = threshold("110");
     high.settled("sys1", 120);
     high.temp(T_CPU, 96.0);
-    high.steps(3);
+    high.steps(CPU_READINGS);
     assert!(high.control.emergency().is_some());
     let line = "the emergency threshold of cpu stays at 95 °C, not 110 °C";
     assert!(high.control.board().summary().contains(line));

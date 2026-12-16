@@ -156,7 +156,7 @@ fn emergency() {
     let mut bench = Bench::new("sleep_emergency");
     bench.settled("sys1", 120);
     bench.temp(1, 96.0);
-    bench.steps(5);
+    bench.steps(CPU_READINGS + 2);
     bench.writes();
     bench.events();
     for _ in 0..5 {
@@ -225,7 +225,7 @@ fn nobody_says_it_is_awake() {
     bench.step();
     assert!(!bench.control.rests());
     bench.temp(1, 96.0);
-    bench.steps(3);
+    bench.steps(CPU_READINGS);
     assert_eq!(bench.writes(), ["pwm16=255!"]);
 }
 
@@ -253,7 +253,7 @@ fn shut_down() {
 
     bench.settled("sys1", 120);
     bench.temp(1, 96.0);
-    bench.steps(3);
+    bench.steps(CPU_READINGS);
     bench.control.shut_down();
     assert_eq!(bench.mode(SYS1), Mode::Auto);
     assert!(bench.control.emergency().is_some());
