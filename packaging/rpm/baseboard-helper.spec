@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # The system helper alone, without the app (docs/PROJEKT.md §10.4, §10.5).
-# `sh packaging/rpm/srpm.sh OUTDIR` makes the source package.
-#
-# Not to be built or released before step 10 of docs/PROJEKT.md §7 is done
-# (D123): what %%preun calls is there, manual mode is not yet.
+# `sh packaging/rpm/srpm.sh OUTDIR` makes the source package. Packages for
+# tests are built locally only; COPR builds the tag of a release.
 
 Name:           baseboard-helper
 # srpm.sh puts the version of meson.build here.
@@ -14,7 +12,7 @@ Summary:        System helper of Baseboard that sets fan speeds
 
 # The helper is GPL-3.0-or-later; the rest are the crates linked into it.
 # %%cargo_license_summary prints them during the build.
-License:        GPL-3.0-or-later AND MIT AND (MIT OR Apache-2.0) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (Unlicense OR MIT)
+License:        GPL-3.0-or-later AND MIT AND (MIT OR Apache-2.0) AND Unicode-3.0 AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (MIT OR Apache-2.0 OR LGPL-2.1-or-later) AND (Unlicense OR MIT)
 URL:            https://baseboard.bojanowski.me
 Source0:        https://github.com/TomaszBojanowski/baseboard/archive/v%{version}/baseboard-%{version}.tar.gz
 # The crates of the helper from crates.io in the versions of Cargo.lock,
@@ -57,8 +55,10 @@ sed -i -f packaging/rpm/helper-only.sed Cargo.toml
 # debug build of the Rust code.
 %meson --buildtype=release -Dapp=false
 %meson_build
-%{cargo_license_summary -p baseboard-helper}
-%{cargo_license -p baseboard-helper} > LICENSE.dependencies
+# Of the whole workspace, which helper-only.sed has left with the helper and
+# the core it uses: the crates of the helper.
+%{cargo_license_summary}
+%{cargo_license} > LICENSE.dependencies
 %{cargo_vendor_manifest}
 
 
@@ -102,12 +102,13 @@ fi
 %dir %{_datadir}/baseboard
 %dir %{_datadir}/baseboard/boards
 %{_datadir}/baseboard/boards/*.toml
-# What the running helper keeps until the next start of the computer; rpm
-# deletes it with the package.
-%ghost %dir %{_rundir}/baseboard
-%ghost %{_rundir}/baseboard/claimed
-%ghost %{_rundir}/baseboard/emergency
-%ghost %{_rundir}/baseboard/original-curves.json
+# What the running helper keeps until the next start of the computer, with
+# the modes that systemd and the helper give it; rpm deletes it with the
+# package.
+%ghost %attr(0755,root,root) %dir %{_rundir}/baseboard
+%ghost %attr(0644,root,root) %{_rundir}/baseboard/claimed
+%ghost %attr(0644,root,root) %{_rundir}/baseboard/emergency
+%ghost %attr(0644,root,root) %{_rundir}/baseboard/original-curves.json
 
 
 %changelog
