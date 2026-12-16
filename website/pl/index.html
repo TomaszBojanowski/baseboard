@@ -235,7 +235,8 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li>minimalne wypełnienie dla wentylatora procesora i pompy;</li>
 <li>pompa nigdy nie staje;</li>
 <li>krzywe procesora i pompy osiągają 100 % najpóźniej przy temperaturze awaryjnej;</li>
-<li>złącza w trybie ręcznym wracają pod sterowanie firmware, gdy pomocnik się zakończy albo ulegnie awarii, przed wyłączeniem komputera i gdy temperatura przekroczy próg awaryjny;</li>
+<li>złącza w trybie ręcznym wracają pod sterowanie firmware, gdy pomocnik się zakończy albo ulegnie awarii, i przed wyłączeniem komputera;</li>
+<li>gdy temperatura dojdzie do progu awaryjnego (temperatura procesora: przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają pod sterowanie firmware;</li>
 <li>ustawienia działają do następnego restartu;</li>
 <li>sterowanie tylko na płycie, do której pasuje profil, łącznie z rewizją PCB, i tylko na złączach, których zapis sprawdzono na tej płycie.</li>
 </ul>

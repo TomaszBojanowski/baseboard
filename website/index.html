@@ -235,7 +235,8 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li>minimum duty cycles for the CPU fan and the pump;</li>
 <li>the pump never stops;</li>
 <li>curves for the CPU and the pump reach 100 % by the emergency temperature;</li>
-<li>headers in manual mode return to firmware control when the helper exits or crashes, before shutdown, and when a temperature passes its emergency threshold;</li>
+<li>headers in manual mode return to firmware control when the helper exits or crashes, and before shutdown;</li>
+<li>when a temperature reaches its emergency threshold (the processor’s for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers return to firmware control;</li>
 <li>settings last until the next reboot;</li>
 <li>control only on a board whose profile matches, PCB revision included, and only on headers whose writes were tested on that board.</li>
 </ul>
