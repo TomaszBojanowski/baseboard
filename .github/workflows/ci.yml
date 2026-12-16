@@ -7,7 +7,8 @@
 # the app: the tests that read the real /sys run once more with their
 # output, which says what does not apply there. Actions are pinned to
 # commits and the runner to a version of its system; the tests run in the
-# container of a release of Fedora, whose packages dnf brings up to date.
+# container of a release of Fedora, from Fedora's own registry and not from
+# Docker Hub; dnf brings its packages up to date.
 # The tour runs under gdb (BASEBOARD_TOUR_GDB=1, tests/tour.sh), with the
 # debugging symbols of GLib, Pango, GTK and libadwaita: a crash or a GLib
 # critical of the app leaves the backtraces of every thread in the log,
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    container: fedora:45
+    container: registry.fedoraproject.org/fedora:45
     timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always
