@@ -7,10 +7,26 @@
 # the version of meson.build. Only this step needs the network; the package
 # is built without it.
 #
-#   sh packaging/rpm/srpm.sh OUTDIR
+#   sh packaging/rpm/srpm.sh [--test N] OUTDIR
 #
-# Needs git, cargo, tar, xz and rpmbuild.
+# Without an option the release is that of the spec, for the tag of a
+# release, whose entry in %changelog is written by hand. With --test N it
+# is a package for tests, built locally only: release 0.N.git<commit>,
+# below the release of the same version, and an entry in %changelog that
+# names it. Needs git, cargo, tar, xz and rpmbuild.
 set -eu
+test=
+if [ "${1-}" = --test ]; then
+    test=${2-}
+    shift 2 || true
+    case $test in
+        '' | *[!0-9]*)
+            echo "usage: sh packaging/rpm/srpm.sh [--test N] OUTDIR" >&2
+            exit 2
+            ;;
+    esac
+fi
+[ $# -eq 1 ] || { echo "usage: sh packaging/rpm/srpm.sh [--test N] OUTDIR" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out=$(cd "$1" && pwd)
@@ -30,15 +46,30 @@ case $version in
         exit 1
         ;;
 esac
+date=$($git log -1 --format=%ct HEAD)
 spec=$work/baseboard-helper.spec
 sed "s/^Version:.*/Version:        $version/" "$here/baseboard-helper.spec" > "$spec"
+if [ -n "$test" ]; then
+    commit=$($git rev-parse --short=7 HEAD)
+    release=0.$test.git$commit
+    # The packager of the last entry, and the day of the commit.
+    packager=$(sed -n '/^%changelog/{n;s/^\* ... ... .. .... //p;q}' "$spec")
+    day=$(LC_ALL=C date -u -d "@$date" '+%a %b %d %Y')
+    sed -i -e "s/^Release:.*/Release:        $release%{?dist}/" \
+        -e "/^%changelog/a * $day $packager - $version-$release\\
+- Package for tests of commit $commit, not a release\\
+" "$spec"
+    if [ "$(rpmspec -q --srpm --queryformat '%{release}' --undefine dist "$spec")" != "$release" ]; then
+        echo "baseboard-helper.spec: the release $release did not get into it" >&2
+        exit 1
+    fi
+fi
 if [ "$(rpmspec -q --srpm --queryformat '%{version}' "$spec")" != "$version" ]; then
     echo "baseboard-helper.spec: the version $version did not get into it" >&2
     exit 1
 fi
 
 $git archive --prefix="baseboard-$version/" --output="$work/baseboard-$version.tar.gz" HEAD
-date=$($git log -1 --format=%ct HEAD)
 
 tar -xzf "$work/baseboard-$version.tar.gz" -C "$work"
 cd "$work/baseboard-$version"

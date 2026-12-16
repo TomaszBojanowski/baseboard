@@ -2,20 +2,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The package of the helper in containers of Fedora, without changing the
-# computer that runs this (docs/PROJEKT.md §7, M2.3 step 9; D86). The RPM
-# is built from a source package without the network, twice with
-# different releases; then a container that runs systemd, the system bus
-# and polkit installs the first, upgrades to the second and removes it.
-# There is no motherboard in it: what the helper does with fans is for the
-# tests and the trial on the hardware.
+# computer that runs this (docs/PROJEKT.md §7, M2.3 step 9; D86). Two
+# packages for tests of the commit that is checked out, releases 0.1 and
+# 0.2 (srpm.sh --test), are built without the network; then a container
+# that runs systemd, the system bus and polkit installs the first,
+# upgrades to the second and removes it. There is no motherboard in it:
+# what the helper does with fans is for the tests and the trial on the
+# hardware.
 #
-#   sh packaging/rpm/container-test.sh SRPM WORKDIR
+#   sh packaging/rpm/container-test.sh WORKDIR
 #
-# WORKDIR gets the packages and the logs. Needs podman. Only the two images
-# get the network, for the packages of Fedora; they stay for the next run
-# (remove them with `podman rmi` after a change of BuildRequires). The
-# builds and the test run without the network. Each check prints OK or
-# FAILED; the exit code is the number of checks that failed.
+# WORKDIR gets the packages and the logs. Needs podman, and what srpm.sh
+# needs. srpm.sh and the two images get the network, for the crates and
+# the packages of Fedora; the images stay for the next run (remove them
+# with `podman rmi` after a change of BuildRequires). The builds and the
+# test run without the network. Each check prints OK or FAILED; the exit
+# code is the number of checks that failed.
 set -u
 release=45
 base=registry.fedoraproject.org/fedora:$release
@@ -23,12 +25,19 @@ build_image=localhost/baseboard-rpmbuild:f$release
 test_image=localhost/baseboard-systemd:f$release
 container=baseboard-package-test
 
-[ $# -eq 2 ] || { echo "usage: $0 SRPM WORKDIR" >&2; exit 2; }
-srpm=$(realpath "$1")
-mkdir -p "$2"
-work=$(realpath "$2")
-rm -rf "$work/rpmbuild" "$work/rpms"
-mkdir -p "$work/rpms"
+[ $# -eq 1 ] || { echo "usage: $0 WORKDIR" >&2; exit 2; }
+mkdir -p "$1"
+work=$(realpath "$1")
+rm -rf "$work/srpms" "$work/rpmbuild" "$work/rpms"
+mkdir -p "$work/srpms" "$work/rpms"
+
+echo "== two source packages for tests"
+for n in 1 2; do
+    sh "$(dirname "$0")/srpm.sh" --test "$n" "$work/srpms" > "$work/srpm-$n.log" 2>&1 ||
+        { echo "FAILED, see $work/srpm-$n.log"; exit 1; }
+done
+srpm1=$(cd "$work/srpms" && ls ./*-0.1.git*.src.rpm)
+srpm2=$(cd "$work/srpms" && ls ./*-0.2.git*.src.rpm)
 
 image() {
     name=$1
@@ -36,30 +45,35 @@ image() {
     podman image exists "$name" && return 0
     echo "== the image $name"
     podman rm -f baseboard-image > /dev/null 2>&1
-    podman run --name baseboard-image -v "$(dirname "$srpm"):/srpm:Z,ro" "$base" \
+    podman run --name baseboard-image -v "$work/srpms:/srpms:Z,ro" "$base" \
         sh -c "$*" > "$work/image.log" 2>&1 || { echo "FAILED, see $work/image.log"; exit 1; }
     podman commit -q baseboard-image "$name" > /dev/null
     podman rm baseboard-image > /dev/null
 }
 
-image "$build_image" "dnf -y install rpm-build 'dnf-command(builddep)' &&
-    dnf -y builddep /srpm/$(basename "$srpm")"
+image "$build_image" "dnf -y install rpm-build rpmlint 'dnf-command(builddep)' &&
+    dnf -y builddep /srpms/$srpm1"
 image "$test_image" "dnf -y install systemd dbus-broker dbus-common polkit findutils"
 
-# The second package is the same with a higher release: %%dist gets ".1".
+# %check once is enough: the second is the same code.
 echo "== two packages, without the network"
-podman run --rm --network=none -v "$srpm:/in.src.rpm:Z,ro" -v "$work:/work:Z" "$build_image" sh -c "
-    rpmbuild --rebuild --define '_topdir /work/rpmbuild' /in.src.rpm &&
-    rpmbuild --rebuild --nocheck --define '_topdir /work/rpmbuild' --define 'dist .fc$release.1' /in.src.rpm
+podman run --rm --network=none -v "$work:/work:Z" "$build_image" sh -c "
+    rpmbuild --rebuild --define '_topdir /work/rpmbuild' /work/srpms/$srpm1 &&
+    rpmbuild --rebuild --nocheck --define '_topdir /work/rpmbuild' /work/srpms/$srpm2
 " > "$work/build.log" 2>&1 || { echo "FAILED, see $work/build.log"; exit 1; }
 for rpm in "$work"/rpmbuild/RPMS/x86_64/baseboard-helper-[0-9]*.rpm; do
     cp "$rpm" "$work/rpms/"
 done
-second=$(cd "$work/rpms" && ls | grep "\.fc$release\.1\.")
-first=$(cd "$work/rpms" && ls | grep -v "\.fc$release\.1\.")
+first=$(cd "$work/rpms" && ls | grep -- '-0\.1\.git')
+second=$(cd "$work/rpms" && ls | grep -- '-0\.2\.git')
 [ -n "$first" ] && [ -n "$second" ] || { echo "FAILED: not two packages"; exit 1; }
 echo "   $first"
 echo "   $second"
+# Its findings are for the one who reads them; the test goes on.
+podman run --rm --network=none -v "$work:/work:Z" "$build_image" sh -c "
+    rpmlint /work/srpms/$srpm2 /work/rpmbuild/RPMS/x86_64/*-0.2.git*.rpm
+" > "$work/rpmlint.log" 2>&1
+echo "   rpmlint: $(tail -n 1 "$work/rpmlint.log"), see $work/rpmlint.log"
 
 echo "== install, upgrade and remove, without the network"
 podman rm -f "$container" > /dev/null 2>&1

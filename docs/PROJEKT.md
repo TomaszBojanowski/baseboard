@@ -446,7 +446,8 @@ po/                         LINGUAS, POTFILES.in, pl.po
 build-aux/flatpak/          manifest Flatpaka (me.bojanowski.Baseboard.json), źródła Cargo dla budowania bez sieci (§10.6)
 build-aux/window-screenshots.py  obrazy samego okna dla strony i README ze zrzutów wydania (§10.7, D74)
 build-aux/a11y/             sprawdzenie dostępności przez AT-SPI przed wydaniem (§10.7, D79)
-packaging/rpm/              baseboard-helper.spec (D96), srpm.sh (pakiet źródłowy z wersją z meson.build i z vendor),
+packaging/rpm/              baseboard-helper.spec (D96), srpm.sh (pakiet źródłowy z wersją z meson.build i z vendor;
+                            --test N: pakiet do testów z wydaniem 0.N.git<commit>),
                             helper-only.sed (workspace bez aplikacji), container-test.sh (budowa bez sieci,
                             instalacja, aktualizacja i usunięcie w kontenerze z systemd; D86)
 .copr/Makefile              pakiet źródłowy w COPR (metoda make srpm), woła packaging/rpm/srpm.sh (D96)
