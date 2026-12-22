@@ -111,7 +111,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard shows readings, fan curves and system information and does not change any setting yet. The current release is 0.2.2.</p>
 <ul>
 <li>An Overview with the processor, graphics card and board, each with its temperature over the last five minutes, the fans, memory and disks, and one sentence that says whether everything is fine. It warns when the processor gets very hot, when the CPU fan stops and when a voltage is outside its tolerance.</li>
-<li>A Fans page with the speed and duty cycle of every fan, named after the headers printed on the board, and the curve the board runs each fan by, where the kernel driver reports curves (see <a href="#kernel">Fans and the kernel</a>). With the driver of a released kernel it shows the speeds and temperatures.</li>
+<li>A Fans page with the speed and duty cycle of every fan, named after the headers printed on the board, and the curve the board runs each fan by, where the kernel driver reports curves (see <a href="#kernel">Fans and the kernel</a>). With the driver of Linux 7.4 or older it shows only the speeds and temperatures.</li>
 <li>All sensors: every temperature, fan speed and voltage with its source and its range since the app started, voltages rated against their tolerance.</li>
 <li>A System page with the board, BIOS, processor, memory, graphics card and disks, and the details and the state of the fan driver one click away.</li>
 <li>A “Copy Information” button with a text for bug reports, without serial numbers or MAC addresses.</li>
@@ -127,7 +127,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="kernel" aria-labelledby="kernel-title">
 <h2 id="kernel-title">Fans and the kernel</h2>
-<p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. It reads the sysfs attributes of each fan channel and decides from them what the driver allows; the System page shows this level. Since 0.2.0 Baseboard shows the fan curves where the driver reports them; with the driver of a released kernel it shows the fan speeds and temperatures. Fan control comes in a later version, and from then on each level below unlocks by itself once the kernel provides it, without a new release of Baseboard.</p>
+<p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. It reads the sysfs attributes of each fan channel and decides from them what the driver allows; the System page shows this level. Since 0.2.0 Baseboard shows the fan curves where the driver reports them; with the driver of Linux 7.4 or older, only the fan speeds and temperatures. Fan control comes in a later version, and from then on each level below unlocks by itself once the kernel provides it, without a new release of Baseboard.</p>
 <div class="table">
 <table>
 <thead>
@@ -135,14 +135,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </thead>
 <tbody>
 <tr><th scope="row">Read only</th><td data-label="What Baseboard does">Shows temperatures, voltages and fan speeds (Baseboard 0.2.0)</td><td data-label="What it needs from the kernel">The <code>nct6683</code> driver</td><td data-label="State in the kernel"><span class="pill pill-released">In current kernels</span></td></tr>
-<tr><th scope="row">Manual control</th><td data-label="What Baseboard does">Lets you set each fan to a fixed speed, in percent (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN</code> and <code>pwmN_enable</code></td><td data-label="State in the kernel"><span class="pill pill-next">In <code>hwmon-next</code></span><span class="vh">,</span> <span class="state-note">the hwmon maintainer’s tree; not in a released kernel yet</span></td></tr>
-<tr><th scope="row">Curve view</th><td data-label="What Baseboard does">Shows the fan curves stored in the board and the temperature each one follows (Baseboard 0.2.0)</td><td data-label="What it needs from the kernel">Readable <code>pwmN_auto_point*</code> and <code>pwmN_auto_channels_temp</code></td><td data-label="State in the kernel"><span class="pill pill-next">In <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">not in a released kernel yet</span></td></tr>
-<tr><th scope="row">Curve editing</th><td data-label="What Baseboard does">Lets you change the fan curves; the board keeps running them when the app is closed (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_point*</code></td><td data-label="State in the kernel"><span class="pill pill-next">In <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">not in a released kernel yet</span></td></tr>
-<tr><th scope="row">Temperature source</th><td data-label="What Baseboard does">Lets you choose the temperature a fan curve follows (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_channels_temp</code></td><td data-label="State in the kernel"><span class="pill pill-next">In <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">not in a released kernel yet</span></td></tr>
+<tr><th scope="row">Manual control</th><td data-label="What Baseboard does">Lets you set each fan to a fixed speed, in percent (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN</code> and <code>pwmN_enable</code></td><td data-label="State in the kernel"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
+<tr><th scope="row">Curve view</th><td data-label="What Baseboard does">Shows the fan curves stored in the board and the temperature each one follows (Baseboard 0.2.0)</td><td data-label="What it needs from the kernel">Readable <code>pwmN_auto_point*</code> and <code>pwmN_auto_channels_temp</code></td><td data-label="State in the kernel"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
+<tr><th scope="row">Curve editing</th><td data-label="What Baseboard does">Lets you change the fan curves; the board keeps running them when the app is closed (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_point*</code></td><td data-label="State in the kernel"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
+<tr><th scope="row">Temperature source</th><td data-label="What Baseboard does">Lets you choose the temperature a fan curve follows (a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_channels_temp</code></td><td data-label="State in the kernel"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
 </tbody>
 </table>
 </div>
-<p>The changes in <code>hwmon-next</code> are accepted by the hwmon maintainer, but they are not in a released kernel yet. It is not known yet which Linux release will have them, and distributions follow after that release. Until these changes reach Fedora’s kernel, fan control and the curve view work only with a test module of the driver. Control of the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, is not in the kernel at all yet. The fan code from <code>hwmon-next</code> was tested on the MAG B850M MORTAR WIFI on 15 November 2026, before the temperature source patch and the four patches after it were accepted: writing fan curves and going back to automatic control work.</p>
+<p>These changes are in the mainline kernel and come in Linux 7.5, which is not out yet. Distributions pick them up on their own schedule; until your kernel has them, fan control and the curve view work only with a test build of the driver. Control of the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, is not in the kernel at all yet. Writing fan curves, manual mode and the way back to automatic control were tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
 </section>
 
 <section id="kernel-work" aria-labelledby="kernel-work-title">
@@ -161,7 +161,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-mainline">In the mainline tree</span><span class="vh">,</span> <span class="head-note">not in a released kernel yet</span></h3>
+<h3><span class="pill pill-released">In released kernels</span></h3>
 <p class="subsys">hwmon (sensors and fans)</p>
 </div>
 <ul class="rows">
@@ -171,7 +171,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-next">In <code>hwmon-next</code></span><span class="vh">,</span> <span class="head-note">the hwmon maintainer’s tree</span></h3>
+<h3><span class="pill pill-mainline">In the mainline tree</span><span class="vh">,</span> <span class="head-note">coming in Linux 7.5</span></h3>
 <p class="subsys">hwmon (sensors and fans)</p>
 </div>
 <ul class="rows">

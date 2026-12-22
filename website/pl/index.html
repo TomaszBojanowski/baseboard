@@ -111,7 +111,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, ale jeszcze nie zmienia żadnych ustawień. Obecne wydanie to 0.2.2.</p>
 <ul>
 <li>Przegląd: procesor, kartę graficzną i płytę, każde z temperaturą z ostatnich 5 minut, wentylatory, pamięć i dyski oraz jedno zdanie, czy wszystko jest w normie. Ostrzega, gdy procesor jest bardzo gorący, gdy stanie wentylator procesora i gdy napięcie wyjdzie poza tolerancję.</li>
-<li>Stronę Wentylatory: obroty i wypełnienie każdego wentylatora, nazwanego tak jak złącze na płycie, oraz krzywą, według której płyta nim steruje, gdy sterownik jądra podaje krzywe (zob. <a href="#jadro">Wentylatory a jądro</a>). Ze sterownikiem wydanego jądra pokazuje obroty i temperatury.</li>
+<li>Stronę Wentylatory: obroty i wypełnienie każdego wentylatora, nazwanego tak jak złącze na płycie, oraz krzywą, według której płyta nim steruje, gdy sterownik jądra podaje krzywe (zob. <a href="#jadro">Wentylatory a jądro</a>). Ze sterownikiem z Linuksa 7.4 lub starszego pokazuje tylko obroty i temperatury.</li>
 <li>Wszystkie czujniki: każdą temperaturę, obroty i napięcie ze źródłem i zakresem od uruchomienia aplikacji, napięcia z oceną względem tolerancji.</li>
 <li>Stronę System: płytę, BIOS, procesor, pamięć, kartę graficzną i dyski, a szczegóły i stan sterownika wentylatorów o jedno kliknięcie dalej.</li>
 <li>Przycisk „Kopiuj informacje” z tekstem do zgłoszenia błędu, bez numerów seryjnych i adresów MAC.</li>
@@ -127,7 +127,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="jadro" aria-labelledby="jadro-tytul">
 <h2 id="jadro-tytul">Wentylatory a jądro</h2>
-<p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać na stronie System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; ze sterownikiem wydanego jądra pokazuje obroty i temperatury. Sterowanie przyjdzie w jednej z kolejnych wersji, a od tego momentu każdy poziom z tabeli odblokuje się sam, gdy jądro go udostępni, bez nowego wydania Baseboard.</p>
+<p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać na stronie System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; ze sterownikiem z Linuksa 7.4 lub starszego tylko obroty i temperatury. Sterowanie przyjdzie w jednej z kolejnych wersji, a od tego momentu każdy poziom z tabeli odblokuje się sam, gdy jądro go udostępni, bez nowego wydania Baseboard.</p>
 <div class="table">
 <table>
 <thead>
@@ -135,14 +135,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </thead>
 <tbody>
 <tr><th scope="row">Tylko odczyt</th><td data-label="Co robi Baseboard">Pokazuje temperatury, napięcia i obroty wentylatorów (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Sterownika <code>nct6683</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">W obecnych jądrach</span></td></tr>
-<tr><th scope="row">Tryb ręczny</th><td data-label="Co robi Baseboard">Pozwala ustawić każdemu wentylatorowi stałą prędkość w procentach (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN</code> i <code>pwmN_enable</code></td><td data-label="Stan w jądrze"><span class="pill pill-next">W <code>hwmon-next</code></span><span class="vh">,</span> <span class="state-note">drzewie opiekuna podsystemu hwmon; jeszcze nie w wydanym jądrze</span></td></tr>
-<tr><th scope="row">Podgląd krzywych</th><td data-label="Co robi Baseboard">Pokazuje krzywe wentylatorów zapisane w płycie i temperaturę, za którą idzie każda z nich (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Czytelnych <code>pwmN_auto_point*</code> i <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-next">W <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">jeszcze nie w wydanym jądrze</span></td></tr>
-<tr><th scope="row">Edycja krzywych</th><td data-label="Co robi Baseboard">Pozwala zmieniać krzywe wentylatorów; płyta wykonuje je także przy zamkniętej aplikacji (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN_auto_point*</code></td><td data-label="Stan w jądrze"><span class="pill pill-next">W <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">jeszcze nie w wydanym jądrze</span></td></tr>
-<tr><th scope="row">Wybór temperatury</th><td data-label="Co robi Baseboard">Pozwala wybrać temperaturę, za którą idzie krzywa wentylatora (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnego <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-next">W <code>hwmon-next</code></span><span class="vh">;</span> <span class="state-note">jeszcze nie w wydanym jądrze</span></td></tr>
+<tr><th scope="row">Tryb ręczny</th><td data-label="Co robi Baseboard">Pozwala ustawić każdemu wentylatorowi stałą prędkość w procentach (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN</code> i <code>pwmN_enable</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Podgląd krzywych</th><td data-label="Co robi Baseboard">Pokazuje krzywe wentylatorów zapisane w płycie i temperaturę, za którą idzie każda z nich (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Czytelnych <code>pwmN_auto_point*</code> i <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Edycja krzywych</th><td data-label="Co robi Baseboard">Pozwala zmieniać krzywe wentylatorów; płyta wykonuje je także przy zamkniętej aplikacji (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN_auto_point*</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Wybór temperatury</th><td data-label="Co robi Baseboard">Pozwala wybrać temperaturę, za którą idzie krzywa wentylatora (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnego <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
 </tbody>
 </table>
 </div>
-<p>Zmiany w <code>hwmon-next</code> przyjął opiekun podsystemu hwmon, ale nie ma ich jeszcze w wydanym jądrze. Nie wiadomo jeszcze, w którym wydaniu Linuksa się pojawią, a dystrybucje dostaną je dopiero po tym wydaniu. Dopóki te zmiany nie trafią do jądra Fedory, sterowanie wentylatorami i podgląd krzywych działają tylko z modułem testowym sterownika. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Kod wentylatorów z <code>hwmon-next</code> przetestowano na MAG B850M MORTAR WIFI 15 listopada 2026 r., przed przyjęciem łatki z wyborem temperatury i czterech następnych: zapis krzywych wentylatorów i powrót do sterowania automatycznego działają.</p>
+<p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5, który jeszcze nie wyszedł. Dystrybucje przejmują je we własnym tempie; dopóki jądro w systemie ich nie ma, sterowanie wentylatorami i podgląd krzywych działają tylko z testową wersją sterownika. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
 </section>
 
 <section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul">
@@ -161,7 +161,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-mainline">W głównym drzewie</span><span class="vh">,</span> <span class="head-note">jeszcze nie w wydanym jądrze</span></h3>
+<h3><span class="pill pill-released">W wydanych jądrach</span></h3>
 <p class="subsys">hwmon (czujniki i wentylatory)</p>
 </div>
 <ul class="rows">
@@ -171,7 +171,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-next">W <code>hwmon-next</code></span><span class="vh">,</span> <span class="head-note">drzewie opiekuna podsystemu hwmon</span></h3>
+<h3><span class="pill pill-mainline">W głównym drzewie</span><span class="vh">,</span> <span class="head-note">wejdą w Linuksie 7.5</span></h3>
 <p class="subsys">hwmon (czujniki i wentylatory)</p>
 </div>
 <ul class="rows">
