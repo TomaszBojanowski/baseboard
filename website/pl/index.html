@@ -25,6 +25,7 @@
 <link rel="alternate" hreflang="x-default" href="https://baseboard.bojanowski.me/">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
+<script defer src="https://licznik.bojanowski.me/licz.js" data-website-id="458bc7d2-58b2-4814-98af-966782d9770b" data-domains="baseboard.bojanowski.me"></script>
 </head>
 <body>
 <a class="skip" href="#main">Przejdź do treści</a>
@@ -45,13 +46,13 @@
 <p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy, a w przyszłości sterowanie wentylatorami, wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI.</p>
 <p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref">Zainstaluj</a>
-<a class="button source" href="https://github.com/TomaszBojanowski/baseboard" hreflang="en">Kod na GitHubie</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Zainstaluj</a>
+<a class="button source" href="https://github.com/TomaszBojanowski/baseboard" hreflang="en" data-licz="github">Kod na GitHubie</a>
 </div>
 <p class="hint">„Zainstaluj” pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
 <details class="repository">
-<summary>Albo dodaj repozytorium</summary>
+<summary data-licz="instalacja-repozytorium">Albo dodaj repozytorium</summary>
 <pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
@@ -155,7 +156,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p class="subsys">Dźwięk</p>
 </div>
 <ul class="rows">
-<li><span class="row-text"><a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a" hreflang="en" lang="en">ALSA: usb-audio: Add mixer mapping for MSI MAG B850M MORTAR WIFI</a></span><code class="hash">7b457ae8cf71</code></li>
+<li><span class="row-text"><a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a" hreflang="en" lang="en" data-licz="jadro">ALSA: usb-audio: Add mixer mapping for MSI MAG B850M MORTAR WIFI</a></span><code class="hash">7b457ae8cf71</code></li>
 </ul>
 </div>
 
@@ -165,7 +166,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p class="subsys">hwmon (czujniki i wentylatory)</p>
 </div>
 <ul class="rows">
-<li><span class="row-text">Dokumentacja: <a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881" hreflang="en" lang="en">hwmon: (nct6683) Add MSI B850M to list of tested boards</a></span><code class="hash">f9c5d495e22f</code></li>
+<li><span class="row-text">Dokumentacja: <a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Add MSI B850M to list of tested boards</a></span><code class="hash">f9c5d495e22f</code></li>
 </ul>
 </div>
 
@@ -175,18 +176,18 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p class="subsys">hwmon (czujniki i wentylatory)</p>
 </div>
 <ul class="rows">
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: Add driver for MSI Mystic Light controller voltage sensors</a><span class="row-note">z dokumentacją i wpisem w MAINTAINERS</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Remove the 32 mV voltage scale</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Report the fan curves of MSI boards with NCT6687D-R</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Restore manual fan control after resume</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" hreflang="en" lang="en">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me" hreflang="en" lang="en">hwmon: (nct6683) Keep the manual duty cycle if manual mode is set again</a></span></li>
-<li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/" hreflang="en">cztery zmiany w sterowniku <code>msi_mystic_light</code></a><span class="row-note">przetestowane na tej płycie</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: Add driver for MSI Mystic Light controller voltage sensors</a><span class="row-note">z dokumentacją i wpisem w MAINTAINERS</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Remove the 32 mV voltage scale</a></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Report the fan curves of MSI boards with NCT6687D-R</a><span class="row-note">z dokumentacją</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Restore manual fan control after resume</a></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">z dokumentacją</span></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
+<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">z dokumentacją</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">z dokumentacją</span></span></li>
+<li><span class="row-text"><a href="https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Keep the manual duty cycle if manual mode is set again</a></span></li>
+<li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/" hreflang="en" data-licz="jadro">cztery zmiany w sterowniku <code>msi_mystic_light</code></a><span class="row-note">przetestowane na tej płycie</span></span></li>
 </ul>
 </div>
 </section>
@@ -196,7 +197,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Sprawdzona jest jedna płyta: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, rewizja PCB 1. Na innych komputerach Baseboard działa w trybie ogólnym: odczyty są, ale bez nazw złączy płyty i bez sterowania wentylatorami.</p>
 <p>Profile kolejnych płyt powstaną wyłącznie z ich instrukcji, publicznych źródeł i testów na sprzęcie. Dopóki przypisanie złączy nie zostanie sprawdzone na danej płycie, jej profil daje odczyty i nazwy, ale nie steruje wentylatorami.</p>
 <h3>Zgłoś swoją płytę</h3>
-<p>Załóż <a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en">zgłoszenie na GitHubie</a> i wklej tekst z <strong>System → Kopiuj informacje</strong>. Są w nim:</p>
+<p>Załóż <a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en" data-licz="zgloszenia">zgłoszenie na GitHubie</a> i wklej tekst z <strong>System → Kopiuj informacje</strong>. Są w nim:</p>
 <ul>
 <li>wersja Baseboard i sposób instalacji (natywna albo Flatpak, ze środowiskiem);</li>
 <li>system operacyjny i wersja jądra;</li>
@@ -221,7 +222,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <h3>Z pliku z wydania</h3>
-<p>Pobierz <code>me.bojanowski.Baseboard.flatpak</code> z <a href="https://github.com/TomaszBojanowski/baseboard/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
+<p>Pobierz <code>me.bojanowski.Baseboard.flatpak</code> z <a href="https://github.com/TomaszBojanowski/baseboard/releases/latest" hreflang="en" data-licz="wydanie">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Baseboard.flatpak</code></pre>
 <p>Flatpak czyta czujniki i informacje o systemie z dostępem tylko do odczytu do bazy udev. Nie widzi konfiguracji lm-sensors systemu, więc etykiety oraz instrukcje <code>ignore</code> i <code>compute</code> z <code>/etc/sensors.d</code> nie działają; odczyty płyty i tak są przeliczone i nazwane według profilu. Żeby korzystać z tej konfiguracji, daj aplikacji dostęp tylko do odczytu do całego <code>/etc</code>:</p>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
@@ -265,14 +266,20 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 
 <footer>
 <ul>
-<li><a href="https://github.com/TomaszBojanowski/baseboard" hreflang="en">Kod źródłowy na GitHubie</a></li>
-<li><a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en">Zgłoś problem</a></li>
-<li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" hreflang="en">Licencja: GPL-3.0-or-later</a></li>
-<li><a href="https://buymeacoffee.com/sojer2005" hreflang="en">Postaw kawę</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard" hreflang="en" data-licz="github">Kod źródłowy na GitHubie</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en" data-licz="zgloszenia">Zgłoś problem</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" hreflang="en" data-licz="github">Licencja: GPL-3.0-or-later</a></li>
+<li><a href="https://buymeacoffee.com/sojer2005" hreflang="en" data-licz="kawa">Postaw kawę</a></li>
 </ul>
-<p>Ta strona jest częścią projektu Baseboard i jest objęta licencją GPL-3.0-or-later. Nie używa ciasteczek, śledzenia ani skryptów.</p>
+<p>Ta strona jest częścią projektu Baseboard i jest objęta licencją GPL-3.0-or-later. Liczy odwiedziny i kliknięcia własnym Umami, bez ciasteczek.</p>
 <p>MSI, MSI Center i nazwy produktów MSI są znakami towarowymi Micro-Star International Co., Ltd. Baseboard jest niezależnym projektem, niezwiązanym z MSI i bez jej poparcia.</p>
 </footer>
 </div>
+<script>
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-licz]");
+  if (el && window.umami) umami.track(el.dataset.licz);
+}, true);
+</script>
 </body>
 </html>

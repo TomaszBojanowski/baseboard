@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Baseboard website: one column, GNOME colours, light and dark from the
-   system setting, no web fonts and no scripts. */
+   system setting, no web fonts. */
 
 :root {
     color-scheme: light dark;

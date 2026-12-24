@@ -462,7 +462,7 @@ tests/work_status.py        „Stan prac” krótki, decyzje poza specyfikacją 
 tests/write_code.py         kod zapisu do sysfs tylko w pomocniku (B1, §8)
 docs/                       PROJEKT.md (specyfikacja i plan), DECYZJE.md (decyzje z datami)
 makiety/                    makiety interfejsu: HTML, OPIS.md, renderuj.sh (PNG w png/, poza repozytorium)
-website/                    strona projektu (D41, D73): HTML i CSS bez skryptów, angielska pod /, polska pod /pl/; zrzuty wydań
+website/                    strona projektu (D41, D73): HTML i CSS, licznik Umami (D153), angielska pod /, polska pod /pl/; zrzuty wydań
                             w screenshots/<wersja>/: PNG z cieniem dla metainfo (stałe adresy, nie zmieniamy ich, D43, D70),
                             WebP samego okna dla strony i readme/ z PNG okna dla README (D74)
 .github/workflows/          website.yml: wdrożenie website/ na GitHub Pages po zmianach na main (D41);
@@ -995,7 +995,7 @@ Domyślna krzywa CPU z BIOS-u łamie minimum B5. Krzywą pierwotną aplikacja pr
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 250 słów, bez przebiegu prac, który jest w historii gita):
 - **Wydane:** 0.1.0 (M1; Flatpak w repozytorium flatpak.bojanowski.me; strona projektu); 0.2.0 (2026-11-14, M2a, D70; tag `v0.2.0` na `975456a`); 0.2.1 (2026-11-16, zakres D76, D77–D79; tag `v0.2.1` na `218a403`, w repozytorium Flatpak `5c4a220`); 0.2.2 (2026-11-27): podpisany tag `v0.2.2` na `befdcbe`, wydanie na GitHubie z pakietem `.flatpak` (SHA-256 `a1e6fbcf1d3fb843ca32d963714464136caa0da9ac5126ec0e37560d5917567a`), w repozytorium Flatpak commit `3d54e69` (Baseboard `43785b2eedc1`, opis repozytorium ogólny, D71). W nim wykresy historii w jednej skali 0–100 °C z limitem części, rosnące z oknem, procesor AMD bez przerw po ukryciu okna (D80, D81), zakres obrotów na kafelku w jednym wierszu (D82), nowe zrzuty (D83); pomiar CPU spełnia D29 (0,29–0,40 %).
-- **W toku:** awarie `tour` w CI (przebieg 44180809727) to wyścig w pamięci ikon GTK 4.24.1 (GTK #8286), nie błąd Baseboard i nie blokuje 0.3.0; CI ponawia raz taki scenariusz (§8). Wypchnięte do `71c9707`. Teksty strony i README przejrzane. Krok 13: próby 2026-11-29 i 2026-12-15 zgodne z projektem (M2.5, D144). SYS_FAN1–4 w profilu. Po próbie: D148, D149. Pakiet: kontener (D150). Sterownik: Linux 7.5 (D151). B11 tylko w testach (D152). Na sprzęcie: D148, pakiet, Flatpak (O19). Otwarte: założenia §3.5.8 i §3.5.9, makiety. Następne: trzecia próba.
+- **W toku:** awarie `tour` w CI (przebieg 44180809727) to wyścig w pamięci ikon GTK 4.24.1 (GTK #8286), nie błąd Baseboard i nie blokuje 0.3.0; CI ponawia raz taki scenariusz (§8). Wypchnięte do `0f88695`. Strona: licznik (D153). Krok 13: próby 2026-11-29 i 2026-12-15 zgodne z projektem (M2.5, D144). SYS_FAN1–4 w profilu. Po próbie: D148, D149. Pakiet: kontener (D150). Sterownik: Linux 7.5 (D151). B11 tylko w testach (D152). Na sprzęcie: D148, pakiet, Flatpak (O19). Otwarte: założenia §3.5.8 i §3.5.9, makiety. Następne: trzecia próba.
 - **Otwarte na 0.3.0:** pomocnik `baseboard-helper` (COPR) i tryb ręczny, CPU_FAN1 tylko do odczytu (D85); polskie powody błędów libsensors (D76, D95); nowe zrzuty z kompozytorem (D75).
 - **Później:** znak towarowy w bazach (D1, D79); `cargo deny` przy zgłoszeniu na Flathub (F3); edytor krzywych (0.4.0), M2c (czeka dowód sprzętowy), M3–M5.
 
