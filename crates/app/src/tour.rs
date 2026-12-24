@@ -619,24 +619,24 @@ impl Tour {
         self.control_sys1(&sys1).await;
 
         let other = gettext("Another program changed this fan");
-        let says_other = move |tour: &Tour| tour.says(&other);
+        // Said before the reply to the call, which unlocks the switch.
+        let taken = move |tour: &Tour| {
+            let switches = tour.mapped::<adw::ToggleGroup>();
+            tour.says(&other) && switches.first().is_some_and(|switch| switch.is_sensitive())
+        };
         self.open_fan(&sys2).await;
         self.choose_mode("manual").await;
         let manual = |tour: &Tour| tour.mode_is("manual");
         self.until("another fan in manual mode", manual).await;
         self.choose_mode("auto").await;
-        self.until("another program's change is said", says_other.clone())
+        self.until("another program's change is said", taken.clone())
             .await;
         self.whole_texts(&format!("{sys2}, changed by another program"))
             .await;
         // Automatic again: the fake helper hands it to another program at
         // once.
         self.choose_mode("auto").await;
-        self.until("another program has the fan again", move |tour| {
-            let switches = tour.mapped::<adw::ToggleGroup>();
-            says_other(tour) && switches.first().is_some_and(|switch| switch.is_sensitive())
-        })
-        .await;
+        self.until("another program has the fan again", taken).await;
 
         self.open_fan(&sys1).await;
         self.choose_mode("manual").await;
@@ -713,7 +713,13 @@ impl Tour {
             .await;
         self.whole_texts(&format!("{sys1}, refused")).await;
         self.press(&gettext("Try Again")).await;
-        self.until("refused again", said.clone()).await;
+        // The notice stays on screen while the helper is asked again: only
+        // the switch, locked until the reply, tells the second refusal.
+        let refused_again = {
+            let said = said.clone();
+            move |tour: &Tour| tour.mode_is("auto") && said(tour)
+        };
+        self.until("refused again", refused_again).await;
 
         self.choose_mode("manual").await;
         let again = {

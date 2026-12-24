@@ -48,7 +48,19 @@ if [ "$gdb" = 1 ] && ! command -v gdb > /dev/null; then
 fi
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+
+# xvfb-run does not wait for the end of its Xvfb, which writes the cache of
+# Mesa to the folder of the scenario as it ends: up to ten seconds for every
+# process that has the folder in its environment. A folder that stays is no
+# failure of the tour.
+clean_up() {
+    for _ in $(seq 100); do
+        grep -qsF "$work" /proc/[0-9]*/environ || break
+        sleep 0.1
+    done
+    rm -rf "$work" || echo "== WARNING: $work could not be removed"
+}
+trap clean_up EXIT
 printf '%s\n' \
     '<busconfig>' \
     '  <type>session</type>' \
