@@ -111,7 +111,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, ale jeszcze nie zmienia żadnych ustawień. Obecne wydanie to 0.2.2.</p>
 <ul>
 <li>Przegląd: procesor, kartę graficzną i płytę, każde z temperaturą z ostatnich 5 minut, wentylatory, pamięć i dyski oraz jedno zdanie, czy wszystko jest w normie. Ostrzega, gdy procesor jest bardzo gorący, gdy stanie wentylator procesora i gdy napięcie wyjdzie poza tolerancję.</li>
-<li>Stronę Wentylatory: obroty i wypełnienie każdego wentylatora, nazwanego tak jak złącze na płycie, oraz krzywą, według której płyta nim steruje, gdy sterownik jądra podaje krzywe (zob. <a href="#jadro">Wentylatory a jądro</a>). Ze sterownikiem z Linuksa 7.4 lub starszego pokazuje tylko obroty i temperatury.</li>
+<li>Stronę Wentylatory: obroty każdego wentylatora, nazwanego tak jak złącze na płycie, a gdy podaje je sterownik jądra, także wypełnienie i krzywą, według której płyta nim steruje (zob. <a href="#jadro">Wentylatory a jądro</a>). Sterownik z Linuksa 7.4 lub starszego nie podaje krzywych, a wypełnienie tylko dla części wentylatorów.</li>
 <li>Wszystkie czujniki: każdą temperaturę, obroty i napięcie ze źródłem i zakresem od uruchomienia aplikacji, napięcia z oceną względem tolerancji.</li>
 <li>Stronę System: płytę, BIOS, procesor, pamięć, kartę graficzną i dyski, a szczegóły i stan sterownika wentylatorów o jedno kliknięcie dalej.</li>
 <li>Przycisk „Kopiuj informacje” z tekstem do zgłoszenia błędu, bez numerów seryjnych i adresów MAC.</li>
@@ -127,14 +127,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="jadro" aria-labelledby="jadro-tytul">
 <h2 id="jadro-tytul">Wentylatory a jądro</h2>
-<p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać na stronie System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; ze sterownikiem z Linuksa 7.4 lub starszego tylko obroty i temperatury. Sterowanie przyjdzie w jednej z kolejnych wersji, a od tego momentu każdy poziom z tabeli odblokuje się sam, gdy jądro go udostępni, bez nowego wydania Baseboard.</p>
+<p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać w „Diagnostyce”, którą otwiera wiersz stanu na górze strony System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; sterownik z Linuksa 7.4 lub starszego ich nie podaje, a wypełnienie podaje tylko dla części wentylatorów. Sterowanie przyjdzie w jednej z kolejnych wersji, a od tego momentu każdy poziom z tabeli odblokuje się sam, gdy jądro go udostępni, bez nowego wydania Baseboard.</p>
 <div class="table">
 <table>
 <thead>
 <tr><th scope="col">Poziom</th><th scope="col">Co robi Baseboard</th><th scope="col">Czego wymaga od jądra</th><th scope="col">Stan w jądrze</th></tr>
 </thead>
 <tbody>
-<tr><th scope="row">Tylko odczyt</th><td data-label="Co robi Baseboard">Pokazuje temperatury, napięcia i obroty wentylatorów (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Sterownika <code>nct6683</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">W obecnych jądrach</span></td></tr>
+<tr><th scope="row">Tylko odczyt</th><td data-label="Co robi Baseboard">Pokazuje temperatury, napięcia i obroty wentylatorów (od wersji 0.1.0)</td><td data-label="Czego wymaga od jądra">Sterownika <code>nct6683</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">W obecnych jądrach</span></td></tr>
 <tr><th scope="row">Tryb ręczny</th><td data-label="Co robi Baseboard">Pozwala ustawić każdemu wentylatorowi stałą prędkość w procentach (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN</code> i <code>pwmN_enable</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
 <tr><th scope="row">Podgląd krzywych</th><td data-label="Co robi Baseboard">Pokazuje krzywe wentylatorów zapisane w płycie i temperaturę, za którą idzie każda z nich (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Czytelnych <code>pwmN_auto_point*</code> i <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
 <tr><th scope="row">Edycja krzywych</th><td data-label="Co robi Baseboard">Pozwala zmieniać krzywe wentylatorów; płyta wykonuje je także przy zamkniętej aplikacji (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN_auto_point*</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
@@ -196,7 +196,20 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Sprawdzona jest jedna płyta: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, rewizja PCB 1. Na innych komputerach Baseboard działa w trybie ogólnym: odczyty są, ale bez nazw złączy płyty i bez sterowania wentylatorami.</p>
 <p>Profile kolejnych płyt powstaną wyłącznie z ich instrukcji, publicznych źródeł i testów na sprzęcie. Dopóki przypisanie złączy nie zostanie sprawdzone na danej płycie, jej profil daje odczyty i nazwy, ale nie steruje wentylatorami.</p>
 <h3>Zgłoś swoją płytę</h3>
-<p>Załóż <a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en">zgłoszenie na GitHubie</a> i wklej tekst z <strong>System → Kopiuj informacje</strong>. Jest w nim model i kod płyty, BIOS, urządzenia hwmon i poziom sterownika wentylatorów, a nie ma numerów seryjnych ani adresów MAC. Ten tekst jest zawsze po angielsku, także przy polskim interfejsie.</p>
+<p>Załóż <a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en">zgłoszenie na GitHubie</a> i wklej tekst z <strong>System → Kopiuj informacje</strong>. Są w nim:</p>
+<ul>
+<li>wersja Baseboard i sposób instalacji (natywna albo Flatpak, ze środowiskiem);</li>
+<li>system operacyjny i wersja jądra;</li>
+<li>płyta: producent, model, rewizja, kod płyty, rewizja PCB i profil płyty;</li>
+<li>producent, wersja, data i wydanie BIOS-u;</li>
+<li>model procesora i jego sterownik częstotliwości;</li>
+<li>gniazda pamięci, a przy każdym module rozmiar, typ, szybkość, numer katalogowy i producent;</li>
+<li>karty graficzne z identyfikatorami PCI i wersją VBIOS;</li>
+<li>dyski, poza wymiennymi, z rozmiarem i wersją firmware;</li>
+<li>karty sieciowe i ich sterowniki;</li>
+<li>urządzenia hwmon, stan sterownika <code>nct6683</code> i poziom sterowania wentylatorami, na który pozwala.</li>
+</ul>
+<p>Nie ma w nim numerów seryjnych ani adresów MAC. Ten tekst jest zawsze po angielsku, także przy polskim interfejsie.</p>
 </section>
 
 <section id="instalacja" aria-labelledby="instalacja-tytul">
@@ -210,9 +223,9 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <h3>Z pliku z wydania</h3>
 <p>Pobierz <code>me.bojanowski.Baseboard.flatpak</code> z <a href="https://github.com/TomaszBojanowski/baseboard/releases/latest" hreflang="en">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Baseboard.flatpak</code></pre>
-<p>Flatpak czyta czujniki i informacje o systemie z dostępem tylko do odczytu do bazy udev. Nie widzi konfiguracji lm-sensors systemu, więc jej etykiety i instrukcje <code>ignore</code> nie działają; odczyty płyty i tak są przeliczone i nazwane według profilu. Żeby korzystać z tej konfiguracji, daj aplikacji dostęp tylko do odczytu do całego <code>/etc</code>:</p>
+<p>Flatpak czyta czujniki i informacje o systemie z dostępem tylko do odczytu do bazy udev. Nie widzi konfiguracji lm-sensors systemu, więc etykiety oraz instrukcje <code>ignore</code> i <code>compute</code> z <code>/etc/sensors.d</code> nie działają; odczyty płyty i tak są przeliczone i nazwane według profilu. Żeby korzystać z tej konfiguracji, daj aplikacji dostęp tylko do odczytu do całego <code>/etc</code>:</p>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
-<p>Z piaskownicy Baseboard nie widzi innych programów sterujących wentylatorami i strona System mówi to wprost.</p>
+<p>Z piaskownicy Baseboard nie widzi innych programów sterujących wentylatorami i „Diagnostyka”, otwierana ze strony System, mówi to wprost.</p>
 <h3>Ze źródeł</h3>
 <p>Potrzebne są Rust 1.92 lub nowszy, GTK 4.22, libadwaita 1.9 i Meson 1.1.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/baseboard.git
@@ -235,8 +248,8 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li>minimalne wypełnienie dla wentylatora procesora i pompy;</li>
 <li>pompa nigdy nie staje;</li>
 <li>krzywe procesora i pompy osiągają 100 % najpóźniej przy temperaturze awaryjnej;</li>
-<li>złącza w trybie ręcznym wracają pod sterowanie firmware, gdy pomocnik się zakończy albo ulegnie awarii, i przed wyłączeniem komputera;</li>
-<li>gdy temperatura dojdzie do progu awaryjnego (temperatura procesora: przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają pod sterowanie firmware;</li>
+<li>złącza w trybie ręcznym wracają do trybu Automat BIOS, gdy pomocnik się zakończy albo ulegnie awarii, i przed wyłączeniem komputera;</li>
+<li>gdy temperatura dojdzie do progu awaryjnego (temperatura procesora: przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają do trybu Automat BIOS;</li>
 <li>ustawienia działają do następnego restartu;</li>
 <li>sterowanie tylko na płycie, do której pasuje profil, łącznie z rewizją PCB, i tylko na złączach, których zapis sprawdzono na tej płycie.</li>
 </ul>

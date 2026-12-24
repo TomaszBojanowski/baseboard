@@ -19,23 +19,24 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="website/screenshots/0.2.2/readme/overview-dark-en.png">
-    <img src="website/screenshots/0.2.2/readme/overview-en.png" width="800" alt="The Overview page: “Everything is fine” on top; cards for the processor, graphics card and motherboard, each with its temperature, a line of the last five minutes and the highest value since the app started; tiles for the fans, memory and disks; and a row that opens all sensors.">
+    <img src="website/screenshots/0.2.2/readme/overview-en.png" width="800" alt="The Overview page: “Everything is fine” at the top; cards for the processor, graphics card and motherboard, each with its temperature, a chart of the last five minutes and the highest value since the app started; tiles for the fans, memory and disks; and a row that opens all sensors.">
   </picture>
 </p>
 
-> **Early version, read only.** The current release is 0.2.2, see [Install](#install): it shows readings, fan curves and system information and does not change any setting yet. The design, in Polish, is in [docs/PROJEKT.md](docs/PROJEKT.md).
+> **Early version, read only.** The current release is 0.2.2 (see [Install](#install)). It shows readings, fan curves and system information, but does not change any settings yet. The design document, in Polish, is [docs/PROJEKT.md](docs/PROJEKT.md).
 
-## What it is for
+## What it does
 
-- A native GNOME app (GTK 4, libadwaita) for MSI motherboards on Linux. The point of reference is the sensor and fan part of MSI Center on Windows.
+- A native GNOME app (GTK 4, libadwaita) for MSI motherboards on Linux. Its point of reference is the sensor and fan features of MSI Center on Windows.
 - For sensors and fans it relies only on the kernel drivers and their standard hwmon interface in sysfs. It has no hardware access of its own: no I/O ports, `/dev/port` or `/dev/mem`, and nothing in user space writes to the embedded controller (EC).
 - What it does today (0.2.2), read only:
-  - an Overview with the processor, graphics card and board, each with its temperature over the last five minutes, the fans, memory and disks, and one sentence that says whether everything is fine; it warns when the processor gets very hot, when the CPU fan stops and when a voltage is outside its tolerance;
-  - a Fans page with the speed and duty cycle of every fan, named after the headers in the board profile, and the curve the board runs each fan by, where the kernel driver reports curves (see [Roadmap and kernel support](#roadmap-and-kernel-support)); with the driver of Linux 7.4 or older it shows only the speeds and temperatures;
-  - all sensors: every temperature, fan speed and voltage with its source and its range since the app started, voltages rated against their tolerance;
-  - a System page with the board, BIOS, processor, memory, graphics card and disks, the details and the state of the fan driver one click away, and a "Copy Information" button for bug reports (no serial numbers or MAC addresses);
-  - English and Polish.
-- One verified board: **MAG B850M MORTAR WIFI (MS-7E61)**, PCB revision 1. On other computers Baseboard runs in a generic mode: readings without the board's header names and no fan control.
+  - an Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine; it warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance;
+  - a Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see [Roadmap and kernel support](#roadmap-and-kernel-support)); the driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans;
+  - an All Sensors page with every temperature, fan speed and voltage, its source, its range since the app started and, for voltages, how it compares with the tolerance;
+  - a System page with the board, BIOS, processor, memory, graphics card and disks, with technical details and the state of the fan driver one click away;
+  - a "Copy Information" button that copies the system information as text for bug reports, without serial numbers or MAC addresses;
+  - an interface in English and Polish.
+- One board is verified: **MAG B850M MORTAR WIFI (MS-7E61)**, PCB revision 1. On other computers Baseboard runs in a generic mode: you get the readings, but no header names and no fan control.
 
 <p align="center">
   <picture>
@@ -46,7 +47,7 @@
 
 ## Install
 
-Baseboard comes as a Flatpak. A release on Flathub will be considered after fan control lands.
+Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has fan control.
 
 1. **Recommended: from the bojanowski.me repository.** It is signed and shared with the author's other apps. Updates come with a regular `flatpak update`; the GNOME runtime comes from Flathub.
 
@@ -56,7 +57,7 @@ Baseboard comes as a Flatpak. A release on Flathub will be considered after fan 
    flatpak install --user bojanowski me.bojanowski.Baseboard
    ```
 
-2. **From the release file.** Download `me.bojanowski.Baseboard.flatpak` from the [latest release](https://github.com/TomaszBojanowski/baseboard/releases/latest) and install it. Flatpak takes the GNOME runtime from Flathub. A package installed this way does not update itself; install a newer release the same way.
+2. **From the release file.** Download `me.bojanowski.Baseboard.flatpak` from the [latest release](https://github.com/TomaszBojanowski/baseboard/releases/latest) and install it. Flatpak gets the GNOME runtime from Flathub. A package installed this way does not update itself; install newer releases the same way.
 
    ```sh
    flatpak install --user me.bojanowski.Baseboard.flatpak
@@ -64,46 +65,46 @@ Baseboard comes as a Flatpak. A release on Flathub will be considered after fan 
 
 3. **From source:** see [Building](#building).
 
-The Flatpak reads the sensors and the system information with read-only access to the udev database (`/run/udev`). Differences from a native installation:
+To read the sensors and system information, the Flatpak has read-only access to the udev database (`/run/udev`). Differences from a native installation:
 
-- It does not see the system's lm-sensors configuration, so labels, `ignore` and `compute` statements from `/etc/sensors.d` do not apply; the board's readings still come scaled and named from its profile. To use the configuration, give the app read-only access to the whole of `/etc`:
+- It cannot see the system's lm-sensors configuration, so the labels and the `ignore` and `compute` statements from `/etc/sensors.d` do not apply; the board's readings are still scaled and named according to its profile. To use that configuration, give the app read-only access to all of `/etc`:
 
   ```sh
   flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard
   ```
 
-- It cannot see other programs that control fans, so the System page says it cannot check them.
-- Its settings and own reading names are kept apart from a native installation, under `~/.var/app/me.bojanowski.Baseboard/`.
+- It cannot see other programs that control fans, and Diagnostics, opened from the System page, says so.
+- Its settings and custom names are kept separate from those of a native installation, under `~/.var/app/me.bojanowski.Baseboard/`.
 
 Fan control (M2) will need a system helper that cannot be part of a Flatpak; it will come as a separate system package.
 
 ## Roadmap and kernel support
 
-Fan control on these boards depends on the `nct6683` kernel driver. Baseboard does not check the kernel version. It reads the sysfs attributes of each fan channel and decides from them what the driver allows, and shows this level on the System page. Since 0.2.0 it shows the fan curves where the driver reports them; fan control comes in a later version. From then on each level below unlocks by itself once the kernel provides it, without a new release of Baseboard.
+Fan control on these boards depends on the `nct6683` kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them. Fan control will come in a later version. From then on, each level below will unlock by itself once the kernel supports it, without a new Baseboard release.
 
-Choosing the temperature source will follow the interface that comes in Linux 7.5, and only after a test on this board.
+Choosing the temperature source will use the interface coming in Linux 7.5, and only after it has been tested on this board.
 
-| Level | What Baseboard does | What it needs from the kernel | State in the kernel |
+| Level | What Baseboard does | What it needs from the kernel | Kernel status |
 |---|---|---|---|
-| Read only | Shows temperatures, voltages and fan speeds (Baseboard 0.2.0) | The `nct6683` driver | In current kernels (checked with Fedora's 7.3.6 kernel) |
-| Manual control | Lets you set each fan to a fixed speed, in percent (a later Baseboard version) | Writable `pwmN` and `pwmN_enable` | Coming in Linux 7.5 |
-| Curve view | Shows the fan curves stored in the board and the temperature each one follows (Baseboard 0.2.0) | Readable `pwmN_auto_point*` and `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
-| Curve editing | Lets you change the fan curves; the board keeps running them when the app is closed (a later Baseboard version) | Writable `pwmN_auto_point*` | Coming in Linux 7.5 |
-| Temperature source | Lets you choose the temperature a fan curve follows (a later Baseboard version) | Writable `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
+| Read only | Shows temperatures, voltages and fan speeds (since Baseboard 0.1.0) | The `nct6683` driver | In current kernels (checked with Fedora's 7.3.6 kernel) |
+| Manual mode | Lets you set each fan to a fixed speed, in percent (in a later Baseboard version) | Writable `pwmN` and `pwmN_enable` | Coming in Linux 7.5 |
+| Curve preview | Shows the fan curves stored in the board and the temperature each one follows (since Baseboard 0.2.0) | Readable `pwmN_auto_point*` and `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
+| Curve editing | Lets you change the fan curves; the board keeps running them even when the app is closed (in a later Baseboard version) | Writable `pwmN_auto_point*` | Coming in Linux 7.5 |
+| Temperature source | Lets you choose the temperature a fan curve follows (in a later Baseboard version) | Writable `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
 
-These changes are in the mainline kernel and come in Linux 7.5, which is not out yet. Distributions pick them up on their own schedule; until your kernel has them, fan control and the curve view work only with a test build of the driver. Control of the extra fan header EZ Conn (JAF_1), `pwm4`, is not in the kernel at all yet. Writing fan curves, manual mode and the way back to automatic control were tested on the MAG B850M MORTAR WIFI with test builds of the driver.
+These changes are in the mainline kernel and will be part of Linux 7.5, which is not out yet. Distributions will pick them up on their own schedule; until your kernel has them, fan control and the curve preview work only with a test build of the driver. The kernel cannot control the extra fan header EZ Conn (JAF_1), `pwm4`, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.
 
 ### Next
 
-- **M2, fans:** after the curve view of 0.2.0, a small system helper (D-Bus and polkit) that is the only part allowed to change fan settings, then manual mode and a curve editor. The helper follows fixed safety rules:
+- **M2, fans:** the curve preview came in 0.2.0. Next comes a small system helper (D-Bus and polkit), the only part allowed to change fan settings, then manual mode and a curve editor. The helper follows fixed safety rules:
   - minimum duty cycles for the CPU fan and the pump;
   - the pump never stops;
-  - curves for the CPU and the pump reach 100 % by the emergency temperature;
-  - headers in manual mode return to firmware control when the helper exits or crashes, and before shutdown;
-  - when a temperature reaches its emergency threshold (the processor's for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers return to firmware control;
+  - the CPU and pump curves reach 100 % at or below the emergency temperature;
+  - headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;
+  - when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;
   - settings last until the next reboot;
-  - control only on a board whose profile matches, PCB revision included, and only on headers whose writes were tested on that board.
-- **More boards:** profiles of other boards only from their manuals, public sources and tests on the hardware. Until the header mapping is tested, such a profile shows readings and names without fan control.
+  - fan control works only on a board that matches its profile, including the PCB revision, and only on headers where changing the fan has been tested on that board.
+- **More boards:** profiles for other boards will be based only on their manuals, public sources and tests on the hardware. Until the header mapping has been tested on a board, its profile provides readings and names, but no fan control.
 
 ### Under consideration
 
@@ -111,7 +112,7 @@ These are ideas without a schedule, and they may not happen:
 
 - onboard RGB lighting (M3);
 - power profiles and restarting into the firmware setup (M4);
-- help with BIOS updates without flashing from the running system (M5).
+- help with BIOS updates, but no flashing from the running system (M5).
 
 ## Kernel work
 
@@ -128,25 +129,38 @@ Sound:
 
 ## Report your board
 
-Open an issue at <https://github.com/TomaszBojanowski/baseboard/issues> and paste the text from **System → Copy Information**. It holds the board model and code, the BIOS, the hwmon devices and the fan driver level, and no serial numbers or MAC addresses.
+Open an issue at <https://github.com/TomaszBojanowski/baseboard/issues> and paste the text from **System → Copy Information**. It includes:
+
+- the Baseboard version and how it is installed (native or Flatpak, with the runtime);
+- the operating system and the kernel version;
+- the board: vendor, model, revision, board code, PCB revision and board profile;
+- the BIOS vendor, version, date and release;
+- the processor model and its frequency driver;
+- the memory slots, with the size, type, speed, part number and manufacturer of each module;
+- the graphics cards, with their PCI IDs and VBIOS version;
+- the disks, except removable ones, with their size and firmware version;
+- the network cards and their drivers;
+- the hwmon devices, the state of the `nct6683` driver and the level of fan control it allows.
+
+It contains no serial numbers or MAC addresses.
 
 ## Building
 
-Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1. `meson test` also needs `xvfb-run` and `xauth` (on Fedora `xorg-x11-server-Xvfb` and `xorg-x11-xauth`): the tests with widgets and the tour of the app run on an invisible X server, never on your desktop. Without them `meson test` fails and says what to install; a plain `cargo test` skips the tests with widgets.
+Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1. `meson test` also needs `xvfb-run` and `xauth` (on Fedora `xorg-x11-server-Xvfb` and `xorg-x11-xauth`): the widget tests and the app tour run on an invisible X server, never on your desktop. Without these packages, `meson test` fails and tells you what to install; a plain `cargo test` skips the widget tests.
 
 ```sh
 meson setup build
 meson compile -C build
 meson test -C build
-# run without installing, with the settings schema of the build directory
+# run without installing, with the settings schema from the build directory
 meson devenv -C build ./crates/app/baseboard
 ```
 
-Two Meson options say what is built, both on by default: `app` and `helper`. `-Dhelper=false` builds the app alone and `-Dapp=false` the system helper alone, without GTK and libadwaita.
+Two Meson options control what is built, both on by default: `app` and `helper`. `-Dhelper=false` builds only the app, and `-Dapp=false` builds only the system helper, without GTK and libadwaita.
 
 ### System helper
 
-`baseboard-helper` is the system service that sets fan speeds and supervises what it set. It is in development and in no release yet. It has been tried on real hardware, on SYS_FAN1 to SYS_FAN4 of an MSI MAG B850M MORTAR WIFI with a test build of the kernel driver; CPU_FAN1 and PUMP_SYS1 stay read only. Do not install it unless you want to test it. It needs the prefix `/usr`, because the system bus reads the policy that lets the helper take its name only from `/usr/share/dbus-1/system.d` and `/etc/dbus-1/system.d`.
+`baseboard-helper` is the system service that sets fan speeds and monitors the fans it controls. It is still in development and not in any release yet. It has been tried on real hardware, on SYS_FAN1 to SYS_FAN4 of an MSI MAG B850M MORTAR WIFI with a test build of the kernel driver; CPU_FAN1 and PUMP_SYS1 stay read only. Do not install it unless you want to test it. It needs the prefix `/usr`, because the policy that lets the helper take its bus name is read only from `/usr/share/dbus-1/system.d` and `/etc/dbus-1/system.d`.
 
 ```sh
 meson setup build/helper -Dapp=false --prefix=/usr --buildtype=release
@@ -157,9 +171,9 @@ sudo systemctl reload dbus.service
 sudo systemctl reload polkit.service
 ```
 
-The two reloads are needed with SELinux: `meson install` copies the files with the label of the build directory and fixes it only at its end, and D-Bus and polkit try to read their new files in between. Until the reload of polkit, its actions are unknown and even the way back to automatic mode is refused.
+The D-Bus and polkit reloads are needed with SELinux: `meson install` copies the files with the label of the build directory and corrects it only at the end, but D-Bus and polkit try to read their new files before that. Until polkit is reloaded, it does not know the helper's actions, and even going back to Automatic BIOS is refused.
 
-Nothing runs after that: the first call over D-Bus starts the helper, and after 30 seconds without a call it ends, unless it controls a fan.
+Nothing is running at this point: the first D-Bus call starts the helper, and it exits after 30 seconds without a call unless it is controlling a fan.
 
 ```sh
 busctl --system introspect me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1
@@ -167,7 +181,7 @@ busctl --system call me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Hel
 busctl --system call me.bojanowski.Baseboard.Helper /me/bojanowski/Baseboard/Helper me.bojanowski.Baseboard.Fans1 GetState
 ```
 
-To remove it completely, with the same build directory:
+To remove it completely, using the same build directory:
 
 ```sh
 sudo systemctl stop baseboard-helper.service
@@ -181,7 +195,7 @@ sudo rm -rf /run/baseboard
 
 ### Flatpak
 
-The manifest is in `build-aux/flatpak/`. It uses the GNOME 51 runtime and builds libsensors from lm-sensors. The Rust dependencies come from `cargo-sources.json`, so Cargo does not need the network during the build. After a change of `Cargo.lock`, generate that file again with `flatpak-cargo-generator.py` from [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools).
+The manifest is in `build-aux/flatpak/`. It uses the GNOME 51 runtime and builds libsensors from lm-sensors. The Rust dependencies come from `cargo-sources.json`, so Cargo does not need the network during the build. After changing `Cargo.lock`, regenerate that file with `flatpak-cargo-generator.py` from [flatpak-builder-tools](https://github.com/flatpak/flatpak-builder-tools).
 
 ```sh
 flatpak-builder --user --install --install-deps-from=flathub --force-clean \
