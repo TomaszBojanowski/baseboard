@@ -20,7 +20,7 @@ pub fn group_title(kind: GroupKind) -> String {
         GroupKind::Board => gettext("Motherboard"),
         GroupKind::Fans => gettext("Fans"),
         GroupKind::Voltages => gettext("Voltages"),
-        GroupKind::Gpu => gettext("Graphics card"),
+        GroupKind::Gpu => gettext("Graphics Card"),
         GroupKind::Disks => gettext("Disks"),
         GroupKind::Memory => pgettext("system memory", "Memory"),
         GroupKind::Other => gettext("Other"),
@@ -74,7 +74,7 @@ pub fn name(name: &Name, numbers: &Numbers) -> String {
         Name::StandbyVoltage => gettext("Standby supply (VSB)"),
         // Translators: the battery that keeps the BIOS settings and the
         // clock; VBAT is the label of the sensor.
-        Name::BatteryVoltage => gettext("Backup battery (VBAT)"),
+        Name::BatteryVoltage => gettext("CMOS battery (VBAT)"),
         Name::Disk { model, sensor } => match sensor {
             Some(sensor) => format!("{model} · {sensor}"),
             None => model.clone(),

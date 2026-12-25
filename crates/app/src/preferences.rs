@@ -200,7 +200,7 @@ fn main_page(
         .build();
     let names = adw::SwitchRow::builder()
         .title(gettext("Names from lm-sensors"))
-        .subtitle(gettext("As the sensors command shows them"))
+        .subtitle(gettext("Use the same names as the sensors command"))
         .build();
     settings.bind(SENSORS_LABELS, &names, "active").build();
     // A Flatpak sandbox without the host's /etc has no configuration to
@@ -208,7 +208,7 @@ fn main_page(
     if crate::config::sandbox().is_some_and(|sandbox| !sandbox.host_etc) {
         names.set_sensitive(false);
         names.set_subtitle(&gettext(
-            "The system's lm-sensors configuration is not available in Flatpak",
+            "The system’s lm-sensors configuration is not available in Flatpak",
         ));
     }
     group.add(&names);
@@ -238,14 +238,14 @@ fn custom_names_row(file: &Path) -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .use_markup(false)
         .title(gettext("Custom names"))
-        .subtitle(gettext("Changes apply after a restart"))
+        .subtitle(gettext("Changes take effect after you restart Baseboard"))
         .tooltip_text(home_relative(file))
         .build();
     let (tooltip, target) = if file.exists() {
-        (gettext("Open the file"), file.to_owned())
+        (gettext("Open File"), file.to_owned())
     } else {
         (
-            gettext("Open the folder"),
+            gettext("Open Folder"),
             file.parent().map(Path::to_owned).unwrap_or_default(),
         )
     };
@@ -309,9 +309,8 @@ fn readings_list(setup: &DialogSetup) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::builder()
         .name("readings")
         .description(gettext(
-            "Readings that are turned off are not shown on any page, for \
-             example headers without a fan. The numbered temperature sensors \
-             of disks are off until turned on.",
+            "Readings you turn off are not shown on any page. This is useful for headers without \
+             a fan, for example. The numbered temperature sensors of disks are off by default.",
         ))
         .build();
     if setup.groups.is_empty() {

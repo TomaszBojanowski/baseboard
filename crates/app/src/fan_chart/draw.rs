@@ -325,7 +325,7 @@ pub(super) fn draw_zone_texts(
             // Translators: the emergency temperature of the source on a
             // fan curve that must reach full duty by then; e.g.
             // "Emergency threshold 95 °C: 100 % from there".
-            gettext("Emergency threshold {temperature}: {duty} from there")
+            gettext("Emergency threshold {temperature}: {duty} from here on")
                 .replace("{temperature}", &temperature)
                 .replace("{duty}", &units::percent(100))
         } else {

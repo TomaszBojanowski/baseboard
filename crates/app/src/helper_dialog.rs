@@ -26,8 +26,9 @@ pub fn dialog() -> adw::Dialog {
         .margin_end(18)
         .build();
     content.append(&text(&gettext(
-        "The helper is a small system service that changes fan speeds for Baseboard. It asks for \
-         your password, and puts the fans back to Automatic BIOS when it stops.",
+        "The helper is a small system service that changes fan speeds for Baseboard. You are \
+         asked for your password when you set a fan speed, but not again for the next few \
+         minutes. The fans return to Automatic BIOS when the helper stops.",
     )));
     content.append(
         &gtk::Label::builder()
@@ -38,16 +39,21 @@ pub fn dialog() -> adw::Dialog {
             .build(),
     );
     content.append(&command_block(INSTALL));
-    content.append(&text(&gettext("Baseboard notices the helper by itself.")));
+    content.append(&text(&gettext(
+        "Baseboard detects the helper automatically.",
+    )));
 
     let sections = adw::PreferencesGroup::builder().margin_top(6).build();
-    let remove = section(&gettext("Remove it completely"), REMOVE);
+    let remove = section(&gettext("Remove the helper completely"), REMOVE);
     remove.add_row(&text_row(&gettext(
         "The fans go back to Automatic BIOS first.",
     )));
     remove.add_row(&text_row(&left_behind()));
     sections.add(&remove);
-    sections.add(&section(&gettext("Installed from source"), REMOVE_SOURCE));
+    sections.add(&section(
+        &gettext("Remove a helper installed from source"),
+        REMOVE_SOURCE,
+    ));
     content.append(&sections);
 
     let scrolled = gtk::ScrolledWindow::builder()
@@ -71,8 +77,8 @@ pub fn dialog() -> adw::Dialog {
 /// What stays in the system after the commands of the removal.
 pub fn left_behind() -> String {
     gettext(
-        "Only its entries in the system log, the repository's signing key and any board profile \
-         you added in /etc are left behind.",
+        "Only the helper’s entries in the system log, the repository’s signing key and any board \
+         profile you added in /etc are left behind.",
     )
 }
 

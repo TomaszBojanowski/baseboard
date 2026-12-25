@@ -210,7 +210,7 @@ mod tests {
 
     fn view(look: Look, sensitive: Option<bool>) -> View {
         let button = sensitive.map(|sensitive| Button {
-            label: "Clear".into(),
+            label: "Clear Lock".into(),
             action: "win.clear-emergency",
             target: None,
             sensitive,

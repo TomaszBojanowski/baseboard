@@ -80,10 +80,10 @@ pub(super) fn view(bar: &Bar, names: &Names) -> View {
         Bar::NotResumed { key, duty } => View {
             // Translators: {fan} is the name of a fan, e.g. "System fan 2".
             title: gettext("{fan} is in Automatic BIOS").replace("{fan}", &(names.fan)(key)),
-            text: gettext("After sleep, Baseboard could not restore its manual speed."),
+            text: gettext("Baseboard could not restore the fan’s manual speed after sleep."),
             button: Some(Button {
                 // Translators: a button; sets the last speed of a fan again.
-                label: gettext("Set Again"),
+                label: gettext("Set Speed Again"),
                 action: "win.set-fan-manual",
                 target: Some((key.as_str(), *duty).to_variant()),
                 sensitive: true,
@@ -115,8 +115,8 @@ pub(super) fn view(bar: &Bar, names: &Names) -> View {
         },
         Bar::Permission => View {
             icon: "system-lock-screen-symbolic",
-            title: gettext("Baseboard may not reach the system helper"),
-            text: gettext("This permission was removed. This command restores it:"),
+            title: gettext("Baseboard does not have permission to use the system helper"),
+            text: gettext("The permission was removed. To restore it, run:"),
             command: true,
             ..warning
         },
@@ -136,18 +136,18 @@ pub(super) fn read_only() -> String {
 }
 
 pub(super) fn revision() -> String {
-    gettext("The PCB revision of this board was not checked.")
+    gettext("The PCB revision of this board is not verified.")
 }
 
 fn locked_view(locked: &Locked, names: &Names) -> View {
     let reached = reached(locked, names);
     let automatic = gettext("The fans are in Automatic BIOS.");
     // Translators: {duty} is "100 %".
-    let full_speed = gettext("Fans you set manually run at {duty} until you clear this.")
+    let full_speed = gettext("Fans in manual mode run at {duty} until you clear the lock.")
         .replace("{duty}", &units::percent(100));
     let (title, hot) = match &locked.fans {
         LockedFans::FullSpeed => (
-            gettext("Manual fans run at full speed"),
+            gettext("Fans in manual mode run at full speed"),
             format!("{reached} {full_speed}"),
         ),
         LockedFans::Automatic(sure) => (
@@ -162,7 +162,7 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
             let keeps = gettext("While it is too hot, Baseboard keeps this fan in Automatic BIOS.");
             (
                 // Translators: {fan} is the name of a fan.
-                gettext("Another program changes {fan}").replace("{fan}", &(names.fan)(key)),
+                gettext("Another program keeps changing {fan}").replace("{fan}", &(names.fan)(key)),
                 format!("{reached} {keeps}"),
             )
         }
@@ -179,9 +179,9 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
         Clear::Unreadable => (
             hot,
             gettext(
-                "The temperature cannot be read, so this cannot be cleared. You can clear it \
-                 when the reading comes back and the processor has cooled down. Restarting the \
-                 computer also removes it.",
+                "The lock cannot be cleared because a temperature cannot be read. You can clear \
+                 it when all readings are back and every temperature is low enough. Restarting \
+                 the computer also clears it.",
             ),
             false,
         ),
@@ -189,9 +189,9 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
             let cooled = cooled(locked, names, now);
             let then = match locked.fans {
                 LockedFans::FullSpeed => {
-                    gettext("After you clear this, they go back to Automatic BIOS.")
+                    gettext("When you clear the lock, the fans go back to Automatic BIOS.")
                 }
-                _ => gettext("Clear this to set the fans manually again."),
+                _ => gettext("Clear the lock to set fan speeds manually again."),
             };
             (format!("{cooled} {then}"), String::new(), true)
         }
@@ -203,7 +203,7 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
         button: Some(Button {
             // Translators: a button; ends the lock after a temperature was
             // too high.
-            label: gettext("Clear"),
+            label: gettext("Clear Lock"),
             action: "win.clear-emergency",
             target: None,
             sensitive: clears,
@@ -233,7 +233,7 @@ fn cooled(locked: &Locked, names: &Names, now: f64) -> String {
         Some(Temp::Named(name)) => {
             gettext("{sensor} cooled down to {temperature}.").replace("{sensor}", &name)
         }
-        None => gettext("It cooled down to {temperature}."),
+        None => gettext("The temperature has dropped to {temperature}."),
     }
     .replace("{temperature}", &units::degrees(now.ceil()))
 }
@@ -296,9 +296,9 @@ mod tests {
         let cases = [
             (
                 locked(LockedFans::FullSpeed, HOT),
-                "Manual fans run at full speed",
-                "The processor reached 95 °C. Fans you set manually run at 100 % until you \
-                 clear this.",
+                "Fans in manual mode run at full speed",
+                "The processor reached 95 °C. Fans in manual mode run at 100 % until you \
+                 clear the lock.",
                 "Can be cleared below 85 °C, now 91 °C.",
                 false,
             ),
@@ -318,7 +318,7 @@ mod tests {
             ),
             (
                 locked(LockedFans::Taken("sys4".into()), HOT),
-                "Another program changes System fan 4",
+                "Another program keeps changing System fan 4",
                 "The processor reached 95 °C. While it is too hot, Baseboard keeps this fan in \
                  Automatic BIOS.",
                 "Can be cleared below 85 °C, now 91 °C.",
@@ -326,16 +326,17 @@ mod tests {
             ),
             (
                 locked(LockedFans::FullSpeed, COOL),
-                "Manual fans run at full speed",
-                "The processor cooled down to 82 °C. After you clear this, they go back to \
-                 Automatic BIOS.",
+                "Fans in manual mode run at full speed",
+                "The processor cooled down to 82 °C. When you clear the lock, the fans go \
+                 back to Automatic BIOS.",
                 "",
                 true,
             ),
             (
                 locked(LockedFans::Automatic(true), COOL),
                 "Manual mode is locked",
-                "The processor cooled down to 82 °C. Clear this to set the fans manually again.",
+                "The processor cooled down to 82 °C. Clear the lock to set fan speeds manually \
+                 again.",
                 "",
                 true,
             ),
@@ -343,9 +344,9 @@ mod tests {
                 locked(LockedFans::Automatic(true), Clear::Unreadable),
                 "Manual mode is locked",
                 "The processor reached 95 °C. The fans are in Automatic BIOS.",
-                "The temperature cannot be read, so this cannot be cleared. You can clear it \
-                 when the reading comes back and the processor has cooled down. Restarting the \
-                 computer also removes it.",
+                "The lock cannot be cleared because a temperature cannot be read. You can clear \
+                 it when all readings are back and every temperature is low enough. Restarting \
+                 the computer also clears it.",
                 false,
             ),
         ];
@@ -374,7 +375,7 @@ mod tests {
         assert!(bar(vrm, HOT).starts_with("Sensor vrm reached 90 °C. "));
         assert!(bar(vrm, COOL).starts_with("Sensor vrm cooled down to 82 °C. "));
         assert!(bar(None, HOT).starts_with("A temperature was too high. "));
-        assert!(bar(None, COOL).starts_with("It cooled down to 82 °C. "));
+        assert!(bar(None, COOL).starts_with("The temperature has dropped to 82 °C. "));
     }
 
     /// The other bars (A3.6, A4.1–A4.3, A4.6, A4.8, A4.10).
@@ -415,7 +416,7 @@ mod tests {
             line(&not_resumed),
             is(
                 "System fan 4 is in Automatic BIOS",
-                "After sleep, Baseboard could not restore its manual speed."
+                "Baseboard could not restore the fan’s manual speed after sleep."
             )
         );
         let button = of(&not_resumed).button.unwrap();
@@ -425,7 +426,7 @@ mod tests {
             line(&Bar::Revision),
             is(
                 "Read only",
-                "The PCB revision of this board was not checked."
+                "The PCB revision of this board is not verified."
             )
         );
         let actions = [

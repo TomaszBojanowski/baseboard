@@ -75,7 +75,7 @@ impl View {
 
 /// On the page of a fan, and in the list for a header without a page.
 pub(super) fn not_controlled() -> String {
-    gettext("The driver does not control this header.")
+    gettext("The driver cannot control this header.")
 }
 
 /// Why a fan cannot be changed, in a sentence (A3.3, A3.6, A3.7).
@@ -84,10 +84,10 @@ fn why_not(reason: ReadOnly, role: FanRole) -> String {
         (ReadOnly::Revision, _) => revision(),
         (ReadOnly::Driver | ReadOnly::Profile, _) => not_controlled(),
         (ReadOnly::Untested, FanRole::Cpu) => {
-            gettext("Changing this fan has not been checked on this board.")
+            gettext("Controlling this fan has not been tested on this board.")
         }
         (ReadOnly::Untested, FanRole::Pump | FanRole::Sys | FanRole::Aux) => {
-            gettext("Changing this header has not been checked on this board.")
+            gettext("Controlling this header has not been tested on this board.")
         }
     }
 }
@@ -95,10 +95,13 @@ fn why_not(reason: ReadOnly, role: FanRole) -> String {
 /// What the mode does, in a sentence.
 fn sentence(view: &View) -> String {
     match (view.mode, view.curve) {
-        (Some(Mode::Manual), _) => gettext("The fan keeps one speed whatever the temperature."),
-        (Some(Mode::Auto), true) => gettext("The board sets the speed from its own curve."),
+        (Some(Mode::Manual), _) => gettext(
+            "The fan runs at a fixed speed, whatever the \
+                                            temperature.",
+        ),
+        (Some(Mode::Auto), true) => gettext("The board sets the speed using its own curve."),
         (Some(Mode::Auto), false) => {
-            gettext("The board sets the speed. This driver does not show its curve.")
+            gettext("The board sets the speed. The driver does not report its curve.")
         }
         (None, _) => mode_text(None),
     }
@@ -134,13 +137,13 @@ fn notice(view: &View) -> Option<NoticeView> {
                 sensitive: !view.busy && !view.pending,
             }),
             ..warning(
-                gettext("The board's controller did not accept the setting"),
+                gettext("The board’s controller did not accept the setting"),
                 automatic(),
             )
         },
         FanNotice::OtherProgram => {
             let stopped =
-                gettext("Baseboard stopped controlling it and does not overwrite the change.");
+                gettext("Baseboard stopped controlling it and will not overwrite the change.");
             let text = if view.locked {
                 stopped
             } else {
@@ -154,8 +157,8 @@ fn notice(view: &View) -> Option<NoticeView> {
         FanNotice::Stopped(lost) => {
             let why = match lost {
                 Lost::SpeedError => gettext("The speed of a fan could not be read."),
-                Lost::Stall => gettext("A fan that has to turn stood still."),
-                _ => gettext("The fan driver was loaded again."),
+                Lost::Stall => gettext("A fan that must keep spinning has stopped."),
+                _ => gettext("The fan driver was reloaded."),
             };
             let text = format!("{why} {}", automatic());
             warning(
@@ -472,16 +475,16 @@ mod tests {
         };
         assert_eq!(
             said(Some(Mode::Auto), true),
-            "The board sets the speed from its own curve."
+            "The board sets the speed using its own curve."
         );
         assert_eq!(
             said(Some(Mode::Auto), false),
-            "The board sets the speed. This driver does not show its curve."
+            "The board sets the speed. The driver does not report its curve."
         );
         for curve in [true, false] {
             assert_eq!(
                 said(Some(Mode::Manual), curve),
-                "The fan keeps one speed whatever the temperature."
+                "The fan runs at a fixed speed, whatever the temperature."
             );
         }
         assert_eq!(said(None, true), "The mode could not be read");
@@ -494,22 +497,22 @@ mod tests {
             (
                 ReadOnly::Untested,
                 FanRole::Cpu,
-                "Changing this fan has not been checked on this board.",
+                "Controlling this fan has not been tested on this board.",
             ),
             (
                 ReadOnly::Untested,
                 FanRole::Pump,
-                "Changing this header has not been checked on this board.",
+                "Controlling this header has not been tested on this board.",
             ),
             (
                 ReadOnly::Driver,
                 FanRole::Aux,
-                "The driver does not control this header.",
+                "The driver cannot control this header.",
             ),
             (
                 ReadOnly::Revision,
                 FanRole::Sys,
-                "The PCB revision of this board was not checked.",
+                "The PCB revision of this board is not verified.",
             ),
         ];
         for (reason, role, text) in cases {
@@ -532,7 +535,7 @@ mod tests {
         assert_eq!(rejected.look, Look::Error);
         assert_eq!(
             rejected.title,
-            "The board's controller did not accept the setting"
+            "The board’s controller did not accept the setting"
         );
         assert_eq!(rejected.text, "The fan is back in Automatic BIOS.");
         let button = rejected.button.unwrap();
@@ -543,7 +546,7 @@ mod tests {
         assert!(other.button.is_none());
         assert_eq!(
             other.text,
-            "Baseboard stopped controlling it and does not overwrite the change. Choose a mode \
+            "Baseboard stopped controlling it and will not overwrite the change. Choose a mode \
              to control it again."
         );
         let locked = notice(&View {
@@ -554,7 +557,7 @@ mod tests {
         });
         assert_eq!(
             locked.unwrap().text,
-            "Baseboard stopped controlling it and does not overwrite the change."
+            "Baseboard stopped controlling it and will not overwrite the change."
         );
         let stopped = said(FanNotice::Stopped(Lost::SpeedError), Mode::Auto);
         assert_eq!(
@@ -562,7 +565,7 @@ mod tests {
             "The speed of a fan could not be read. The fan is back in Automatic BIOS."
         );
         let stopped = said(FanNotice::Stopped(Lost::Stall), Mode::Manual);
-        assert_eq!(stopped.text, "A fan that has to turn stood still.");
+        assert_eq!(stopped.text, "A fan that must keep spinning has stopped.");
         assert_eq!(notice(&view(SET, Some(Mode::Auto))), None);
     }
 

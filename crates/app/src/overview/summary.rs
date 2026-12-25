@@ -957,7 +957,7 @@ mod tests {
         assert_eq!(status.title, "Processor is very hot: 93\u{a0}°C");
         assert_eq!(
             status.text,
-            "At 95\u{a0}°C it slows down to avoid overheating. The fans run at full speed.\nAnd \
+            "At 95\u{a0}°C it slows down to avoid overheating. The CPU fan runs at full speed.\nAnd \
              1 more problem"
         );
         assert_eq!(
@@ -989,7 +989,7 @@ mod tests {
         assert_eq!(stopped.opens, Some(("win.show-fans", None)));
         assert_eq!(
             status_text(&State::NoProfile, &summary, &numbers).title,
-            "Readings work"
+            "Sensor readings available"
         );
         let fine = status_text(&State::Fine, &summary, &numbers);
         assert_eq!(fine.title, "Everything is fine");

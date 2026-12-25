@@ -594,7 +594,7 @@ impl Tour {
         let cpu = name(FanRole::Cpu, 1);
         let (sys1, sys2) = (name(FanRole::Sys, 1), name(FanRole::Sys, 2));
         self.open(Page::Fans, |found| !found.is_empty()).await;
-        let footer = gettext("Open a system fan to set its speed.");
+        let footer = gettext("Select a system fan to set its speed.");
         let says_open = move |tour: &Tour| {
             let labels = tour.mapped::<gtk::Label>();
             labels.iter().any(|label| simple(&label.label()) == footer)
@@ -604,7 +604,7 @@ impl Tour {
             says_open.clone(),
         )
         .await;
-        let not_controlled = gettext("The driver does not control this header.");
+        let not_controlled = gettext("The driver cannot control this header.");
         self.shows(
             "the list says why the extra fan cannot be set",
             move |tour| {
@@ -619,7 +619,7 @@ impl Tour {
         self.whole_texts("the Fans page with a helper").await;
 
         self.open_fan(&cpu).await;
-        let why = gettext("Changing this fan has not been checked on this board.");
+        let why = gettext("Controlling this fan has not been tested on this board.");
         self.shows(
             "the processor's fan is read only, and its page says why",
             move |tour| tour.says(&why) && tour.mapped::<adw::ToggleGroup>().is_empty(),
@@ -629,7 +629,7 @@ impl Tour {
 
         let sys4 = name(FanRole::Sys, 4);
         self.open_fan(&sys4).await;
-        let unchecked = gettext("Changing this header has not been checked on this board.");
+        let unchecked = gettext("Controlling this header has not been tested on this board.");
         self.shows("the last system fan can be set", move |tour| {
             let switches = tour.mapped::<adw::ToggleGroup>();
             !tour.says(&unchecked) && switches.first().is_some_and(|switch| switch.is_sensitive())
@@ -678,7 +678,7 @@ impl Tour {
         self.move_slider(100.0).await;
         self.until("full speed", |tour| tour.speed_is("100")).await;
         self.open(Page::Fans, |found| !found.is_empty()).await;
-        let hot = gettext("Manual fans run at full speed");
+        let hot = gettext("Fans in manual mode run at full speed");
         let says_hot = move |tour: &Tour| tour.says(&hot);
         self.until("an emergency is said", says_hot.clone()).await;
         let full_speed = pgettext("fan state", "Full speed");
@@ -701,7 +701,7 @@ impl Tour {
         for (width, height) in [(1200, 800), (370, 720), (width, height)] {
             self.window.set_default_size(width, height);
             self.until("the button of the bar has its place", move |tour| {
-                let button = tour.button(&gettext("Clear"));
+                let button = tour.button(&gettext("Clear Lock"));
                 let under_the_text = |b: gtk::Button| b.halign() == gtk::Align::Start;
                 button.map(under_the_text) == Some(width < 600)
             })
@@ -734,7 +734,7 @@ impl Tour {
         self.whole_texts(&format!("{sys1}, an emergency")).await;
         self.clear_waits(sys1).await;
         let stopped =
-            gettext("Baseboard stopped controlling it and does not overwrite the change.");
+            gettext("Baseboard stopped controlling it and will not overwrite the change.");
         let choose = format!(
             "{stopped} {}",
             gettext("Choose a mode to control it again.")
@@ -751,11 +751,11 @@ impl Tour {
         let asked = WidgetExt::activate_action(&self.window, "win.ask-helper", None);
         self.check(asked.is_ok(), "the helper is asked again");
         self.until("the emergency can be cleared", |tour| {
-            let button = tour.button(&gettext("Clear"));
+            let button = tour.button(&gettext("Clear Lock"));
             button.is_some_and(|button| button.is_sensitive())
         })
         .await;
-        self.press(&gettext("Clear")).await;
+        self.press(&gettext("Clear Lock")).await;
         self.until(
             "the emergency is cleared on the page of a fan",
             move |tour| !says_hot(tour) && tour.mode_is("auto"),
@@ -772,11 +772,11 @@ impl Tour {
             .await;
     }
 
-    /// "Clear" is there, and cannot be clicked while it is too hot.
+    /// "Clear Lock" is there, and cannot be clicked while it is too hot.
     async fn clear_waits(&self, place: &str) {
-        let what = format!("\"Clear\" cannot be clicked while it is too hot, {place}");
+        let what = format!("\"Clear Lock\" cannot be clicked while it is too hot, {place}");
         self.until(&what, |tour| {
-            let button = tour.button(&gettext("Clear"));
+            let button = tour.button(&gettext("Clear Lock"));
             button.is_some_and(|button| !button.is_sensitive())
         })
         .await;
@@ -832,7 +832,7 @@ impl Tour {
     /// permission, a controller that refuses, and another program.
     async fn control_sys1(&self, sys1: &str) {
         self.open_fan(sys1).await;
-        let automatic = gettext("The board sets the speed from its own curve.");
+        let automatic = gettext("The board sets the speed using its own curve.");
         self.shows(
             "a system fan has a switch, in automatic mode",
             move |tour| tour.mode_is("auto") && tour.says(&automatic),
@@ -840,7 +840,7 @@ impl Tour {
         .await;
         self.whole_texts(sys1).await;
         self.choose_mode("manual").await;
-        let keeps = gettext("The fan keeps one speed whatever the temperature.");
+        let keeps = gettext("The fan runs at a fixed speed, whatever the temperature.");
         let manual = move |tour: &Tour| tour.mode_is("manual") && tour.says(&keeps);
         self.until("the switch sets manual mode", manual).await;
         self.move_slider(45.0).await;
@@ -850,7 +850,7 @@ impl Tour {
             tour.mapped::<adw::Banner>().iter().any(|b| b.is_revealed())
         })
         .await;
-        let folded = gettext("Curve in the board's controller");
+        let folded = gettext("Curve in the board’s controller");
         self.shows("the curve is folded in manual mode", move |tour| {
             tour.says(&folded)
         })
@@ -858,7 +858,7 @@ impl Tour {
         self.whole_texts(&format!("{sys1}, manual")).await;
 
         self.move_slider(98.0).await;
-        let refused = gettext("Not changed: permission was not given");
+        let refused = gettext("Not changed: permission denied");
         self.until("no permission is said", move |tour| tour.says(&refused))
             .await;
         self.until("the slider goes back without a permission", |tour| {
@@ -868,7 +868,7 @@ impl Tour {
         .await;
 
         self.move_slider(99.0).await;
-        let rejected = gettext("The board's controller did not accept the setting");
+        let rejected = gettext("The board’s controller did not accept the setting");
         let said = {
             let rejected = rejected.clone();
             move |tour: &Tour| tour.says(&rejected)

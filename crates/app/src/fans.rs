@@ -172,14 +172,14 @@ fn link_icon_place(label: &gtk::Label) -> Option<gdk::Rectangle> {
 /// The footer of the list, when some system fan can be set (D94) and manual
 /// mode is not locked (D159).
 fn footer_text() -> String {
-    keep_last_words(&gettext("Open a system fan to set its speed."), 3)
+    keep_last_words(&gettext("Select a system fan to set its speed."), 3)
 }
 
 /// That changes stay, and how to take them back (D4).
 fn changes_banner() -> adw::Banner {
     adw::Banner::builder()
         .title(gettext(
-            "Changes stay after you close Baseboard, until the computer restarts.",
+            "Changes stay in effect after you close Baseboard, until the computer restarts",
         ))
         // Translators: a button; gives every fan back to the board.
         .button_label(gettext("Restore Automatic BIOS"))
@@ -211,7 +211,7 @@ fn legend_items() -> [(Mark, String); 4] {
     [
         // Translators: in the legend of the fan charts, the hatched zone
         // below the lowest duty cycle of a header.
-        (Mark::BelowMinimum, gettext("below the header's minimum")),
+        (Mark::BelowMinimum, gettext("below the header’s minimum")),
         // Translators: in the legend of the fan charts, the red dashed line.
         (Mark::Threshold, gettext("emergency threshold")),
         // Translators: in the legend of the fan charts, the green dot.
@@ -879,7 +879,7 @@ impl FansPage {
         };
         if let Some(chip) = &sample.status.missing_chip {
             // Translators: {} is the name of the board's chip, e.g. nct6687.
-            let reason = gettext("The board's {} chip was not found").replace("{}", chip);
+            let reason = gettext("The board’s {} chip was not found").replace("{}", chip);
             self.show_status(&unavailable, Some(&reason), true);
             return;
         }
@@ -1119,7 +1119,7 @@ mod tests {
         assert_eq!(keep_last_words("one", 3), "one");
         assert_eq!(
             footer_text(),
-            "Open a system fan to set\u{a0}its\u{a0}speed."
+            "Select a system fan to set\u{a0}its\u{a0}speed."
         );
     }
 

@@ -169,9 +169,9 @@ impl FanLine {
         if let Some(target) = self.target.filter(|_| self.duty.is_some()) {
             parts.push(
                 // Translators: read by screen readers for a fan, after its
-                // duty cycle, e.g. "the controller changes it gradually to
+                // duty cycle, e.g. "the controller is gradually changing it to
                 // 100 %".
-                gettext("the controller changes it gradually to {duty}")
+                gettext("the controller is gradually changing it to {duty}")
                     .replace("{duty}", &percent(duty_to_percent(target))),
             );
         }
@@ -184,10 +184,10 @@ impl FanLine {
         // The sentences of the page "Curve Details", without a full stop in
         // the middle of the list (B3).
         if !self.verified {
-            parts.push(gettext("This header was not checked on this board"));
+            parts.push(gettext("This header has not been checked on this board"));
         }
         if self.maybe_empty {
-            parts.push(gettext("Not spinning since the app started"));
+            parts.push(gettext("Has not spun since the app started"));
             parts.push(gettext("The header may be empty."));
         }
         if self.curve_unreadable {
@@ -777,7 +777,7 @@ mod tests {
             not_controlled: true,
             ..aux
         };
-        let why = "The driver does not control this header.";
+        let why = "The driver cannot control this header.";
         assert_eq!(aux.subtitles(false, &numbers), [why]);
         assert_eq!(
             aux.subtitles(true, &numbers),
@@ -793,14 +793,14 @@ mod tests {
         let numbers = Numbers::new(".");
         assert_eq!(
             cpu().description(&numbers),
-            "CPU_FAN1, 1520\u{a0}rpm, duty 78\u{a0}%, the controller changes it gradually \
+            "CPU_FAN1, 1520\u{a0}rpm, duty 78\u{a0}%, the controller is gradually changing it \
              to 100\u{a0}%, mode: Automatic BIOS, minimum 30\u{a0}%"
         );
         let pump = pump().description(&numbers);
         assert_eq!(
             pump,
             "PUMP_SYS1, 0\u{a0}rpm, duty 100\u{a0}%, mode: Automatic BIOS, minimum 50\u{a0}%, \
-             This header was not checked on this board, Not spinning since the app started, \
+             This header has not been checked on this board, Has not spun since the app started, \
              The header may be empty."
         );
         assert!(!pump.contains(".,"));

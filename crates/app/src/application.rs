@@ -122,11 +122,11 @@ fn hardware_sources() -> [String; 4] {
     [
         format!(
             "{} https://docs.kernel.org/hwmon/nct6683.html",
-            gettext("The nct6683 driver of Linux and its documentation")
+            gettext("The Linux nct6683 driver and its documentation")
         ),
         format!(
             "{} https://docs.kernel.org/hwmon/sysfs-interface.html",
-            gettext("The hwmon sysfs interface of Linux")
+            gettext("The Linux hwmon sysfs interface")
         ),
         "lm-sensors https://github.com/lm-sensors/lm-sensors".to_owned(),
         format!(
@@ -154,7 +154,7 @@ fn show_about(app: &adw::Application) {
     let sources = hardware_sources();
     let sources: Vec<&str> = sources.iter().map(String::as_str).collect();
     dialog.add_acknowledgement_section(
-        Some(&gettext("Hardware descriptions from public sources")),
+        Some(&gettext("Hardware Descriptions From Public Sources")),
         &sources,
     );
     dialog.present(app.active_window().as_ref());

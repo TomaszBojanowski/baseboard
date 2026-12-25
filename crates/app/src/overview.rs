@@ -83,7 +83,7 @@ impl RowWidgets {
             .build();
         // Translators: the tooltip of the gray range next to a reading on
         // the page "All Sensors".
-        let tooltip = gettext("Lowest and highest value since the app started");
+        let tooltip = gettext("Lowest and Highest Value Since the App Started");
         range.set_tooltip_text(Some(&tooltip));
         let value = gtk::Inscription::builder()
             .min_chars(8)
@@ -582,8 +582,8 @@ impl OverviewPage {
                 (
                     gettext("No sensor readings"),
                     Some(gettext(
-                        "This computer reports no hardware sensors (hwmon), \
-                         for example in a virtual machine.",
+                        "This computer reports no hardware sensors (hwmon). This can happen in a \
+                         virtual machine, for example.",
                     )),
                 )
             };

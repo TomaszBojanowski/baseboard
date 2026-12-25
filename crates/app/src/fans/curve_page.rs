@@ -70,8 +70,8 @@ impl Curve {
             .use_markup(false)
             // Translators: on the page of a fan in manual mode; unfolds the
             // chart of the curve.
-            .title(gettext("Curve in the board's controller"))
-            // Translators: under "Curve in the board's controller".
+            .title(gettext("Curve in the board’s controller"))
+            // Translators: under "Curve in the board’s controller".
             .subtitle(gettext("Not used in manual mode"))
             .expanded(true)
             .build();
@@ -304,7 +304,7 @@ fn chart_legend() -> adw::WrapBox {
     }
     // Translators: read by screen readers for the legend under the large
     // chart of a fan curve.
-    let name = gettext("Legend of the chart");
+    let name = gettext("Chart legend");
     legend
         .upcast_ref::<gtk::Widget>()
         .update_property(&[gtk::accessible::Property::Label(&name)]);
@@ -352,10 +352,8 @@ fn header_group() -> (gtk::ListBox, gtk::Box, HeaderRows) {
     let manual = info_row(
         "help-about-symbolic",
         // Translators: on the curve page of a fan in manual mode.
-        &gettext("In manual mode the curve does not run"),
-        &gettext(
-            "The fan holds a fixed duty cycle, and the curve stays in the board's controller.",
-        ),
+        &gettext("The curve is not used in manual mode"),
+        &gettext("The fan runs at a fixed duty cycle. The curve stays in the board’s controller."),
     );
     let (minimum_row, minimum) = value_row(
         // Translators: on the curve page, the lowest duty cycle of a
@@ -367,14 +365,14 @@ fn header_group() -> (gtk::ListBox, gtk::Box, HeaderRows) {
         "help-about-symbolic",
         // Translators: on the curve page of a fan header whose channel
         // nobody has checked on this board.
-        &gettext("This header was not checked on this board"),
-        &gettext("Nobody has confirmed yet that this reading belongs to this header."),
+        &gettext("This header has not been checked on this board"),
+        &gettext("It has not been confirmed that this reading comes from this header."),
     );
     let empty = info_row(
         "help-about-symbolic",
         // Translators: on the curve page of a fan that has not spun
         // since Baseboard started.
-        &gettext("Not spinning since the app started"),
+        &gettext("Has not spun since the app started"),
         &gettext("The header may be empty."),
     );
     for row in [
@@ -403,10 +401,10 @@ fn header_group() -> (gtk::ListBox, gtk::Box, HeaderRows) {
 /// The temperature the curve follows, which cannot be changed: the group
 /// and its row.
 fn source_group() -> (adw::PreferencesGroup, adw::ActionRow) {
-    let source_group = group(&gettext("Temperature source"));
-    // Translators: under "Temperature source" on the curve page; "it"
+    let source_group = group(&gettext("Temperature Source"));
+    // Translators: under "Temperature Source" on the curve page; "it"
     // is the temperature.
-    let computes = gettext("The controller computes the duty cycle from it.");
+    let computes = gettext("The controller sets the duty cycle based on this temperature.");
     source_group.set_description(Some(&computes));
     let row = adw::ActionRow::builder().use_markup(false).build();
     let thermometer = gtk::Image::from_icon_name("baseboard-temperature-symbolic");
@@ -428,16 +426,16 @@ fn source_group() -> (adw::PreferencesGroup, adw::ActionRow) {
 }
 
 fn how_group() -> adw::PreferencesGroup {
-    let how = group(&gettext("How the curve works"));
+    let how = group(&gettext("How the Curve Works"));
     how.add(&info_row(
         "baseboard-curve-symbolic",
         &gettext("The duty cycle changes linearly between the points"),
-        &gettext("Below the first point and above the last one, their duty cycle applies."),
+        &gettext("Below the first point and above the last, the duty cycle stays constant."),
     ));
     how.add(&info_row(
         "baseboard-board-symbolic",
-        &gettext("The board's controller runs the curve"),
-        &gettext("Baseboard does not have to run for it."),
+        &gettext("The board’s controller runs the curve"),
+        &gettext("Baseboard does not need to be running."),
     ));
     how
 }
@@ -522,7 +520,7 @@ impl CurvePage {
             &points,
             &gettext("Points"),
             // Translators: under "Points" on the curve page.
-            Some(&gettext("Values read from the board's controller.")),
+            Some(&gettext("Values read from the board’s controller.")),
         );
         let points_body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)

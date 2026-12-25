@@ -553,7 +553,8 @@ impl BaseboardWindow {
                     self.tell(&gettext(
                         // Translators: a short message after an update of
                         // the system helper.
-                        "The system helper was restarted. Manual fans are back in Automatic BIOS.",
+                        "The system helper restarted. Fans that were in manual mode are back in \
+                         Automatic BIOS.",
                     ));
                 }
             }
@@ -587,7 +588,7 @@ impl BaseboardWindow {
             Err(Refused::NotAuthorized) => {
                 // Translators: a short message when no password was given
                 // for changing a fan.
-                self.tell(&gettext("Not changed: permission was not given"));
+                self.tell(&gettext("Not changed: permission denied"));
             }
             Err(Refused::Rejected | Refused::Outdated) => self.ask_helper(),
         }

@@ -68,7 +68,7 @@ pub fn hot_warning(part: &HotPart, fans: FansNow, numbers: &Numbers) -> (String,
                 // Translators: under "Processor is very hot" when the CPU
                 // fan runs at its full duty cycle; {limit} is the threshold
                 // of the board profile, e.g. "95 °C".
-                "At {limit} it slows down to avoid overheating. The fans run at full speed.",
+                "At {limit} it slows down to avoid overheating. The CPU fan runs at full speed.",
             ),
             FansNow::SpeedingUp => gettext(
                 // Translators: under "Processor is very hot" while the duty
@@ -118,7 +118,7 @@ pub fn everything_fine() -> String {
 pub fn readings_work() -> String {
     // Translators: the status sentence on top of the Overview and the
     // System page on a board without a profile.
-    gettext("Readings work")
+    gettext("Sensor readings available")
 }
 
 /// Under the most important problem: how many more there are.

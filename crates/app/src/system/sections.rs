@@ -203,7 +203,7 @@ pub fn views(
     }
     diagnostics.push(sensors_and_fans(detection, info, extras));
     diagnostics.push(section(
-        gettext("Board profile"),
+        gettext("Board Profile"),
         None,
         vec![profile_line(detection)],
     ));
@@ -270,7 +270,7 @@ fn summary(dmi: &Dmi, profile: Option<&Profile>, info: &SystemInfo) -> Vec<Secti
         .map(|disk| {
             let mut size = glib::format_size(disk.size_bytes).to_string();
             if disk.removable {
-                size = format!("{size} · {}", gettext("removable medium"));
+                size = format!("{size} · {}", gettext("removable"));
             }
             Line::value(
                 disk.model.clone().unwrap_or_else(|| disk.name.clone()),
@@ -300,7 +300,7 @@ fn summary(dmi: &Dmi, profile: Option<&Profile>, info: &SystemInfo) -> Vec<Secti
     vec![
         // Translators: the group of the board, processor, memory and
         // graphics on the System page.
-        section(gettext("This computer"), None, computer).at(Place::Left),
+        section(gettext("This Computer"), None, computer).at(Place::Left),
         section(gettext("Disks"), None, disks).at(Place::Right),
         // Translators: the group of the network cards on the System page.
         section(gettext("Network"), None, network).at(Place::Right),
@@ -384,9 +384,11 @@ pub fn health(
         (Some(_), Some(DriverLevel::ReadOnly)) => Health::Limited(read_only_fans()),
         // Without libsensors nothing reads its configuration (D163).
         _ if matches!(extras.source, Some(Choice::Sysfs { .. })) => {
-            Health::Fine(gettext("Sensors and driver are in order"))
+            Health::Fine(gettext("No problems with the sensors or driver"))
         }
-        _ => Health::Fine(gettext("Sensors, driver and configuration are in order")),
+        _ => Health::Fine(gettext(
+            "No problems with the sensors, driver or configuration",
+        )),
     }
 }
 
@@ -437,9 +439,9 @@ fn skipped_files(files: &[SkippedFile]) -> Section {
         })
         .collect();
     section(
-        gettext("Skipped files"),
+        gettext("Skipped Files"),
         Some(gettext(
-            "Baseboard left these files out because of errors and works without them.",
+            "Baseboard skipped these files because of errors and works without them.",
         )),
         lines,
     )
@@ -518,7 +520,7 @@ fn profile_line(detection: &Detection) -> Line {
             no_profile(),
             // Translators: {} is the board code, e.g. MS-7E56. Boards with
             // one code can differ in fan headers.
-            gettext("The profiles for {} are for models with other fan headers")
+            gettext("The profiles for {} are for models with different fan headers")
                 .replace("{}", &code_label(code)),
         )
         .status(Some(Status::Info)),
@@ -534,8 +536,8 @@ fn profile_line(detection: &Detection) -> Line {
 fn bios_version(bios: &Bios) -> Option<String> {
     bios.version.as_ref().map(|version| match bios_date(bios) {
         // Translators: the BIOS version and its date, e.g.
-        // "1.A68 of 7 September 2026".
-        Some(date) => gettext("{version} of {date}")
+        // "1.A68 (7 September 2026)".
+        Some(date) => gettext("{version} ({date})")
             .replace("{version}", version)
             .replace("{date}", &date),
         None => version.clone(),
@@ -579,7 +581,7 @@ fn bios_date(bios: &Bios) -> Option<String> {
 
 fn processor_and_system(info: &SystemInfo) -> Section {
     section(
-        gettext("Processor and system"),
+        gettext("Processor and System"),
         None,
         vec![
             Line::property(
@@ -654,7 +656,7 @@ fn speed_text(module: &MemoryModule) -> Option<String> {
 /// One group per graphics card, named like on the Overview page.
 fn graphics(cards: &[GraphicsCard]) -> Vec<Section> {
     if cards.is_empty() {
-        return vec![section(gettext("Graphics card"), None, Vec::new())];
+        return vec![section(gettext("Graphics Card"), None, Vec::new())];
     }
     cards
         .iter()
@@ -669,7 +671,7 @@ fn graphics(cards: &[GraphicsCard]) -> Vec<Section> {
                 card.pci_id.map(pci_text),
             ));
             section(
-                gettext("Graphics card"),
+                gettext("Graphics Card"),
                 card.name
                     .as_deref()
                     .map(|name| marketing_name(name).to_owned()),
@@ -702,7 +704,7 @@ fn disks(disks: &[Disk]) -> Section {
             }));
             parts.push(disk.name.clone());
             if disk.removable {
-                parts.push(gettext("removable medium"));
+                parts.push(gettext("removable"));
             }
             Line::item(
                 disk.model.clone().unwrap_or_else(|| disk.name.clone()),
@@ -729,7 +731,7 @@ fn network(cards: &[NetworkCard]) -> Section {
             Line::item(name, driver)
         })
         .collect();
-    section(gettext("Network cards"), None, lines)
+    section(gettext("Network Cards"), None, lines)
 }
 
 /// The EC driver and what it allows, how to check the driver when the
@@ -772,7 +774,7 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) ->
     // the driver is loaded and what it said (read only).
     let check = (chip.is_some() && !(driver.loaded && driver.device)).then(|| {
         Line::item(
-            gettext("Checking the driver"),
+            gettext("Commands to check the driver"),
             "lsmod | grep nct6683\njournalctl -k -g nct6683".to_owned(),
         )
         .monospace()
@@ -868,7 +870,7 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) ->
         Some(running) => Line::item(
             gettext("Other fan control programs are running"),
             // Translators: {} lists program names, e.g. "fancontrol".
-            gettext("{}: they may change the fan settings at the same time as Baseboard")
+            gettext("{}: may change fan settings at the same time as Baseboard")
                 .replace("{}", &running.join(", ")),
         )
         .status(Some(Status::Warning)),
@@ -888,7 +890,7 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) ->
     for line in &mut lines {
         line.status.get_or_insert(Status::Info);
     }
-    section(gettext("Sensors and fans"), None, lines)
+    section(gettext("Sensors and Fans"), None, lines)
 }
 
 /// A file of the host as the user knows it: in a Flatpak sandbox the host's
@@ -913,7 +915,7 @@ fn fan_control(detection: &Detection, level: Option<DriverLevel>, chip: Option<&
             match chip {
                 None => no_profile(),
                 // Translators: {} is the name of the board's chip, e.g. nct6687.
-                Some(chip) => gettext("The board's {} chip was not found").replace("{}", chip),
+                Some(chip) => gettext("The board’s {} chip was not found").replace("{}", chip),
             },
         )
         .status(warning),
@@ -964,7 +966,7 @@ fn system_helper(state: Option<&helper::State>) -> Line {
         ),
         helper::State::NoPermission => (
             // Translators: Baseboard may not call the system helper.
-            gettext("No permission to reach it"),
+            gettext("No permission to use it"),
             Status::Warning,
         ),
         helper::State::NoResponse(reason) => (
@@ -996,9 +998,13 @@ fn level_text(level: DriverLevel) -> Option<String> {
         DriverLevel::ReadOnly => None,
         DriverLevel::Manual => Some(gettext("Manual mode")),
         DriverLevel::ManualCurveView => Some(gettext("Manual mode and curve preview")),
-        DriverLevel::Curves => Some(gettext("Curves in the board's controller")),
+        DriverLevel::Curves => Some(gettext(
+            "Manual mode and curve preview; the driver also \
+                                             supports curve editing",
+        )),
         DriverLevel::CurvesSource => Some(gettext(
-            "Curves in the board's controller with a choice of temperature",
+            "Manual mode and curve preview; the driver also supports curve editing and a choice \
+             of temperature source",
         )),
     }
 }
@@ -1045,23 +1051,23 @@ mod tests {
             [
                 "Motherboard",
                 "BIOS",
-                "Processor and system",
+                "Processor and System",
                 "Memory",
-                "Graphics card",
+                "Graphics Card",
                 "Disks",
-                "Network cards",
-                "Sensors and fans",
-                "Board profile",
+                "Network Cards",
+                "Sensors and Fans",
+                "Board Profile",
             ]
         );
-        for title in ["Memory", "Graphics card", "Disks", "Network cards"] {
+        for title in ["Memory", "Graphics Card", "Disks", "Network Cards"] {
             assert_eq!(
                 section(&sections, title).lines,
                 [Line::no_data()],
                 "{title}"
             );
         }
-        for title in ["Motherboard", "BIOS", "Processor and system"] {
+        for title in ["Motherboard", "BIOS", "Processor and System"] {
             for line in &section(&sections, title).lines {
                 assert!(!line.value.is_empty(), "{title}: {}", line.title);
             }
@@ -1069,11 +1075,11 @@ mod tests {
         let board = section(&sections, "Motherboard");
         assert_eq!(board.lines[0].value, "No data");
         assert_eq!(
-            section(&sections, "Board profile").lines[0].title,
+            section(&sections, "Board Profile").lines[0].title,
             "No profile for this board"
         );
         // Without a profile the driver is information, not a warning.
-        let drivers = section(&sections, "Sensors and fans");
+        let drivers = section(&sections, "Sensors and Fans");
         assert_eq!(drivers.lines[0].status, Some(Status::Info));
         assert_eq!(titled(drivers, "lm-sensors configuration").value, "No data");
         // Before the Overview's first sample nothing is known of libsensors.
@@ -1083,7 +1089,7 @@ mod tests {
             drivers
                 .lines
                 .iter()
-                .all(|l| l.title != "Checking the driver")
+                .all(|l| l.title != "Commands to check the driver")
         );
     }
 
@@ -1117,13 +1123,13 @@ mod tests {
             };
             sections(&Dmi::default(), &supported, &info, Extras::default())
                 .into_iter()
-                .find(|s| s.title == "Sensors and fans")
+                .find(|s| s.title == "Sensors and Fans")
                 .unwrap()
         };
         let unloaded = with(false, false);
         assert_eq!(unloaded.lines[0].value, "The nct6683 driver is not loaded");
         assert_eq!(unloaded.lines[0].status, Some(Status::Warning));
-        let check = titled(&unloaded, "Checking the driver");
+        let check = titled(&unloaded, "Commands to check the driver");
         assert_eq!(
             check.value,
             "lsmod | grep nct6683\njournalctl -k -g nct6683"
@@ -1131,7 +1137,7 @@ mod tests {
         assert!(check.monospace);
         assert_eq!(
             titled(&unloaded, "Fan control unavailable").value,
-            "The board's nct6687 chip was not found"
+            "The board’s nct6687 chip was not found"
         );
         let no_chip = with(true, false);
         assert!(no_chip.lines[0].value.contains("found no nct6687 chip"));
@@ -1139,10 +1145,14 @@ mod tests {
             no_chip
                 .lines
                 .iter()
-                .any(|l| l.title == "Checking the driver")
+                .any(|l| l.title == "Commands to check the driver")
         );
         let fine = with(true, true);
-        assert!(fine.lines.iter().all(|l| l.title != "Checking the driver"));
+        assert!(
+            fine.lines
+                .iter()
+                .all(|l| l.title != "Commands to check the driver")
+        );
     }
 
     /// The board profile line: the state as the title, the profile's file
@@ -1159,7 +1169,7 @@ mod tests {
                 &SystemInfo::default(),
                 Extras::default(),
             );
-            let line = section(&sections, "Board profile").lines[0].clone();
+            let line = section(&sections, "Board Profile").lines[0].clone();
             assert_eq!(line.style, Style::Item);
             (line.title, line.value, line.status)
         };
@@ -1201,7 +1211,7 @@ mod tests {
             }),
             (
                 no_profile(),
-                "The profiles for MS-7E56 are for models with other fan headers".into(),
+                "The profiles for MS-7E56 are for models with different fan headers".into(),
                 Some(Status::Info)
             )
         );
@@ -1259,14 +1269,14 @@ mod tests {
             titled(section(&with_profile, "Motherboard"), "Model").value,
             "MAG B850M MORTAR WIFI"
         );
-        let processor = section(&sections, "Processor and system");
+        let processor = section(&sections, "Processor and System");
         assert_eq!(titled(processor, "Processor").value, "AMD Ryzen 7 9700X");
         assert_eq!(
             titled(processor, "Processor frequency driver").value,
             "amd-pstate-epp"
         );
         assert!(!titled(processor, "Kernel").monospace);
-        assert!(!titled(section(&sections, "Graphics card"), "VBIOS").monospace);
+        assert!(!titled(section(&sections, "Graphics Card"), "VBIOS").monospace);
         // Without the revision the code alone.
         let no_revision = Dmi {
             board_version: None,
@@ -1298,7 +1308,7 @@ mod tests {
                     ..Extras::default()
                 },
             );
-            let rows = section(&sections, "Sensors and fans");
+            let rows = section(&sections, "Sensors and Fans");
             let place = |title: &str| rows.lines.iter().position(|line| line.title == title);
             let control = place("Fan control unavailable").unwrap();
             assert_eq!(place("System helper"), Some(control + 1));
@@ -1314,7 +1324,7 @@ mod tests {
             ),
             (
                 Some(helper::State::NoPermission),
-                "No permission to reach it",
+                "No permission to use it",
                 Status::Warning,
             ),
             (
@@ -1365,7 +1375,7 @@ mod tests {
                     ..Extras::default()
                 },
             );
-            titled(section(&sections, "Sensors and fans"), "lm-sensors library").clone()
+            titled(section(&sections, "Sensors and Fans"), "lm-sensors library").clone()
         };
         let loaded = library(&Choice::Libsensors {
             version: "3.6.0".into(),
@@ -1433,7 +1443,7 @@ mod tests {
                 },
             );
             titled(
-                section(&sections, "Sensors and fans"),
+                section(&sections, "Sensors and Fans"),
                 "lm-sensors configuration",
             )
             .clone()
@@ -1489,7 +1499,7 @@ mod tests {
                 ..Extras::default()
             },
         );
-        let rows = section(&sections, "Sensors and fans");
+        let rows = section(&sections, "Sensors and Fans");
         let config = titled(rows, "lm-sensors configuration not available in Flatpak");
         assert_eq!(
             config.value,
@@ -1552,7 +1562,7 @@ mod tests {
             )
         };
         let sections = with(&skipped);
-        let files = section(&sections, "Skipped files");
+        let files = section(&sections, "Skipped Files");
         assert_eq!(files.lines[0].title, "/etc/baseboard/boards/broken.toml");
         assert_eq!(
             files.lines[0].value,
@@ -1565,7 +1575,7 @@ mod tests {
                 .iter()
                 .all(|l| l.status == Some(Status::Warning))
         );
-        assert!(with(&[]).iter().all(|s| s.title != "Skipped files"));
+        assert!(with(&[]).iter().all(|s| s.title != "Skipped Files"));
     }
 
     /// The fan control line in words for every driver level, and when the
@@ -1581,7 +1591,7 @@ mod tests {
         let line = |level| fan_control(&supported, level, Some("nct6687"));
         assert_eq!(
             line(Some(DriverLevel::Curves)).value,
-            "Curves in the board's controller"
+            "Manual mode and curve preview; the driver also supports curve editing"
         );
         assert_eq!(line(Some(DriverLevel::Curves)).status, Some(Status::Ok));
         // The usual state of released kernels: no warning.
@@ -1592,7 +1602,7 @@ mod tests {
         // No version number.
         assert!(!read_only.value.chars().any(|c| c.is_ascii_digit()));
         // A missing chip is a problem.
-        assert_eq!(line(None).value, "The board's nct6687 chip was not found");
+        assert_eq!(line(None).value, "The board’s nct6687 chip was not found");
         assert_eq!(line(None).status, Some(Status::Warning));
         let unverified = Detection::UnverifiedRevision {
             profile,
@@ -1612,7 +1622,7 @@ mod tests {
             ..SystemInfo::default()
         };
         let sections = sections(&Dmi::default(), &supported, &info, Extras::default());
-        let drivers = section(&sections, "Sensors and fans");
+        let drivers = section(&sections, "Sensors and Fans");
         assert_eq!(
             drivers.lines[0].value,
             "The nct6683 driver is loaded · out-of-tree module"
@@ -1626,7 +1636,7 @@ mod tests {
         };
         let sections = self::sections(&Dmi::default(), &supported, &in_tree, Extras::default());
         assert_eq!(
-            section(&sections, "Sensors and fans").lines[0].value,
+            section(&sections, "Sensors and Fans").lines[0].value,
             "The nct6683 driver is loaded · in-tree module"
         );
         assert_eq!(
@@ -1699,7 +1709,7 @@ mod tests {
             ..module
         };
         assert!(module_text(&named).ends_with(" · PART · Kingston"));
-        let gpu = section(&sections, "Graphics card");
+        let gpu = section(&sections, "Graphics Card");
         assert_eq!(gpu.description.as_deref(), Some("Radeon RX 9050 / 9060 XT"));
         assert_eq!(
             gpu.lines
@@ -1712,7 +1722,7 @@ mod tests {
         assert!(
             section(&sections, "Disks").lines[0]
                 .value
-                .ends_with("sda · removable medium")
+                .ends_with("sda · removable")
         );
     }
 
@@ -1782,7 +1792,7 @@ mod tests {
         let views = views(&dmi, &Detection::Generic, &info, Extras::default(), &[]);
         assert_eq!(
             titles(&views.summary),
-            ["This computer", "Disks", "Network", ""]
+            ["This Computer", "Disks", "Network", ""]
         );
         // The computer and the system on the left in a wide window, the
         // devices on the right (D67).
@@ -1800,7 +1810,7 @@ mod tests {
         icons.dedup();
         assert_eq!(icons.len(), computer.len(), "{computer:?}");
         // The date with the month in words, never "09/07/26" (D67).
-        assert_eq!(computer[1].value, "1.A68 of 7 September 2026");
+        assert_eq!(computer[1].value, "1.A68 (7 September 2026)");
         assert!(views.summary[3].lines[0].icon.is_none());
         assert!(matches!(views.details[0].place, Place::Balanced(4)));
         assert_eq!(computer[0].title, "Motherboard");
@@ -1859,13 +1869,13 @@ mod tests {
                 Choice::Libsensors {
                     version: "3.6.2".into(),
                 },
-                "Sensors, driver and configuration are in order",
+                "No problems with the sensors, driver or configuration",
             ),
             (
                 Choice::Sysfs {
                     error: libsensors::Error::Init(-4),
                 },
-                "Sensors and driver are in order",
+                "No problems with the sensors or driver",
             ),
         ] {
             let extras = Extras {
@@ -1900,7 +1910,7 @@ mod tests {
             no_profile,
             Health::Limited("No profile for this board".into())
         );
-        assert_eq!(status_texts(&no_profile).2, "Readings work");
+        assert_eq!(status_texts(&no_profile).2, "Sensor readings available");
 
         let alerts = ["CPU fan stopped".to_owned()];
         let unloaded = SystemInfo {

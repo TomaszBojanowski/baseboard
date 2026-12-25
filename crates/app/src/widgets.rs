@@ -38,7 +38,7 @@ pub fn command_block(command: &str) -> gtk::Box {
         .build();
     let copy = gtk::Button::builder()
         .icon_name("edit-copy-symbolic")
-        .tooltip_text(gettext("Copy the command"))
+        .tooltip_text(gettext("Copy Command"))
         .valign(gtk::Align::Center)
         .css_classes(["flat"])
         .build();

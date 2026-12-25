@@ -74,7 +74,7 @@
                 <child type="end">
                   <object class="GtkButton">
                     <property name="action-name">win.copy-system-info</property>
-                    <property name="tooltip-text" translatable="yes">Copy the system information to the clipboard, e.g. for a bug report</property>
+                    <property name="tooltip-text" translatable="yes">Copy System Information for a Bug Report</property>
                     <property name="child">
                       <object class="AdwButtonContent" id="diagnostics_copy">
                         <property name="icon-name">edit-copy-symbolic</property>
@@ -137,7 +137,7 @@
                 <child type="end">
                   <object class="GtkButton">
                     <property name="action-name">win.copy-system-info</property>
-                    <property name="tooltip-text" translatable="yes">Copy the system information to the clipboard, e.g. for a bug report</property>
+                    <property name="tooltip-text" translatable="yes">Copy System Information for a Bug Report</property>
                     <property name="child">
                       <object class="AdwButtonContent" id="details_copy">
                         <property name="icon-name">edit-copy-symbolic</property>

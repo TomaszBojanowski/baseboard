@@ -156,7 +156,7 @@ pub fn describe(curve: &ChartCurve, reading: Option<Reading>, numbers: &Numbers)
             sentences.push(
                 // Translators: the controller changes the duty cycle
                 // gradually; {duty} is where it is heading, e.g. "40 %".
-                gettext("The fan is moving to {duty}.")
+                gettext("The duty cycle is changing to {duty}.")
                     .replace("{duty}", &units::percent(duty_to_percent(target))),
             );
         }
@@ -675,7 +675,10 @@ mod tests {
             text.contains("Now 46,0\u{a0}°C, duty cycle 30\u{a0}%."),
             "{text}"
         );
-        assert!(text.contains("The fan is moving to 38\u{a0}%."), "{text}");
+        assert!(
+            text.contains("The duty cycle is changing to 38\u{a0}%."),
+            "{text}"
+        );
         assert!(text.contains("Minimum duty cycle: 30\u{a0}%."), "{text}");
         // Without a reading, no sentence about now.
         assert!(!describe(&curve, None, &numbers).contains("Now"));
@@ -685,7 +688,7 @@ mod tests {
             millidegrees: 46_000,
             duty: 76,
         });
-        assert!(!describe(&curve, reading, &numbers).contains("moving"));
+        assert!(!describe(&curve, reading, &numbers).contains("changing"));
     }
 
     /// In manual mode the chart shows the fixed duty cycle as the point
