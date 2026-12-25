@@ -164,6 +164,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D155 | 2026-12-25 | Okno instalacji pomocnika (A5.1) mówi, co zostaje po całkowitym usunięciu: „Zostają tylko wpisy w dzienniku systemu, klucz podpisu repozytorium i profil płyty, jeśli dodano go w /etc.” Klucz jest w zdaniu, bo po `dnf copr remove` zostaje w RPM. Dopełnia D93. Decyzja właściciela | §3.5.8, §10.5 |
 | D156 | 2026-12-25 | Wyjątek od B11: w czasie blokady awaryjnej (B4) zatrzymany wentylator procesora albo pompy nie oddaje kanałów do automatu, zostają na 100 %. Powód: 100 % chłodzi mocniej niż krzywa BIOS-u. W 0.3.0 B11 i tak nie zajdzie, bo procesora i pompy Baseboard nie ustawia (D85, D52). Decyzja właściciela | §3.5.6, §3.5.9, §4 (B11) |
 | D157 | 2026-12-25 | Wyjątek od B10: gdy pomocnik po uśpieniu nakłada wypełnienie ponownie (B12), odczyt kontrolny ma na zgodność 10 s zamiast 5 s (D137). Powód: pomiar po S3, `pwm16` czytał się 136–141 przy 153 i zgadzał się dopiero po ok. 10 s. Decyzja właściciela | §3.5.6, §3.5.9, §4 (B10) |
+| D158 | 2026-12-25 | Wyjątek od B3 f: w czasie blokady awaryjnej (B4) nieudane odczyty obrotów, trybu albo wypełnienia, także trzy z rzędu, nie oddają kanałów do automatu, zostają na 100 %. Powód: 100 % chłodzi mocniej niż krzywa BIOS-u. Bez zmian zostaje nieodczytana temperatura: oddaje kanały także w czasie blokady (D116). Decyzja właściciela | §3.5.6, §3.5.9, §4 (B3) |
 
 ## Szczegóły decyzji
 
