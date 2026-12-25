@@ -170,6 +170,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D161 | 2026-12-25 | Makiety edytora i arkusza stanów w układzie sprzed D62 usunięte, bez przerysowania: wzorem trybu ręcznego jest aplikacja, a edytora arkusze z rundy D87–D95 | §7 M2 (M2.4) |
 | D162 | 2026-12-25 | Gdy biblioteka lm-sensors nie jest używana, wiersz „Konfiguracja lm-sensors” ma ikonę informacji i mówi „Znaleziona, ale nieużywana” („Found, but not used”), a pod tym podaje te same ścieżki. Zielony znak tylko wtedy, gdy biblioteka czyta te pliki | §5.4 |
 | D163 | 2026-12-25 | Gdy wszystko jest w porządku, a biblioteka lm-sensors nie jest używana, strona System mówi „Czujniki i sterownik w porządku” („Sensors and driver are in order”), bez słowa o konfiguracji | §5.4 |
+| D164 | 2026-12-25 | Kolejność wydania od 0.3.0: CI na gałęzi `wydanie-X.Y.Z`, sam tag, pakiet pomocnika w COPR zbudowany z tagu i sprawdzony, dopiero potem push `main`, wydanie na GitHubie i Flatpak. Powód: strona wdraża się po pushu `main`, a strona, README i aplikacja odsyłają do pakietu w COPR. Decyzja właściciela | §10.7 |
 
 ## Szczegóły decyzji
 
