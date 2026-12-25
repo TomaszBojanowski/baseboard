@@ -196,7 +196,8 @@ tour_once() {
     if [ -n "$helper" ]; then
         rm -rf "$root"
         cp -RP "$fixtures/sysfs-ms7e61-v1" "$root"
-        chmod u+w "$root"/devices/platform/nct6683.2592/hwmon/hwmon7/pwm*
+        chmod u+w "$root"/devices/platform/nct6683.2592/hwmon/hwmon7/pwm* \
+            "$root"/devices/platform/nct6683.2592/hwmon/hwmon7/temp1_input
     fi
     rm -rf "$home"
     mkdir -p "$home/runtime" "$home/config/gtk-4.0" "$home/data" "$home/cache" "$home/state"

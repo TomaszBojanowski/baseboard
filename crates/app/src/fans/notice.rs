@@ -166,8 +166,10 @@ impl Notice {
         if let Some(button) = &view.button {
             self.button.set_label(&button.label);
             self.button.set_action_target_value(button.target.as_ref());
-            self.button.set_action_name(Some(button.action));
-            // After the action, which makes the button sensitive.
+            // Only with a button that can be clicked: GTK makes a button
+            // with an action sensitive whenever it comes to another place.
+            let action = button.sensitive.then_some(button.action);
+            self.button.set_action_name(action);
             self.button.set_sensitive(button.sensitive);
         }
         let (bar, icon): (&[&str], &[&str]) = match view.look {
@@ -259,6 +261,33 @@ mod tests {
                 "flatpak override --user \\\n  \
                  --system-talk-name=me.bojanowski.Baseboard.Helper \\\n  me.bojanowski.Baseboard"
             );
+        });
+    }
+
+    /// A button that does nothing yet stays so when the bar comes into a
+    /// window and when the button changes its place. Needs a display.
+    #[test]
+    fn button_waits_wherever_it_is() {
+        crate::gtk_test::run("button_waits_wherever_it_is", || {
+            let actions = gtk::gio::SimpleActionGroup::new();
+            actions.add_action(&gtk::gio::SimpleAction::new("clear-emergency", None));
+            let window = gtk::Window::new();
+            window.insert_action_group("win", Some(&actions));
+            let notice = Notice::new();
+            notice.set(Some(view(Look::Warning, Some(false))));
+            window.set_child(Some(&notice.widget));
+            assert!(!notice.button.is_sensitive());
+            for narrow in [true, false] {
+                notice.set_narrow(narrow);
+                assert!(!notice.button.is_sensitive(), "narrow: {narrow}");
+            }
+            notice.set(Some(view(Look::Warning, Some(true))));
+            assert!(notice.button.is_sensitive());
+            assert_eq!(
+                notice.button.action_name().as_deref(),
+                Some("win.clear-emergency")
+            );
+            window.destroy();
         });
     }
 

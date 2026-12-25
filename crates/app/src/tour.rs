@@ -674,6 +674,19 @@ impl Tour {
         })
         .await;
         self.whole_texts("the Fans page, an emergency").await;
+        self.clear_waits("on the list").await;
+        let (width, height) = self.window.default_size();
+        for (width, height) in [(1200, 800), (370, 720), (width, height)] {
+            self.window.set_default_size(width, height);
+            self.until("the button of the bar has its place", move |tour| {
+                let button = tour.button(&gettext("Clear"));
+                let under_the_text = |b: gtk::Button| b.halign() == gtk::Align::Start;
+                button.map(under_the_text) == Some(width < 600)
+            })
+            .await;
+            self.clear_waits(&format!("on the list, {width} pixels wide"))
+                .await;
+        }
 
         self.open_fan(&cpu).await;
         self.shows(
@@ -682,6 +695,7 @@ impl Tour {
         )
         .await;
         self.whole_texts(&format!("{cpu}, an emergency")).await;
+        self.clear_waits(&cpu).await;
         self.open_fan(&sys1).await;
         let locked = {
             let says_hot = says_hot.clone();
@@ -696,11 +710,30 @@ impl Tour {
         self.shows("the page of a locked fan says the emergency", locked)
             .await;
         self.whole_texts(&format!("{sys1}, an emergency")).await;
+        self.clear_waits(&sys1).await;
+        // The processor of the fake helper cools down when it is asked.
+        let asked = WidgetExt::activate_action(&self.window, "win.ask-helper", None);
+        self.check(asked.is_ok(), "the helper is asked again");
+        self.until("the emergency can be cleared", |tour| {
+            let button = tour.button(&gettext("Clear"));
+            button.is_some_and(|button| button.is_sensitive())
+        })
+        .await;
         self.press(&gettext("Clear")).await;
         self.until(
             "the emergency is cleared on the page of a fan",
             move |tour| !says_hot(tour) && tour.mode_is("auto"),
         )
+        .await;
+    }
+
+    /// "Clear" is there, and cannot be clicked while it is too hot.
+    async fn clear_waits(&self, place: &str) {
+        let what = format!("\"Clear\" cannot be clicked while it is too hot, {place}");
+        self.until(&what, |tour| {
+            let button = tour.button(&gettext("Clear"));
+            button.is_some_and(|button| !button.is_sensitive())
+        })
         .await;
     }
 

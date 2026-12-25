@@ -6,11 +6,11 @@
 # of a fake sysfs tree. It is no helper: it checks nothing, asks nobody for
 # a password and never touches the real /sys.
 #
-# sys1 to sys4 can be set. To set 100 % is an emergency, which can be
-# cleared at once; to set 99 % is refused by the controller, and 98 % by
-# polkit. Another program gets in between at 97 %, which the driver refuses
-# too, and after SetAuto of sys2. After 96 % is set the helper stops: it gives
-# the fans back and has its name no more.
+# sys1 to sys4 can be set. To set 100 % is an emergency: the processor has
+# 91 °C until the app asks for all properties again. To set 99 % is refused
+# by the controller, and 98 % by polkit. Another program gets in between at
+# 97 %, which the driver refuses too, and after SetAuto of sys2. After 96 %
+# is set the helper stops: it gives the fans back and has its name no more.
 #
 # Usage: fake_helper.py TREE PROFILE (on the bus of
 # DBUS_SYSTEM_BUS_ADDRESS); prints "ready" once it has its name.
@@ -45,6 +45,8 @@ class Helper(dbus.service.Object):
         self.targets = {}
         self.lost = {}
         self.emergency = False
+        self.temp = hwmon / "temp1_input"
+        self.cool = self.temp.read_text()
 
     def file(self, key, name=""):
         return self.hwmon / f"pwm{PWM[key]}{name}"
@@ -111,6 +113,7 @@ class Helper(dbus.service.Object):
 
     @dbus.service.method(PROPERTIES, in_signature="s", out_signature="a{sv}")
     def GetAll(self, _interface):
+        self.temp.write_text(self.cool)
         return self.all()
 
     @dbus.service.method(FANS, out_signature="aa{sv}")
@@ -146,6 +149,7 @@ class Helper(dbus.service.Object):
         self.targets[key] = duty
         self.write(key, 1, duty)
         if duty == 255:
+            self.temp.write_text("91000\n")
             self.lock(True)
         self.changed(key)
         if duty == 244:
