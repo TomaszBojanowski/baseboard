@@ -12,7 +12,7 @@ use baseboard_core::profile::Profile;
 use baseboard_core::sensors::{self, Chip, FeatureKey, Kind, Round, SensorSource, SysfsSource};
 use gtk::glib;
 
-use crate::libsensors::Libsensors;
+use crate::libsensors::{Error, Libsensors};
 
 /// Rounds of the check for `compute` statements at start (§5.1).
 const ROUNDS: usize = 3;
@@ -99,7 +99,7 @@ impl SensorSource for LibsensorsSource {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choice {
     Libsensors { version: String },
-    Sysfs { reason: String },
+    Sysfs { error: Error },
 }
 
 /// The source to read from, for the sysfs at `root`, and which it is. The
@@ -107,7 +107,7 @@ pub enum Choice {
 /// statement (§5.1).
 pub fn source(root: &Path, profile: Option<&Profile>) -> (Box<dyn SensorSource>, Choice) {
     let (source, choice) = choose(root, profile, || {
-        let lib = Libsensors::load(None).map_err(|e| e.to_string())?;
+        let lib = Libsensors::load(None)?;
         let version = lib.version().to_owned();
         glib::g_debug!("baseboard", "libsensors {version} loaded");
         Ok((Box::new(LibsensorsSource::new(lib, profile)), version))
@@ -116,7 +116,7 @@ pub fn source(root: &Path, profile: Option<&Profile>) -> (Box<dyn SensorSource>,
         Choice::Libsensors { .. } => {
             glib::g_debug!("baseboard", "readings: libsensors over sysfs")
         }
-        Choice::Sysfs { reason } => glib::g_debug!("baseboard", "readings: raw sysfs ({reason})"),
+        Choice::Sysfs { error } => glib::g_debug!("baseboard", "readings: raw sysfs ({error})"),
     }
     (source, choice)
 }
@@ -126,18 +126,18 @@ type Loaded = (Box<dyn SensorSource>, String);
 fn choose(
     root: &Path,
     profile: Option<&Profile>,
-    libsensors: impl FnOnce() -> Result<Loaded, String>,
+    libsensors: impl FnOnce() -> Result<Loaded, Error>,
 ) -> (Box<dyn SensorSource>, Choice) {
     if root != Path::new("/sys") {
-        let reason = format!("{} is not /sys, which libsensors reads", root.display());
+        let error = Error::OtherRoot(root.to_owned());
         let source = Box::new(sysfs_source(root, profile));
-        return (source, Choice::Sysfs { reason });
+        return (source, Choice::Sysfs { error });
     }
     match libsensors() {
         Ok((source, version)) => (source, Choice::Libsensors { version }),
-        Err(reason) => (
+        Err(error) => (
             Box::new(sysfs_source(root, profile)),
-            Choice::Sysfs { reason },
+            Choice::Sysfs { error },
         ),
     }
 }
@@ -175,15 +175,9 @@ mod tests {
     /// No libsensors: raw sysfs, with the reason for the System page.
     #[test]
     fn raw_sysfs_when_libsensors_fails() {
-        let (_, choice) = choose(Path::new("/sys"), None, || {
-            Err("libsensors not loaded: libsensors.so.4: cannot open".into())
-        });
-        assert_eq!(
-            choice,
-            Choice::Sysfs {
-                reason: "libsensors not loaded: libsensors.so.4: cannot open".into()
-            }
-        );
+        let error = Error::Library("libsensors.so.4: cannot open".into());
+        let (_, choice) = choose(Path::new("/sys"), None, || Err(error.clone()));
+        assert_eq!(choice, Choice::Sysfs { error });
     }
 
     /// Duty cycles only of the board's device: no other is shown, and

@@ -1045,6 +1045,7 @@ impl Tour {
             self.whole_texts(&seen).await;
             if page == diagnostics {
                 self.helper_row().await;
+                self.library_row().await;
             }
             opened.extend(self.subpage());
             self.window.close_subpages();
@@ -1053,6 +1054,44 @@ impl Tour {
             opened.contains(&diagnostics) && opened.contains(&details),
             "the System page opens both of its views",
         );
+    }
+
+    /// "Diagnostics" says that libsensors is not used, because it does not
+    /// read the tree of the tour; the row unfolds the original message.
+    async fn library_row(&self) {
+        let title = gettext("lm-sensors library");
+        let find = move |tour: &Tour| {
+            tour.mapped::<adw::ExpanderRow>()
+                .into_iter()
+                .find(|row| row.title() == title)
+        };
+        let Some(row) = self.on_screen(find).await else {
+            self.check(
+                false,
+                "\"Diagnostics\" has a row of libsensors that unfolds",
+            );
+            return;
+        };
+        let says = |tour: &Tour| {
+            let rows = tour.mapped::<adw::ActionRow>();
+            let message = rows
+                .iter()
+                .find(|row| row.title() == gettext("Original message"));
+            message
+                .and_then(adw::ActionRow::subtitle)
+                .is_some_and(|text| text.ends_with(" is not /sys, which libsensors reads"))
+        };
+        let folded = !self.on_screen(says).await;
+        let header = find_all::<adw::ActionRow>(row.upcast_ref())
+            .into_iter()
+            .next();
+        let clicked = header.is_some_and(|header| WidgetExt::activate(&header));
+        let unfolded = self.wait_for(DEADLINE, says).await;
+        self.check(
+            row.subtitle() == gettext("Not used") && folded && clicked && unfolded,
+            "the row of libsensors unfolds the original message",
+        );
+        self.whole_texts("the unfolded row of libsensors").await;
     }
 
     /// "Diagnostics" says whether the bus of the tour has a system helper

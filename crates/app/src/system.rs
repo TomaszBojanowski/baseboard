@@ -144,9 +144,55 @@ fn group_widget(section: &Section) -> adw::PreferencesGroup {
         group.set_description(Some(&glib::markup_escape_text(description)));
     }
     for line in &section.lines {
-        group.add(&row(line));
+        if line.folded.is_empty() {
+            group.add(&row(line));
+        } else {
+            group.add(&expander(line));
+        }
     }
     group
+}
+
+/// The icon of a check.
+fn status_image(status: Status) -> gtk::Image {
+    let (icon, class) = match status {
+        Status::Ok => ("baseboard-ok-symbolic", "success"),
+        Status::Warning => ("dialog-warning-symbolic", "warning"),
+        Status::Info => ("help-about-symbolic", "dimmed"),
+    };
+    let image = gtk::Image::builder()
+        .icon_name(icon)
+        .css_classes([class])
+        .valign(gtk::Align::Center)
+        .build();
+    // The text says the same.
+    image.update_state(&[gtk::accessible::State::Hidden(true)]);
+    image
+}
+
+/// A row that unfolds more of them.
+fn expander(line: &Line) -> adw::ExpanderRow {
+    let expander = adw::ExpanderRow::builder()
+        .use_markup(false)
+        .title(&line.title)
+        .subtitle(&line.value)
+        .build();
+    if let Some(status) = line.status {
+        expander.add_prefix(&status_image(status));
+    }
+    // The header takes the focus; a screen reader reads the value after it.
+    let mut header = expander.first_child();
+    while let Some(widget) = header {
+        if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
+            crate::widgets::describe_row(row, None);
+            break;
+        }
+        header = widget.first_child();
+    }
+    for line in &line.folded {
+        expander.add_row(&row(line));
+    }
+    expander
 }
 
 /// A row of the page; a line without a value, e.g. a network card in the
@@ -190,19 +236,7 @@ fn row(line: &Line) -> adw::ActionRow {
         row.set_subtitle_selectable(true);
     }
     if let Some(status) = line.status {
-        let (icon, class) = match status {
-            Status::Ok => ("baseboard-ok-symbolic", "success"),
-            Status::Warning => ("dialog-warning-symbolic", "warning"),
-            Status::Info => ("help-about-symbolic", "dimmed"),
-        };
-        let image = gtk::Image::builder()
-            .icon_name(icon)
-            .css_classes([class])
-            .valign(gtk::Align::Center)
-            .build();
-        // The text says the same.
-        image.update_state(&[gtk::accessible::State::Hidden(true)]);
-        row.add_prefix(&image);
+        row.add_prefix(&status_image(status));
     }
     if let Some(icon) = line.icon {
         // In a light circle, as on the cards of the Overview; the title

@@ -21,6 +21,7 @@ use super::{FileKind, SkippedFile};
 use crate::alert;
 use crate::config;
 use crate::layout::Place;
+use crate::libsensors;
 use crate::sensors::Choice;
 
 /// What the page shows besides the data it reads.
@@ -55,6 +56,8 @@ pub struct Line {
     pub monospace: bool,
     /// The icon of a part of the computer in the short list (D67).
     pub icon: Option<&'static str>,
+    /// What the row unfolds, if anything.
+    pub folded: Vec<Line>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,6 +92,7 @@ impl Line {
             status: None,
             monospace: false,
             icon: None,
+            folded: Vec::new(),
         }
     }
 
@@ -114,6 +118,7 @@ impl Line {
             status: None,
             monospace: false,
             icon: None,
+            folded: Vec::new(),
         }
     }
 
@@ -783,16 +788,19 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) ->
                 .replace("{}", version),
         )
         .status(Some(Status::Ok)),
-        // Not an error: the readings come straight from sysfs.
-        Some(Choice::Sysfs { reason }) => Line::item(
-            library,
-            format!(
-                "{}\n{reason}",
-                gettext(
-                    "Not used: readings straight from sysfs, without the lm-sensors configuration"
-                )
-            ),
-        ),
+        // Not a warning: the readings come straight from sysfs.
+        Some(Choice::Sysfs { error }) => Line {
+            folded: vec![
+                Line::item(
+                    gettext("Readings straight from sysfs, without the lm-sensors configuration"),
+                    String::new(),
+                ),
+                // Translators: above the message of the system or of
+                // libsensors, as it came.
+                Line::item(gettext("Original message"), error.to_string()).monospace(),
+            ],
+            ..Line::item(library, not_used(error))
+        },
         None => Line::property(library, None),
     };
 
@@ -908,6 +916,18 @@ fn fan_control(detection: &Detection, level: Option<DriverLevel>, chip: Option<&
                 .status(Some(Status::Warning))
             }
         }
+    }
+}
+
+/// Why libsensors is not used, in words that are always true (D160).
+fn not_used(error: &libsensors::Error) -> String {
+    use libsensors::Error;
+    match error {
+        Error::Library(_) => gettext("Not used: the library could not be loaded"),
+        Error::Symbol(_) => gettext("Not used: the installed version is not supported"),
+        Error::Init(_) => gettext("Not used: the library failed to start"),
+        // Only in debug builds and tests.
+        Error::OtherRoot(_) | Error::Busy | Error::Config(_) => gettext("Not used"),
     }
 }
 
@@ -1315,6 +1335,7 @@ mod tests {
     /// from sysfs, said without a warning, with the reason.
     #[test]
     fn libsensors_line() {
+        use libsensors::Error;
         let library = |source: &Choice| {
             let sections = sections(
                 &Dmi::default(),
@@ -1335,21 +1356,42 @@ mod tests {
             "Version 3.6.0: readings with the lm-sensors configuration"
         );
         assert_eq!(loaded.status, Some(Status::Ok));
-        let missing = library(&Choice::Sysfs {
-            reason: "libsensors.so.5: cannot open shared object file".into(),
-        });
-        assert!(
-            missing
-                .value
-                .starts_with("Not used: readings straight from sysfs")
-        );
-        assert!(
-            missing
-                .value
-                .ends_with("libsensors.so.5: cannot open shared object file")
-        );
-        // Information, with its icon in line with the others (D64).
-        assert_eq!(missing.status, Some(Status::Info));
+        for (error, reason, message) in [
+            (
+                Error::Library("libsensors.so.4: cannot open shared object file".into()),
+                "Not used: the library could not be loaded",
+                "libsensors not loaded: libsensors.so.4: cannot open shared object file",
+            ),
+            (
+                Error::Symbol(c"sensors_init"),
+                "Not used: the installed version is not supported",
+                "libsensors lacks sensors_init",
+            ),
+            (
+                Error::Init(-4),
+                "Not used: the library failed to start",
+                "sensors_init failed (-4)",
+            ),
+        ] {
+            let line = library(&Choice::Sysfs { error });
+            assert_eq!(line.value, reason);
+            let folded: Vec<&str> = line
+                .folded
+                .iter()
+                .flat_map(|line| [line.title.as_str(), &line.value])
+                .collect();
+            assert_eq!(
+                folded,
+                [
+                    "Readings straight from sysfs, without the lm-sensors configuration",
+                    "",
+                    "Original message",
+                    message
+                ]
+            );
+            // Information, with its icon in line with the others (D64).
+            assert_eq!(line.status, Some(Status::Info));
+        }
     }
 
     /// In a Flatpak sandbox (§10.3): the lm-sensors configuration row says

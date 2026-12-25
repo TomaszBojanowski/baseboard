@@ -78,9 +78,11 @@ type SubfeaturesFn =
 type LabelFn = unsafe extern "C" fn(*const ChipName, *const Feature) -> *mut c_char;
 type ValueFn = unsafe extern "C" fn(*const ChipName, c_int, *mut f64) -> c_int;
 
-/// Why libsensors cannot be used.
-#[derive(Debug)]
+/// Why libsensors is not used.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    /// The app reads this folder instead of /sys (debug builds).
+    OtherRoot(PathBuf),
     /// Another [`Libsensors`] exists.
     Busy,
     /// No libsensors library could be loaded.
@@ -96,6 +98,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::OtherRoot(root) => {
+                write!(f, "{} is not /sys, which libsensors reads", root.display())
+            }
             Self::Busy => f.write_str("libsensors is already in use"),
             Self::Library(e) => write!(f, "libsensors not loaded: {e}"),
             Self::Symbol(name) => write!(f, "libsensors lacks {}", name.to_string_lossy()),
