@@ -229,7 +229,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>From inside the sandbox, Baseboard cannot see other programs that control fans, and Diagnostics, opened from the System page, says so.</p>
 <h3 id="helper">System helper for fan control</h3>
-<p>The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you change a fan, and the fans return to Automatic BIOS when the helper stops.</p>
+<p>The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you set a fan speed, but not again for the next few minutes. The fans return to Automatic BIOS when the helper stops.</p>
 <p><strong>Fan control needs Linux 7.5 or newer.</strong> On an older kernel you can install the helper, but it cannot change any fan.</p>
 <pre><code>sudo dnf copr enable tbojanowski/baseboard
 sudo dnf install baseboard-helper</code></pre>
@@ -248,7 +248,7 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <ul>
 <li>minimum duty cycles for the CPU fan and the pump;</li>
 <li>the pump never stops;</li>
-<li>their curves must reach 100 % at or below the emergency temperature.</li>
+<li>the pump’s curve must reach 100 % at or below the emergency temperature.</li>
 </ul>
 <h3>From source</h3>
 <p>Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1.</p>

@@ -229,7 +229,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>Z piaskownicy Baseboard nie widzi innych programów sterujących wentylatorami i „Diagnostyka”, otwierana ze strony System, mówi to wprost.</p>
 <h3 id="pomocnik">Pomocnik systemowy do sterowania wentylatorami</h3>
-<p>Pomocnik to mała usługa systemowa, która zmienia obroty wentylatorów dla Baseboard. Nie może być częścią Flatpaka, więc jest osobnym pakietem, na razie tylko dla Fedory. Przy zmianie obrotów trzeba podać hasło, a gdy pomocnik kończy pracę, wentylatory wracają do automatu BIOS.</p>
+<p>Pomocnik to mała usługa systemowa, która zmienia obroty wentylatorów dla Baseboard. Nie może być częścią Flatpaka, więc jest osobnym pakietem, na razie tylko dla Fedory. Przy ustawianiu obrotów trzeba podać hasło, które wystarcza na kilka minut. Gdy pomocnik kończy pracę, wentylatory wracają do automatu BIOS.</p>
 <p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5 lub nowszego.</strong> Na starszym jądrze pomocnika można zainstalować, ale nie zmieni on żadnego wentylatora.</p>
 <pre><code>sudo dnf copr enable tbojanowski/baseboard
 sudo dnf install baseboard-helper</code></pre>
@@ -248,7 +248,7 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <ul>
 <li>minimalne wypełnienie dla wentylatora procesora i pompy;</li>
 <li>pompa nigdy nie staje;</li>
-<li>ich krzywe muszą osiągać 100 % najpóźniej przy temperaturze awaryjnej.</li>
+<li>krzywa pompy musi osiągać 100 % najpóźniej przy temperaturze awaryjnej.</li>
 </ul>
 <h3>Ze źródeł</h3>
 <p>Potrzebne są Rust 1.92 lub nowszy, GTK 4.22, libadwaita 1.9 i Meson 1.1.</p>

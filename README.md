@@ -79,7 +79,7 @@ To read the sensors and system information, the Flatpak has read-only access to 
 
 ### System helper for fan control
 
-The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you change a fan, and the fans return to Automatic BIOS when the helper stops.
+The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you set a fan speed, but not again for the next few minutes. The fans return to Automatic BIOS when the helper stops.
 
 **Fan control needs Linux 7.5 or newer.** On an older kernel you can install the helper, but it cannot change any fan.
 
@@ -108,7 +108,7 @@ Once Baseboard can also control the CPU fan and the pump, these rules will apply
 
 - minimum duty cycles for the CPU fan and the pump;
 - the pump never stops;
-- their curves must reach 100 % at or below the emergency temperature.
+- the pump's curve must reach 100 % at or below the emergency temperature.
 
 ## Roadmap and kernel support
 
