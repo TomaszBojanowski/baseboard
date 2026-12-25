@@ -1046,7 +1046,7 @@ msgstr ""
 #: crates/app/src/fans/helper_bar.rs:165
 #, rust-format
 msgid "Another program keeps changing {fan}"
-msgstr "Inny program wciąż zmienia {fan}"
+msgstr "{fan}: inny program wciąż zmienia ustawienia"
 
 #: crates/app/src/fans/helper_bar.rs:173 crates/app/src/overview/summary.rs:59
 #: crates/app/src/overview/texts.rs:19 crates/app/src/system/sections.rs:243
