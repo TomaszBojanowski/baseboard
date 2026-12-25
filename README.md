@@ -6,9 +6,12 @@
 
 <p align="center">A native GNOME app for the sensors and fans of MSI motherboards on Linux.</p>
 
-<p align="center">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs Linux 7.5 or newer and the system helper, a separate package.</p>
+<p align="center">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
 
 <p align="center">Unofficial and independent: not affiliated with, endorsed by or supported by MSI.</p>
+
+> [!IMPORTANT]
+> **Fan control needs Linux 7.5, which is not out yet.** It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.
 
 <p align="center">
   <a href="https://baseboard.bojanowski.me">Website</a> ·
@@ -32,7 +35,7 @@
 - What it does today (0.3.0):
   - an Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine; it warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance;
   - a Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see [Roadmap and kernel support](#roadmap-and-kernel-support)); the driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans;
-  - manual mode for the system fans of the verified board: set a fixed speed in percent, or go back to Automatic BIOS; this needs Linux 7.5 or newer and the system helper (see [System helper for fan control](#system-helper-for-fan-control));
+  - manual mode for the system fans of the verified board: set a fixed speed in percent, or go back to Automatic BIOS; this needs the system helper (see [System helper for fan control](#system-helper-for-fan-control));
   - an All Sensors page with every temperature, fan speed and voltage, its source, its range since the app started and, for voltages, how it compares with the tolerance;
   - a System page with the board, BIOS, processor, memory, graphics card and disks, with technical details and the state of the fan driver one click away;
   - a "Copy Information" button that copies the system information as text for bug reports, without serial numbers or MAC addresses;
@@ -81,7 +84,7 @@ To read the sensors and system information, the Flatpak has read-only access to 
 
 The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you set a fan speed, but not again for the next few minutes. The fans return to Automatic BIOS when the helper stops.
 
-**Fan control needs Linux 7.5 or newer.** On an older kernel you can install the helper, but it cannot change any fan.
+On a kernel older than 7.5 you can install the helper, but it cannot change any fan.
 
 ```sh
 sudo dnf copr enable tbojanowski/baseboard
@@ -114,17 +117,17 @@ Once Baseboard can also control the CPU fan and the pump, these rules will apply
 
 Fan control on these boards depends on the `nct6683` kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them. Manual mode was added in 0.3.0 and needs the system helper. Manual mode and the curve preview unlock by themselves once the kernel supports them, without a new Baseboard release. Curve editing and the choice of temperature source will come in later versions.
 
-Choosing the temperature source will use the interface added in Linux 7.5, and will come only after it has been tested on this board.
+The choice of temperature source will use the interface coming in Linux 7.5, and will be added only after it has been tested on this board.
 
 | Level | What Baseboard does | What it needs from the kernel | Kernel status |
 |---|---|---|---|
-| Read only | Shows temperatures, voltages and fan speeds (since Baseboard 0.1.0) | The `nct6683` driver | In current kernels (checked with Fedora's 7.3.6 kernel) |
-| Manual mode | Lets you set system fans to a fixed speed, in percent (since Baseboard 0.3.0) | Writable `pwmN` and `pwmN_enable` | In Linux 7.5 and newer |
-| Curve preview | Shows the fan curves stored in the board and the temperature each one follows (since Baseboard 0.2.0) | Readable `pwmN_auto_point*` and `pwmN_auto_channels_temp` | In Linux 7.5 and newer |
-| Curve editing | Lets you change the fan curves; the board keeps running them even when the app is closed (in a later Baseboard version) | Writable `pwmN_auto_point*` | In Linux 7.5 and newer |
-| Temperature source | Lets you choose the temperature a fan curve follows (in a later Baseboard version) | Writable `pwmN_auto_channels_temp` | In Linux 7.5 and newer |
+| Read only | Shows temperatures, voltages and fan speeds (since Baseboard 0.1.0) | The `nct6683` driver | In current kernels (checked with Fedora's 7.3.11 kernel) |
+| Manual mode | Lets you set system fans to a fixed speed, in percent (since Baseboard 0.3.0) | Writable `pwmN` and `pwmN_enable` | Coming in Linux 7.5 |
+| Curve preview | Shows the fan curves stored in the board and the temperature each one follows (since Baseboard 0.2.0) | Readable `pwmN_auto_point*` and `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
+| Curve editing | Lets you change the fan curves; the board keeps running them even when the app is closed (in a later Baseboard version) | Writable `pwmN_auto_point*` | Coming in Linux 7.5 |
+| Temperature source | Lets you choose the temperature a fan curve follows (in a later Baseboard version) | Writable `pwmN_auto_channels_temp` | Coming in Linux 7.5 |
 
-These changes are part of Linux 7.5. Distributions pick up new kernels on their own schedule; until yours has these changes, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ Conn (JAF_1), `pwm4`, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.
+These changes are in the mainline kernel and will be part of Linux 7.5. Distributions will pick them up on their own schedule; until yours has them, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ Conn (JAF_1), `pwm4`, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.
 
 ### Next
 
@@ -146,7 +149,7 @@ Support for this board in the Linux kernel is being developed alongside the app,
 hwmon (sensors and fans):
 
 - In released kernels: the board added to the [list of tested boards](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881) in the `nct6683` documentation (`f9c5d495e22f`).
-- In released kernels, since Linux 7.5: a [driver for the voltage sensors of the RGB controller](https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me) (`msi_mystic_light`) with documentation and a MAINTAINERS entry; in `nct6683`, the [32 mV voltage scale removed](https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me), the [fan curves reported](https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me) with documentation and [manual fan control restored after resume](https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me), the [fan configuration transaction factored out](https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me) and the [fan curves made writable](https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me) with documentation, the [temperature source of the fan curves made writable](https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/) (v2), [Document manual mode on unload and MSI-only fan curves](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/), [Report the step up and step down times of NCT6687D-R fans](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/) with documentation, [Return -EBUSY if a fan curve is no longer supported](https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me) with documentation, and [Keep the manual duty cycle if manual mode is set again](https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me); Tested-by on [four changes to the `msi_mystic_light` driver](https://patchwork.kernel.org/series/1205153/).
+- In the mainline tree, coming in Linux 7.5: a [driver for the voltage sensors of the RGB controller](https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me) (`msi_mystic_light`) with documentation and a MAINTAINERS entry; in `nct6683`, the [32 mV voltage scale removed](https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me), the [fan curves reported](https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me) with documentation and [manual fan control restored after resume](https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me), the [fan configuration transaction factored out](https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me) and the [fan curves made writable](https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me) with documentation, the [temperature source of the fan curves made writable](https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/) (v2), [Document manual mode on unload and MSI-only fan curves](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/), [Report the step up and step down times of NCT6687D-R fans](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/) with documentation, [Return -EBUSY if a fan curve is no longer supported](https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me) with documentation, and [Keep the manual duty cycle if manual mode is set again](https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me); Tested-by on [four changes to the `msi_mystic_light` driver](https://patchwork.kernel.org/series/1205153/).
 
 Sound:
 

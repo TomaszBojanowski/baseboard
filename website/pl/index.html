@@ -5,11 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baseboard: czujniki i wentylatory płyt głównych MSI w Linuksie</title>
-<meta name="description" content="Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie. Wczesna wersja. Sterowanie wentylatorami działa na jednej sprawdzonej płycie.">
+<meta name="description" content="Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie. Wczesna wersja. Sterowanie wentylatorami obsługuje jedną sprawdzoną płytę.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://baseboard.bojanowski.me/pl/">
 <meta property="og:title" content="Baseboard: czujniki i wentylatory płyt głównych MSI w Linuksie">
-<meta property="og:description" content="Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie. Wczesna wersja. Sterowanie wentylatorami działa na jednej sprawdzonej płycie.">
+<meta property="og:description" content="Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie. Wczesna wersja. Sterowanie wentylatorami obsługuje jedną sprawdzoną płytę.">
 <meta property="og:image" content="https://baseboard.bojanowski.me/screenshots/0.2.2/overview-pl.png">
 <meta property="og:image:width" content="1572">
 <meta property="og:image:height" content="1072">
@@ -30,6 +30,10 @@
 <body>
 <a class="skip" href="#main">Przejdź do treści</a>
 
+<aside class="notice" aria-label="Sterowanie wentylatorami a Linux 7.5">
+<p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5, który jeszcze nie wyszedł.</strong> Sprawdzono je na Linuksie 7.3 z tymi samymi zmianami sterowania, ale nie na samym 7.5. Odczyty czujników działają już na obecnych jądrach.</p>
+</aside>
+
 <header class="hero">
 <div class="wrap">
 <div class="top">
@@ -43,7 +47,7 @@
 <p class="badge">Wczesna wersja</p>
 <h1>Baseboard</h1>
 <p class="lead">Natywna aplikacja GNOME do czujników i&nbsp;wentylatorów płyt głównych MSI w Linuksie.</p>
-<p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też Linux 7.5 lub nowszy i pomocnik systemowy, osobny pakiet.</p>
+<p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
 <p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Zainstaluj</a>
@@ -113,7 +117,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <ul>
 <li>Przegląd: procesor, kartę graficzną i płytę, każde z temperaturą z ostatnich 5 minut, wentylatory, pamięć i dyski oraz jedno zdanie, czy wszystko jest w normie. Ostrzega, gdy procesor jest bardzo gorący, gdy stanie wentylator procesora i gdy napięcie wyjdzie poza tolerancję.</li>
 <li>Stronę Wentylatory: obroty każdego wentylatora, nazwanego tak jak złącze na płycie, a gdy podaje je sterownik jądra, także wypełnienie i krzywą, według której płyta nim steruje (zob. <a href="#jadro">Wentylatory a jądro</a>). Sterownik z Linuksa 7.4 lub starszego nie podaje krzywych, a wypełnienie tylko dla części wentylatorów.</li>
-<li>Tryb ręczny wentylatorów systemowych na sprawdzonej płycie: stałe obroty w procentach albo powrót do trybu Automat BIOS. Wymaga Linuksa 7.5 lub nowszego i pomocnika systemowego (zob. <a href="#pomocnik">Pomocnik systemowy do sterowania wentylatorami</a>).</li>
+<li>Tryb ręczny wentylatorów systemowych na sprawdzonej płycie: stałe obroty w procentach albo powrót do trybu Automat BIOS. Wymaga pomocnika systemowego (zob. <a href="#pomocnik">Pomocnik systemowy do sterowania wentylatorami</a>).</li>
 <li>Wszystkie czujniki: każdą temperaturę, obroty i napięcie ze źródłem i zakresem od uruchomienia aplikacji, napięcia z oceną względem tolerancji.</li>
 <li>Stronę System: płytę, BIOS, procesor, pamięć, kartę graficzną i dyski, a szczegóły i stan sterownika wentylatorów o jedno kliknięcie dalej.</li>
 <li>Przycisk „Kopiuj informacje” z tekstem do zgłoszenia błędu, bez numerów seryjnych i adresów MAC.</li>
@@ -137,14 +141,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </thead>
 <tbody>
 <tr><th scope="row">Tylko odczyt</th><td data-label="Co robi Baseboard">Pokazuje temperatury, napięcia i obroty wentylatorów (od wersji 0.1.0)</td><td data-label="Czego wymaga od jądra">Sterownika <code>nct6683</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">W obecnych jądrach</span></td></tr>
-<tr><th scope="row">Tryb ręczny</th><td data-label="Co robi Baseboard">Pozwala ustawić wentylatorom systemowym stałe obroty w procentach (od wersji 0.3.0)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN</code> i <code>pwmN_enable</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">Od Linuksa 7.5</span></td></tr>
-<tr><th scope="row">Podgląd krzywych</th><td data-label="Co robi Baseboard">Pokazuje krzywe wentylatorów zapisane w płycie i temperaturę, za którą idzie każda z nich (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Czytelnych <code>pwmN_auto_point*</code> i <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">Od Linuksa 7.5</span></td></tr>
-<tr><th scope="row">Edycja krzywych</th><td data-label="Co robi Baseboard">Pozwala zmieniać krzywe wentylatorów; płyta wykonuje je także przy zamkniętej aplikacji (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN_auto_point*</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">Od Linuksa 7.5</span></td></tr>
-<tr><th scope="row">Wybór temperatury</th><td data-label="Co robi Baseboard">Pozwala wybrać temperaturę, za którą idzie krzywa wentylatora (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnego <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-released">Od Linuksa 7.5</span></td></tr>
+<tr><th scope="row">Tryb ręczny</th><td data-label="Co robi Baseboard">Pozwala ustawić wentylatorom systemowym stałe obroty w procentach (od wersji 0.3.0)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN</code> i <code>pwmN_enable</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Podgląd krzywych</th><td data-label="Co robi Baseboard">Pokazuje krzywe wentylatorów zapisane w płycie i temperaturę, za którą idzie każda z nich (od wersji 0.2.0)</td><td data-label="Czego wymaga od jądra">Czytelnych <code>pwmN_auto_point*</code> i <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Edycja krzywych</th><td data-label="Co robi Baseboard">Pozwala zmieniać krzywe wentylatorów; płyta wykonuje je także przy zamkniętej aplikacji (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnych <code>pwmN_auto_point*</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
+<tr><th scope="row">Wybór temperatury</th><td data-label="Co robi Baseboard">Pozwala wybrać temperaturę, za którą idzie krzywa wentylatora (w jednej z kolejnych wersji)</td><td data-label="Czego wymaga od jądra">Zapisywalnego <code>pwmN_auto_channels_temp</code></td><td data-label="Stan w jądrze"><span class="pill pill-mainline">Wejdzie w Linuksie 7.5</span></td></tr>
 </tbody>
 </table>
 </div>
-<p>Te zmiany są w Linuksie 7.5. Dystrybucje wprowadzają nowe jądra we własnym tempie; dopóki jądro w systemie nie ma tych zmian, Baseboard pokazuje wentylatory, ale nie może nimi sterować ani pokazać ich krzywych. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
+<p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5. Dystrybucje wprowadzają nowe jądra we własnym tempie; dopóki jądro w systemie nie ma tych zmian, Baseboard pokazuje wentylatory, ale nie może nimi sterować ani pokazać ich krzywych. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
 </section>
 
 <section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul" data-sekcja="sekcja-praca-w-jadrze">
@@ -173,7 +177,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-released">W wydanych jądrach</span><span class="vh">,</span> <span class="head-note">od Linuksa 7.5</span></h3>
+<h3><span class="pill pill-mainline">W głównym drzewie</span><span class="vh">,</span> <span class="head-note">wejdą w Linuksie 7.5</span></h3>
 <p class="subsys">hwmon (czujniki i wentylatory)</p>
 </div>
 <ul class="rows">
@@ -231,7 +235,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <div data-sekcja="sekcja-pomocnik">
 <h3 id="pomocnik">Pomocnik systemowy do sterowania wentylatorami</h3>
 <p>Pomocnik to mała usługa systemowa, która zmienia obroty wentylatorów dla Baseboard. Nie może być częścią Flatpaka, więc jest osobnym pakietem, na razie tylko dla Fedory. Przy ustawianiu obrotów trzeba podać hasło, które wystarcza na kilka minut. Gdy pomocnik kończy pracę, wentylatory wracają do automatu BIOS.</p>
-<p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5 lub nowszego.</strong> Na starszym jądrze pomocnika można zainstalować, ale nie zmieni on żadnego wentylatora.</p>
+<p>Na jądrze starszym niż 7.5 pomocnika można zainstalować, ale nie zmieni on żadnego wentylatora.</p>
 <pre><code>sudo dnf copr enable tbojanowski/baseboard
 sudo dnf install baseboard-helper</code></pre>
 <p>Baseboard sam zauważy pomocnika. Żeby usunąć go całkowicie:</p>

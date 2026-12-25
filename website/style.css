@@ -115,6 +115,29 @@ a:hover {
     padding: 0 1.25rem;
 }
 
+/* Until Linux 7.5 is out: over the band and its glow, in the
+   colours of the badge. */
+.notice {
+    position: relative;
+    z-index: 1;
+    background: var(--badge-bg);
+    color: var(--text);
+    text-align: center;
+}
+
+.notice p {
+    max-width: 56.5rem;
+    margin: 0 auto;
+    padding: 0.7rem 1.25rem;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    text-wrap: balance;
+}
+
+.notice strong {
+    color: var(--badge-fg);
+}
+
 /* Top of the page: a band of colour that the large screenshot reaches up
    into by --overlap. */
 
