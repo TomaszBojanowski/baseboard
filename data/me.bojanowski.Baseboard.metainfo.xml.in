@@ -7,11 +7,10 @@
   <name>Baseboard</name>
   <summary>MSI motherboard sensors and fans</summary>
   <description>
-    <p>A native GNOME app for the sensors and fans of MSI motherboards on Linux. Sensor readings work on any board. Fan header names and, later, fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI.</p>
+    <p>A native GNOME app for the sensors and fans of MSI motherboards on Linux. Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs Linux 7.5 or newer and the system helper, a separate package.</p>
     <p>The Overview shows the processor, graphics card and board with their temperature over the last five minutes, the fans, memory and disks, and one sentence that says whether everything is fine. It warns when the processor gets very hot, when the CPU fan stops and when a voltage is outside its tolerance.</p>
-    <p>The Fans page shows the speed and duty cycle of every fan, named after the headers printed on the board, and the curves the board runs them by, where the kernel driver reports them. Baseboard does not change them yet.</p>
+    <p>The Fans page shows the speed and duty cycle of every fan, named after the headers printed on the board, and the curves the board runs them by, where the kernel driver reports them. On the verified board, you can run the system fans at a fixed speed or return them to Automatic BIOS. The curves cannot be changed yet.</p>
     <p>The System page shows the board, BIOS, processor, memory, graphics card and disks, and copies the details as text for bug reports.</p>
-    <p>Later versions will also control fans, onboard RGB lighting and power profiles.</p>
     <p>MSI and MSI product names are trademarks of Micro-Star International Co., Ltd. Baseboard is an independent project and is not affiliated with or endorsed by MSI.</p>
   </description>
   <url type="homepage">https://baseboard.bojanowski.me</url>
