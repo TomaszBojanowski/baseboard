@@ -42,7 +42,7 @@
 <div class="icon"><img src="../icon.svg" alt="" width="128" height="128"></div>
 <p class="badge">Wczesna wersja</p>
 <h1>Baseboard</h1>
-<p class="lead">Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie.</p>
+<p class="lead">Natywna aplikacja GNOME do czujników i&nbsp;wentylatorów płyt głównych MSI w Linuksie.</p>
 <p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też Linux 7.5 lub nowszy i pomocnik systemowy, osobny pakiet.</p>
 <p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
 <div class="actions">
@@ -239,13 +239,16 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <p>Wentylatory najpierw wracają do automatu BIOS. Zostają tylko wpisy w dzienniku systemu, klucz podpisu repozytorium i profil płyty, jeśli dodano go w <code>/etc</code>.</p>
 <p>Pomocnika obowiązują stałe zasady bezpieczeństwa:</p>
 <ul>
-<li>minimalne wypełnienie dla wentylatora procesora i pompy;</li>
-<li>pompa nigdy nie staje;</li>
-<li>gdy pojawi się edycja krzywych: krzywe procesora i pompy muszą osiągać 100 % najpóźniej przy temperaturze awaryjnej;</li>
 <li>złącza w trybie ręcznym wracają do trybu Automat BIOS, gdy pomocnik się zakończy albo ulegnie awarii, i przed wyłączeniem komputera;</li>
-<li>gdy temperatura dojdzie do progu awaryjnego (temperatura procesora: przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają do trybu Automat BIOS;</li>
+<li>gdy temperatura dojdzie do progu awaryjnego (a w przypadku procesora utrzyma się przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają do trybu Automat BIOS;</li>
 <li>ustawienia działają do następnego restartu;</li>
 <li>sterowanie tylko na płycie, do której pasuje profil, łącznie z rewizją PCB, i tylko na złączach, na których zmianę obrotów sprawdzono na tej płycie.</li>
+</ul>
+<p>Gdy Baseboard będzie sterować także wentylatorem procesora i pompą, dojdą zasady:</p>
+<ul>
+<li>minimalne wypełnienie dla wentylatora procesora i pompy;</li>
+<li>pompa nigdy nie staje;</li>
+<li>ich krzywe muszą osiągać 100 % najpóźniej przy temperaturze awaryjnej.</li>
 </ul>
 <h3>Ze źródeł</h3>
 <p>Potrzebne są Rust 1.92 lub nowszy, GTK 4.22, libadwaita 1.9 i Meson 1.1.</p>

@@ -99,13 +99,16 @@ The fans go back to Automatic BIOS first. Only the helper's entries in the syste
 
 The helper follows fixed safety rules:
 
-- minimum duty cycles for the CPU fan and the pump;
-- the pump never stops;
-- once curves can be edited, the CPU and pump curves must reach 100 % at or below the emergency temperature;
 - headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;
 - when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;
 - settings last until the next reboot;
 - fan control works only on a board that matches its profile, including the PCB revision, and only on headers where changing the fan has been tested on that board.
+
+Once Baseboard can also control the CPU fan and the pump, these rules will apply too:
+
+- minimum duty cycles for the CPU fan and the pump;
+- the pump never stops;
+- their curves must reach 100 % at or below the emergency temperature.
 
 ## Roadmap and kernel support
 
