@@ -120,11 +120,15 @@ if with_helper
     )
   endif
 
-  # The limit of docs/PROJEKT.md §7, M2.8: 5.0 of 10.
+  # A limit of 2.0 of 10, well below the 5.0 of docs/PROJEKT.md §7, M2.8.
+  # Without --user systemd-analyze makes /run/systemd when it is not there,
+  # which a build as a normal user (COPR) may not do; --user does not count
+  # that the service runs as root, some 0.3.
   systemd_analyze = find_program('systemd-analyze', required: false)
   if systemd_analyze.found()
     test('helper-unit-security', systemd_analyze,
-      args: ['security', '--offline=yes', '--threshold=50', '--no-pager', helper_unit],
+      args: ['--user', 'security', '--offline=yes', '--threshold=20', '--no-pager', helper_unit],
+      env: {'XDG_RUNTIME_DIR': meson.current_build_dir()},
     )
   endif
 endif
