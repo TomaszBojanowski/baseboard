@@ -1162,7 +1162,7 @@ Uwaga do projektu (D62, D67): karta „Procesor” na stronie Wentylatory zakła
 #### M2.4 Wygląd strony Wentylatory (D62)
 
 **Makiety** w `makiety/` (opis w `makiety/OPIS.md`), rendery poza repozytorium (`makiety/renderuj.sh` z `OUT=…`, `NARROW=1`, `ACCENT=…`):
-- `wentylatory.html`: bez parametru pełne sterowanie (`curves` z pomocnikiem), `?stan=podglad` (brak pomocnika), `?stan=tylko-odczyt` (jądro Fedory);
+- `wentylatory.html`: bez parametru komputer w spoczynku, `?stan=85`, `?stan=reczny`, `?stan=fabryczny`, `?stan=stoi`;
 - `wentylatory-szczegoly.html`: strona krzywej jednego złącza, `?wentylator=pump1`, `?stan=85`.
 
 Wszystkie w jasnym i ciemnym stylu, w szerokim (1200 px) i wąskim oknie (400 px, pasek boczny zwinięty jak poniżej 600 sp). Pasek boczny ma tylko istniejące strony: Przegląd, Wentylatory, System. Dane to odczyty z MS-7E61 z 2026-11-11 (moduł v1, krzywe z ustawień BIOS-u właściciela, temp1 46 °C); własne krzywe, tryb ręczny i stany błędów są przykładowe.

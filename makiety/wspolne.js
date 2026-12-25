@@ -47,9 +47,7 @@
     plus: `<path d="M8 3v10M3 8h10"/>`,
     minus: `<path d="M3 8h10"/>`,
     copy: `<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.2 V3 A1.5 1.5 0 0 0 9 1.5 H4 A1.5 1.5 0 0 0 2.5 3 V8 A1.5 1.5 0 0 0 4 9.5 H3.5"/>`,
-    restore: `<path d="M13.3 8 A5.3 5.3 0 1 1 11.6 4.1"/><path d="M12.2 1.4 V4.6 H9"/>`,
     external: `<path d="M9.5 2.5 H13.5 V6.5M13.5 2.5 L7.5 8.5"/><path d="M12 9.5 V13.5 H2.5 V4 H6.5"/>`,
-    drop: `<path d="M8 1.8 C8 1.8 3.6 6.9 3.6 9.9 A4.4 4.4 0 0 0 12.4 9.9 C12.4 6.9 8 1.8 8 1.8Z"/>`,
     trash: `<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.8 9.5h6.4L12 4"/>`,
     thermo: `<path d="M6.3 9.3V3a1.7 1.7 0 0 1 3.4 0v6.3a3.2 3.2 0 1 1-3.4 0Z"/><circle cx="8" cy="11.7" r="1.3" ${F}/>`,
     leaf: `<path d="M13.5 2.5 C6 2.5 2.5 6 2.5 13.5 C10 13.5 13.5 10 13.5 2.5Z"/><path d="M2.5 13.5 L9 7"/>`,
@@ -57,11 +55,9 @@
     reboot: `<path d="M4 3.5 A6 6 0 1 0 8 2"/><path d="M8 2 L5.6 0.6M8 2 L6.4 4.4"/>`,
     lock: `<rect x="3" y="7" width="10" height="7.5" rx="1.5"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/>`,
     pencil: `<path d="M10.5 2.5 L13.5 5.5 L5.5 13.5 H2.5 V10.5 Z"/>`,
-    error: `<circle cx="8" cy="8" r="6.5"/><path d="M5.7 5.7l4.6 4.6M10.3 5.7l-4.6 4.6"/>`,
     curve: `<path d="M1.5 13.5 H14.5M1.5 13.5 V2"/><path d="M3 11.5 L6.5 10 L9.5 6.5 L13.5 3"/>`,
     hand: `<path d="M5 8.5V3.6a1.1 1.1 0 0 1 2.2 0V7.5M7.2 7V2.6a1.1 1.1 0 0 1 2.2 0V7M9.4 7V3.4a1.1 1.1 0 0 1 2.2 0V9.5c0 2.8-1.8 4.8-4.4 4.8-2 0-3-1-4-2.6L1.9 9.6a1.1 1.1 0 0 1 1.8-1.2L5 9.8"/>`,
     package: `<path d="M8 1.6 L14 4.6 V11.4 L8 14.4 L2 11.4 V4.6 Z"/><path d="M2 4.6 L8 7.6 L14 4.6M8 7.6 V14.4"/>`,
-    keyboard: `<rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/><path d="M4 6.8h.1M6.6 6.8h.1M9.3 6.8h.1M12 6.8h.1M5 9.8h6"/>`,
     // As in the app (D69): the board, its socket, a memory slot on the
     // right and an expansion slot under the socket; and the three buttons
     // of the window.
@@ -79,8 +75,6 @@
       `<path d="M6 1.2v2.3M10 1.2v2.3M6 12.5v2.3M10 12.5v2.3M1.2 6h2.3M1.2 10h2.3M12.5 6h2.3M12.5 10h2.3"/>`,
     list: `<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.8" cy="4" r=".9" ${F}/><circle cx="2.8" cy="8" r=".9" ${F}/><circle cx="2.8" cy="12" r=".9" ${F}/>`,
   };
-
-  window.iconPaths = ICONS;
 
   window.icon = function (name, extra = "") {
     return `<svg class="ic ${extra}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name] || ""}</svg>`;
@@ -110,18 +104,9 @@
 
   function build() {
     const body = document.body;
-    const page = body.dataset.nav || body.dataset.page;
+    const page = body.dataset.page;
     const content = document.getElementById("content");
     const headEnd = document.getElementById("header-end");
-    const banner = document.getElementById("banner");
-    const bottom = document.getElementById("bottom-bar");
-
-    // A sheet of components, without the window around it.
-    if (body.dataset.sheet) {
-      replaceIcons();
-      finish();
-      return;
-    }
 
     const nav = PAGES.map(([id, label, ic]) =>
       `<div class="nav-row${id === page ? " selected" : ""}" role="link">${icon(ic)}<span>${label}</span></div>`
@@ -161,23 +146,8 @@
         </div>
       </section>`;
 
-    const pane = win.querySelector(".content-pane");
-    if (banner) {
-      const b = document.createElement("div");
-      b.className = "banner";
-      b.innerHTML = banner.innerHTML;
-      pane.appendChild(b);
-    }
-    pane.appendChild(content);
-    if (bottom) {
-      const b = document.createElement("div");
-      b.className = "bottombar";
-      b.innerHTML = bottom.innerHTML;
-      pane.appendChild(b);
-      bottom.remove();
-    }
+    win.querySelector(".content-pane").appendChild(content);
     if (headEnd) headEnd.remove();
-    if (banner) banner.remove();
     body.prepend(win);
 
     replaceIcons();

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Render the HTML mockups to PNG, light and dark, with headless Chromium.
 # Usage: makiety/renderuj.sh [page[@state] ...]   (default: all pages)
-#   page@state  opens page.html?stan=state, e.g. wentylatory@podglad
+#   page@state  opens page.html?stan=state, e.g. wentylatory@reczny
 #   OUT=dir     output directory (default: png/ next to this script)
 #   NARROW=1    also a narrow window (400 px, sidebar collapsed)
 #   ACCENT=x    a libadwaita accent color instead of the default blue
