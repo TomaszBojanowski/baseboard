@@ -11,9 +11,9 @@
 #
 # Without an option the release is that of the spec, for the tag of a
 # release, whose entry in %changelog is written by hand. With --test N it
-# is a package for tests, built locally only: release 0.N.git<commit>,
-# below the release of the same version, and an entry in %changelog that
-# names it. Needs git, cargo, tar, xz and rpmbuild.
+# is a package for tests, never for the COPR project of the releases:
+# release 0.N.git<commit>, below the release of the same version, and an
+# entry in %changelog that names it. Needs git, cargo, tar, xz and rpmbuild.
 set -eu
 test=
 if [ "${1-}" = --test ]; then

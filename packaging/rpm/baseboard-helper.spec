@@ -2,7 +2,8 @@
 
 # The system helper alone, without the app (docs/PROJEKT.md §10.4, §10.5).
 # `sh packaging/rpm/srpm.sh OUTDIR` makes the source package. Packages for
-# tests are built locally only; COPR builds the tag of a release.
+# tests are built locally or in the COPR project for tests; the project of
+# the releases builds only their tags.
 
 Name:           baseboard-helper
 # srpm.sh puts the version of meson.build here.
