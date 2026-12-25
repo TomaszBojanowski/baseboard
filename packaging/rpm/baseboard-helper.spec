@@ -32,6 +32,8 @@ BuildRequires:  polkit-devel
 BuildRequires:  python3
 BuildRequires:  python3-dbusmock
 BuildRequires:  rust >= 1.92
+# systemd-analyze: without it the test of the unit's sandbox is left out.
+BuildRequires:  systemd
 BuildRequires:  systemd-rpm-macros
 
 Requires:       dbus-common
