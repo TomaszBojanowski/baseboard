@@ -169,6 +169,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D160 | 2026-12-25 | Wiersz „Biblioteka lm-sensors” mówi tylko to, co jest zawsze prawdą: „Nieużywana: nie udało się wczytać biblioteki” („Not used: the library could not be loaded”), „Nieużywana: zainstalowana wersja nie jest obsługiwana” („Not used: the installed version is not supported”), „Nieużywana: nie udało się uruchomić biblioteki” („Not used: the library failed to start”). Powód zmiany: biblioteka, której nie da się wczytać, może być zainstalowana, a brak funkcji nie musi znaczyć, że wersja jest za stara. Wiersz się rozwija i pokazuje oryginalny komunikat. Zastępuje D95 | §5.4, §7 M2 (M2.7) |
 | D161 | 2026-12-25 | Makiety edytora i arkusza stanów w układzie sprzed D62 usunięte, bez przerysowania: wzorem trybu ręcznego jest aplikacja, a edytora arkusze z rundy D87–D95 | §7 M2 (M2.4) |
 | D162 | 2026-12-25 | Gdy biblioteka lm-sensors nie jest używana, wiersz „Konfiguracja lm-sensors” ma ikonę informacji i mówi „Znaleziona, ale nieużywana” („Found, but not used”), a pod tym podaje te same ścieżki. Zielony znak tylko wtedy, gdy biblioteka czyta te pliki | §5.4 |
+| D163 | 2026-12-25 | Gdy wszystko jest w porządku, a biblioteka lm-sensors nie jest używana, strona System mówi „Czujniki i sterownik w porządku” („Sensors and driver are in order”), bez słowa o konfiguracji | §5.4 |
 
 ## Szczegóły decyzji
 

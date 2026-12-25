@@ -336,7 +336,7 @@ fn memory_total(slots: Option<&[MemorySlot]>) -> Option<String> {
 /// profile, is information, not a problem (D60).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Health {
-    Fine,
+    Fine(String),
     Limited(String),
     Attention(Vec<String>),
 }
@@ -382,7 +382,11 @@ pub fn health(
     match (detection.profile(), driver.level) {
         (None, _) => Health::Limited(no_profile()),
         (Some(_), Some(DriverLevel::ReadOnly)) => Health::Limited(read_only_fans()),
-        _ => Health::Fine,
+        // Without libsensors nothing reads its configuration (D163).
+        _ if matches!(extras.source, Some(Choice::Sysfs { .. })) => {
+            Health::Fine(gettext("Sensors and driver are in order"))
+        }
+        _ => Health::Fine(gettext("Sensors, driver and configuration are in order")),
     }
 }
 
@@ -391,11 +395,11 @@ pub fn health(
 /// problem with how many more there are.
 pub(super) fn status_texts(health: &Health) -> (&'static str, &'static str, String, String) {
     match health {
-        Health::Fine => (
+        Health::Fine(what) => (
             "baseboard-ok-symbolic",
             "success",
             alert::everything_fine(),
-            gettext("Sensors, driver and configuration are in order"),
+            what.clone(),
         ),
         Health::Limited(why) => (
             "help-about-symbolic",
@@ -1849,15 +1853,31 @@ mod tests {
         let health_of = |info: &SystemInfo, alerts: &[String]| {
             health(&supported, info, Extras::default(), alerts)
         };
-        assert_eq!(health_of(&fine, &[]), Health::Fine);
-        let (_, _, title, line) = status_texts(&health_of(&fine, &[]));
-        assert_eq!(
-            (title.as_str(), line.as_str()),
+        // The configuration only while libsensors reads it (D163).
+        for (source, words) in [
             (
-                "Everything is fine",
-                "Sensors, driver and configuration are in order"
-            )
-        );
+                Choice::Libsensors {
+                    version: "3.6.2".into(),
+                },
+                "Sensors, driver and configuration are in order",
+            ),
+            (
+                Choice::Sysfs {
+                    error: libsensors::Error::Init(-4),
+                },
+                "Sensors and driver are in order",
+            ),
+        ] {
+            let extras = Extras {
+                source: Some(&source),
+                ..Extras::default()
+            };
+            let (_, class, title, line) = status_texts(&health(&supported, &fine, extras, &[]));
+            assert_eq!(
+                (class, title.as_str(), line.as_str()),
+                ("success", "Everything is fine", words)
+            );
+        }
 
         let read_only = SystemInfo {
             fan_driver: FanDriver {
