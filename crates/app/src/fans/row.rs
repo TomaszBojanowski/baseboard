@@ -22,6 +22,7 @@ use baseboard_core::units::{Numbers, UNIT_SPACE, duty_to_percent, percent};
 use gettextrs::{gettext, pgettext};
 use gtk::{glib, pango};
 
+use super::controls::not_controlled;
 use super::curve_page::mode_text;
 use super::spark::Spark;
 
@@ -60,6 +61,8 @@ pub(super) struct FanLine {
     pub full_speed: bool,
     /// Another program took it from an emergency (D117).
     pub taken: bool,
+    /// The driver does not control the header, and a helper sets others.
+    pub not_controlled: bool,
     /// The driver has the curve, but reading it failed.
     pub curve_unreadable: bool,
     /// The line of the small chart, in °C and 0–255; empty without one.
@@ -83,7 +86,8 @@ impl FanLine {
 
     /// The state in plain words, when there is one: a stopped fan, what an
     /// emergency does to it, an empty header, a curve that could not be
-    /// read, manual mode, or a visible move to the target.
+    /// read, a header without control, manual mode, or a visible move to
+    /// the target.
     pub(super) fn state(&self) -> Option<String> {
         if self.stopped || self.still {
             // Translators: under a fan on the Fans page when it was spinning
@@ -108,6 +112,9 @@ impl FanLine {
         if self.curve_unreadable {
             return Some(gettext("The curve could not be read"));
         }
+        if self.not_controlled {
+            return Some(not_controlled());
+        }
         if self.mode == Some(Mode::Manual) {
             // Translators: under a fan on the Fans page, its mode.
             return Some(pgettext("fan state", "Manual"));
@@ -126,7 +133,9 @@ impl FanLine {
     }
 
     /// The texts of the subtitle, longest first: in a narrow window the
-    /// speed and duty cycle with the state, then the state alone.
+    /// speed and duty cycle with the state, then the state alone. Why a
+    /// header is not controlled never goes away, so it never takes the
+    /// place of the numbers: both break into lines.
     pub(super) fn subtitles(&self, narrow: bool, numbers: &Numbers) -> Vec<String> {
         let state = self.state();
         if !narrow {
@@ -137,6 +146,7 @@ impl FanLine {
             values = format!("{values} · {}", percent(duty_to_percent(duty)));
         }
         match state {
+            Some(state) if self.not_controlled => vec![format!("{values} · {state}")],
             Some(state) => vec![format!("{values} · {state}"), state],
             None => vec![values],
         }
@@ -182,6 +192,9 @@ impl FanLine {
         }
         if self.curve_unreadable {
             parts.push(gettext("The curve could not be read"));
+        }
+        if self.not_controlled {
+            parts.push(not_controlled());
         }
         parts.join(", ")
     }
@@ -602,6 +615,7 @@ mod tests {
             still: false,
             full_speed: false,
             taken: false,
+            not_controlled: false,
             curve_unreadable: false,
             chart: vec![(40.0, 255.0)],
             now: Some((50.0, 255.0)),
@@ -757,6 +771,19 @@ mod tests {
             ..pump()
         };
         assert_eq!(aux.subtitles(true, &numbers), ["0\u{a0}rpm"]);
+        // With a helper it says why there is no control, and keeps its speed
+        // in a narrow window.
+        let aux = FanLine {
+            not_controlled: true,
+            ..aux
+        };
+        let why = "The driver does not control this header.";
+        assert_eq!(aux.subtitles(false, &numbers), [why]);
+        assert_eq!(
+            aux.subtitles(true, &numbers),
+            [format!("0\u{a0}rpm · {why}")]
+        );
+        assert!(aux.description(&numbers).ends_with(why));
     }
 
     /// The description says everything the row leaves out, as one list

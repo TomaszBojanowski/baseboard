@@ -601,6 +601,19 @@ impl Tour {
             labels.iter().any(|label| simple(&label.label()) == footer)
         })
         .await;
+        let not_controlled = gettext("The driver does not control this header.");
+        self.shows(
+            "the list says why the extra fan cannot be set",
+            move |tour| {
+                let rows = tour.mapped::<gtk::Inscription>();
+                rows.iter().any(|line| {
+                    let text = line.text();
+                    text.is_some_and(|text| text.contains(not_controlled.as_str()))
+                })
+            },
+        )
+        .await;
+        self.whole_texts("the Fans page with a helper").await;
 
         self.open_fan(&cpu).await;
         let why = gettext("Changing this fan has not been checked on this board.");

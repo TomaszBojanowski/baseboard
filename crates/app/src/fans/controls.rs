@@ -71,13 +71,16 @@ impl View {
     }
 }
 
+/// On the page of a fan, and in the list for a header without a page.
+pub(super) fn not_controlled() -> String {
+    gettext("The driver does not control this header.")
+}
+
 /// Why a fan cannot be changed, in a sentence (A3.3, A3.6, A3.7).
 fn why_not(reason: ReadOnly, role: FanRole) -> String {
     match (reason, role) {
         (ReadOnly::Revision, _) => revision(),
-        (ReadOnly::Driver | ReadOnly::Profile, _) => {
-            gettext("The driver does not control this header.")
-        }
+        (ReadOnly::Driver | ReadOnly::Profile, _) => not_controlled(),
         (ReadOnly::Untested, FanRole::Cpu) => {
             gettext("Changing this fan has not been checked on this board.")
         }

@@ -383,6 +383,7 @@ fn fan_line(
         still: fan.stands_still(),
         full_speed: state.is_some_and(|state| state.emergency),
         taken: locked && overridden,
+        not_controlled: false,
         curve_unreadable: fan.curve_unreadable(),
         // Also in manual mode: the curve stays in the controller. And what
         // can be set, or why not, is on the page too.
@@ -394,8 +395,9 @@ fn fan_line(
 }
 
 /// A row of the list for a header the driver does not control (JAF_1), as
-/// the Overview shows it.
-fn read_only_line(row: &Row, numbers: &Numbers) -> FanLine {
+/// the Overview shows it, and why it cannot be set when `control`, what the
+/// helper says, is there: the row has no page to say it.
+fn read_only_line(row: &Row, numbers: &Numbers, control: Option<&Control>) -> FanLine {
     let (header, duty, verified) = match &row.subtitle {
         Subtitle::Header {
             header,
@@ -426,6 +428,7 @@ fn read_only_line(row: &Row, numbers: &Numbers) -> FanLine {
         still: false,
         full_speed: false,
         taken: false,
+        not_controlled: control.is_some(),
         curve_unreadable: false,
         chart: Vec::new(),
         now: None,
@@ -991,7 +994,8 @@ impl FansPage {
             .iter()
             .map(|fan| fan_line(fan, &context, value, stopped, control))
             .collect();
-        lines.extend(model.read_only.iter().map(|r| read_only_line(r, numbers)));
+        let read_only = model.read_only.iter();
+        lines.extend(read_only.map(|row| read_only_line(row, numbers, control)));
 
         // The card with the reserved line, and under it what the kernel can
         // do.
