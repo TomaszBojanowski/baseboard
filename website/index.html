@@ -5,11 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baseboard: sensors and fans of MSI motherboards on Linux</title>
-<meta name="description" content="A native GNOME app for the sensors and fans of MSI motherboards on Linux. Early version, read only.">
+<meta name="description" content="A native GNOME app for the sensors and fans of MSI motherboards on Linux. Early version. Fan control works on one verified board.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://baseboard.bojanowski.me/">
 <meta property="og:title" content="Baseboard: sensors and fans of MSI motherboards on Linux">
-<meta property="og:description" content="A native GNOME app for the sensors and fans of MSI motherboards on Linux. Early version, read only.">
+<meta property="og:description" content="A native GNOME app for the sensors and fans of MSI motherboards on Linux. Early version. Fan control works on one verified board.">
 <meta property="og:image" content="https://baseboard.bojanowski.me/screenshots/0.2.2/overview-en.png">
 <meta property="og:image:width" content="1572">
 <meta property="og:image:height" content="1072">
@@ -40,10 +40,10 @@
 </div>
 <div class="intro">
 <div class="icon"><img src="icon.svg" alt="" width="128" height="128"></div>
-<p class="badge">Early version, read only</p>
+<p class="badge">Early version</p>
 <h1>Baseboard</h1>
 <p class="lead">A native GNOME app for the sensors and fans of MSI motherboards on Linux.</p>
-<p class="lead-note">Sensor readings work on any board. Fan header names and, later, fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI.</p>
+<p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs Linux 7.5 or newer and the system helper, a separate package.</p>
 <p class="unofficial">Unofficial and independent: not affiliated with, endorsed by or supported by MSI.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Install</a>
@@ -97,7 +97,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <div class="wrap">
 <nav class="toc" aria-label="Contents">
 <ul>
-<li><a href="#today">What it shows</a></li>
+<li><a href="#today">What it does</a></li>
 <li><a href="#how">How it works</a></li>
 <li><a href="#kernel">Fans and the kernel</a></li>
 <li><a href="#kernel-work">Kernel work</a></li>
@@ -108,11 +108,12 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </nav>
 <main id="main">
 <section id="today" aria-labelledby="today-title" data-sekcja="sekcja-funkcje">
-<h2 id="today-title">What it shows today</h2>
-<p>Baseboard shows readings, fan curves and system information, but does not change any settings yet. The current release is 0.2.2.</p>
+<h2 id="today-title">What it does today</h2>
+<p>Baseboard shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. The current release is 0.3.0.</p>
 <ul>
 <li>An Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine. It warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance.</li>
 <li>A Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see <a href="#kernel">Fans and the kernel</a>). The driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans.</li>
+<li>Manual mode for the system fans of the verified board: set a fixed speed in percent, or go back to Automatic BIOS; this needs Linux 7.5 or newer and the system helper (see <a href="#helper">System helper for fan control</a>).</li>
 <li>An All Sensors page with every temperature, fan speed and voltage, its source, its range since the app started and, for voltages, how it compares with the tolerance.</li>
 <li>A System page with the board, BIOS, processor, memory, graphics card and disks, with technical details and the state of the fan driver one click away.</li>
 <li>A “Copy Information” button that copies the system information as text for bug reports, without serial numbers or MAC addresses.</li>
@@ -122,13 +123,13 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="how" aria-labelledby="how-title" data-sekcja="sekcja-jak-dziala">
 <h2 id="how-title">How it works</h2>
-<p>For sensors and fans Baseboard relies only on the kernel drivers and their standard hwmon interface in sysfs, through libsensors where it is installed. It has no hardware access of its own: no I/O ports, no <code>/dev/port</code> or <code>/dev/mem</code>, and nothing in user space writes to the embedded controller (EC). It runs as a normal user.</p>
+<p>For sensors and fans Baseboard relies only on the kernel drivers and their standard hwmon interface in sysfs, through libsensors where it is installed. It has no hardware access of its own: no I/O ports, no <code>/dev/port</code> or <code>/dev/mem</code>, and nothing in user space writes to the embedded controller (EC). The app runs as a normal user. Only the system helper changes fan settings, and it does so through the same kernel driver.</p>
 <p>What belongs to one board, such as the names of its fan headers and the tolerances of its voltages, is kept in a board profile, a data file. Baseboard’s point of reference is the sensor and fan features of MSI Center on Windows.</p>
 </section>
 
 <section id="kernel" aria-labelledby="kernel-title" data-sekcja="sekcja-jadro">
 <h2 id="kernel-title">Fans and the kernel</h2>
-<p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them; the driver in Linux 7.4 or older does not, and it reports the duty cycle of only some fans. Fan control will come in a later version. From then on, each level below will unlock by itself once the kernel supports it, without a new Baseboard release.</p>
+<p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them; the driver in Linux 7.4 or older does not, and it reports the duty cycle of only some fans. Manual mode was added in 0.3.0 and needs the system helper. Manual mode and the curve preview unlock by themselves once the kernel supports them, without a new Baseboard release. Curve editing and the choice of temperature source will come in later versions.</p>
 <div class="table">
 <table>
 <thead>
@@ -136,14 +137,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </thead>
 <tbody>
 <tr><th scope="row">Read only</th><td data-label="What Baseboard does">Shows temperatures, voltages and fan speeds (since Baseboard 0.1.0)</td><td data-label="What it needs from the kernel">The <code>nct6683</code> driver</td><td data-label="Kernel status"><span class="pill pill-released">In current kernels</span></td></tr>
-<tr><th scope="row">Manual mode</th><td data-label="What Baseboard does">Lets you set each fan to a fixed speed, in percent (in a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN</code> and <code>pwmN_enable</code></td><td data-label="Kernel status"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
-<tr><th scope="row">Curve preview</th><td data-label="What Baseboard does">Shows the fan curves stored in the board and the temperature each one follows (since Baseboard 0.2.0)</td><td data-label="What it needs from the kernel">Readable <code>pwmN_auto_point*</code> and <code>pwmN_auto_channels_temp</code></td><td data-label="Kernel status"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
-<tr><th scope="row">Curve editing</th><td data-label="What Baseboard does">Lets you change the fan curves; the board keeps running them even when the app is closed (in a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_point*</code></td><td data-label="Kernel status"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
-<tr><th scope="row">Temperature source</th><td data-label="What Baseboard does">Lets you choose the temperature a fan curve follows (in a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_channels_temp</code></td><td data-label="Kernel status"><span class="pill pill-mainline">Coming in Linux 7.5</span></td></tr>
+<tr><th scope="row">Manual mode</th><td data-label="What Baseboard does">Lets you set system fans to a fixed speed, in percent (since Baseboard 0.3.0)</td><td data-label="What it needs from the kernel">Writable <code>pwmN</code> and <code>pwmN_enable</code></td><td data-label="Kernel status"><span class="pill pill-released">In Linux 7.5 and newer</span></td></tr>
+<tr><th scope="row">Curve preview</th><td data-label="What Baseboard does">Shows the fan curves stored in the board and the temperature each one follows (since Baseboard 0.2.0)</td><td data-label="What it needs from the kernel">Readable <code>pwmN_auto_point*</code> and <code>pwmN_auto_channels_temp</code></td><td data-label="Kernel status"><span class="pill pill-released">In Linux 7.5 and newer</span></td></tr>
+<tr><th scope="row">Curve editing</th><td data-label="What Baseboard does">Lets you change the fan curves; the board keeps running them even when the app is closed (in a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_point*</code></td><td data-label="Kernel status"><span class="pill pill-released">In Linux 7.5 and newer</span></td></tr>
+<tr><th scope="row">Temperature source</th><td data-label="What Baseboard does">Lets you choose the temperature a fan curve follows (in a later Baseboard version)</td><td data-label="What it needs from the kernel">Writable <code>pwmN_auto_channels_temp</code></td><td data-label="Kernel status"><span class="pill pill-released">In Linux 7.5 and newer</span></td></tr>
 </tbody>
 </table>
 </div>
-<p>These changes are in the mainline kernel and will be part of Linux 7.5, which is not out yet. Distributions will pick them up on their own schedule; until your kernel has them, fan control and the curve preview work only with a test build of the driver. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
+<p>These changes are part of Linux 7.5. Distributions pick up new kernels on their own schedule; until yours has these changes, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
 </section>
 
 <section id="kernel-work" aria-labelledby="kernel-work-title" data-sekcja="sekcja-praca-w-jadrze">
@@ -172,7 +173,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <div class="card">
 <div class="card-head">
-<h3><span class="pill pill-mainline">In the mainline tree</span><span class="vh">,</span> <span class="head-note">coming in Linux 7.5</span></h3>
+<h3><span class="pill pill-released">In released kernels</span><span class="vh">,</span> <span class="head-note">since Linux 7.5</span></h3>
 <p class="subsys">hwmon (sensors and fans)</p>
 </div>
 <ul class="rows">
@@ -194,7 +195,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="boards" aria-labelledby="boards-title" data-sekcja="sekcja-zgodnosc">
 <h2 id="boards-title">Supported boards</h2>
-<p>One board is verified: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, PCB revision 1. On other computers Baseboard runs in a generic mode: you get the readings, but no header names and no fan control.</p>
+<p>One board is verified: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, PCB revision 1. On other computers Baseboard runs in a generic mode: you get the readings, but no header names and no fan control. On the verified board, Baseboard can control SYS_FAN1 to SYS_FAN4; CPU_FAN1, PUMP_SYS1 and EZ Conn (JAF_1) are read only.</p>
 <p>Profiles for other boards will be based only on their manuals, public sources and tests on the hardware. Until the header mapping has been tested on a board, its profile provides readings and names, but no fan control.</p>
 <h3>Report your board</h3>
 <p>Open an <a href="https://github.com/TomaszBojanowski/baseboard/issues" data-licz="zgloszenia">issue on GitHub</a> and paste the text from <strong>System → Copy Information</strong>. It includes:</p>
@@ -208,14 +209,14 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <li>the graphics cards, with their PCI IDs and VBIOS version;</li>
 <li>the disks, except removable ones, with their size and firmware version;</li>
 <li>the network cards and their drivers;</li>
-<li>the hwmon devices, the state of the <code>nct6683</code> driver and the level of fan control it allows.</li>
+<li>the hwmon devices, the state of the <code>nct6683</code> driver, the level of fan control it allows and the state of the system helper.</li>
 </ul>
 <p>It contains no serial numbers or MAC addresses.</p>
 </section>
 
 <section id="install" aria-labelledby="install-title" data-sekcja="sekcja-instalacja">
 <h2 id="install-title">Install</h2>
-<p>Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has fan control.</p>
+<p>Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has a curve editor.</p>
 <h3>From the bojanowski.me repository (recommended)</h3>
 <p>The repository is signed and shared with the author’s other apps. Updates come with a regular <code>flatpak update</code>; the GNOME runtime comes from Flathub.</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -227,6 +228,25 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>To read the sensors and system information, the Flatpak has read-only access to the udev database. It cannot see the system’s lm-sensors configuration, so the labels and the <code>ignore</code> and <code>compute</code> statements from <code>/etc/sensors.d</code> do not apply; the board’s readings are still scaled and named according to its profile. To use that configuration, give the app read-only access to all of <code>/etc</code>:</p>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>From inside the sandbox, Baseboard cannot see other programs that control fans, and Diagnostics, opened from the System page, says so.</p>
+<h3 id="helper">System helper for fan control</h3>
+<p>The helper is a small system service that changes fan speeds for Baseboard. It cannot be part of a Flatpak, so it is a separate package, for now only for Fedora. You are asked for your password when you change a fan, and the fans return to Automatic BIOS when the helper stops.</p>
+<p><strong>Fan control needs Linux 7.5 or newer.</strong> On an older kernel you can install the helper, but it cannot change any fan.</p>
+<pre><code>sudo dnf copr enable tbojanowski/baseboard
+sudo dnf install baseboard-helper</code></pre>
+<p>Baseboard detects the helper automatically. To remove it completely:</p>
+<pre><code>sudo dnf remove baseboard-helper
+sudo dnf copr remove tbojanowski/baseboard</code></pre>
+<p>The fans go back to Automatic BIOS first. Only the helper’s entries in the system log, the repository’s signing key and any board profile you added in <code>/etc</code> are left behind.</p>
+<p>The helper follows fixed safety rules:</p>
+<ul>
+<li>minimum duty cycles for the CPU fan and the pump;</li>
+<li>the pump never stops;</li>
+<li>once curves can be edited, the CPU and pump curves must reach 100 % at or below the emergency temperature;</li>
+<li>headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;</li>
+<li>when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;</li>
+<li>settings last until the next reboot;</li>
+<li>fan control works only on a board that matches its profile, including the PCB revision, and only on headers where changing the fan has been tested on that board.</li>
+</ul>
 <h3>From source</h3>
 <p>Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/baseboard.git
@@ -243,17 +263,8 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 
 <section id="plans" aria-labelledby="plans-title" data-sekcja="sekcja-plany">
 <h2 id="plans-title">Plans</h2>
-<h3>Next: fan control</h3>
-<p>The curve preview came in 0.2.0. Next comes a small system helper (D-Bus and polkit), the only part allowed to change fan settings, then manual mode and a curve editor. The helper cannot be part of a Flatpak and will come as a separate system package. It follows fixed safety rules:</p>
-<ul>
-<li>minimum duty cycles for the CPU fan and the pump;</li>
-<li>the pump never stops;</li>
-<li>the CPU and pump curves reach 100 % at or below the emergency temperature;</li>
-<li>headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;</li>
-<li>when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;</li>
-<li>settings last until the next reboot;</li>
-<li>fan control works only on a board that matches its profile, including the PCB revision, and only on headers where changing the fan has been tested on that board.</li>
-</ul>
+<h3>Next: a curve editor</h3>
+<p>The curve preview came in 0.2.0, and manual mode in 0.3.0 with a small system helper (D-Bus and polkit), the only part allowed to change fan settings. Next comes a curve editor.</p>
 <h3>Under consideration</h3>
 <p>These are ideas without a schedule, and they may not happen:</p>
 <ul>
