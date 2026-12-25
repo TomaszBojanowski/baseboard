@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 21:24+0100\n"
+"POT-Creation-Date: 2026-12-25 21:25+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -2229,14 +2229,11 @@ msgid "Overview"
 msgstr "Przegląd"
 
 #. Translators: a short message after an update of
-#. the system helper.
-#: crates/app/src/window.rs:556
-msgid ""
-"The system helper restarted. Fans that were in manual mode are back in "
-"Automatic BIOS."
-msgstr ""
-"Pomocnik systemowy uruchomił się ponownie. Wentylatory z trybu ręcznego "
-"wróciły do automatu BIOS."
+#. the system helper. It has to fit in two lines of a
+#. narrow window: a third one is cut off.
+#: crates/app/src/window.rs:557
+msgid "The system helper restarted. Fans are back in Automatic BIOS."
+msgstr "Pomocnik uruchomił się ponownie. Wentylatory w automacie BIOS."
 
 #. Translators: a short message when no password was given
 #. for changing a fan.

@@ -552,9 +552,9 @@ impl BaseboardWindow {
                     }
                     self.tell(&gettext(
                         // Translators: a short message after an update of
-                        // the system helper.
-                        "The system helper restarted. Fans that were in manual mode are back in \
-                         Automatic BIOS.",
+                        // the system helper. It has to fit in two lines of a
+                        // narrow window: a third one is cut off.
+                        "The system helper restarted. Fans are back in Automatic BIOS.",
                     ));
                 }
             }
