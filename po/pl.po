@@ -31,10 +31,9 @@ msgid "MSI motherboard sensors and fans"
 msgstr "Czujniki i wentylatory płyt MSI"
 
 #: data/me.bojanowski.Baseboard.desktop.in:10
-msgid "sensors;temperature;fan;voltage;hardware;motherboard;mainboard;RGB;"
+msgid "sensors;temperature;fan;voltage;hardware;motherboard;mainboard;"
 msgstr ""
-"czujniki;temperatura;wentylator;napięcie;sprzęt;płyta "
-"główna;płyta;RGB;sensors;"
+"czujniki;temperatura;wentylator;napięcie;sprzęt;płyta główna;płyta;sensors;"
 
 #: data/me.bojanowski.Baseboard.gschema.xml:7
 msgid "Window width"
