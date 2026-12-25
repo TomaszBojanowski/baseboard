@@ -917,6 +917,7 @@ mod tests {
             curve: fan.curve().is_some(),
             notice: None,
             busy: false,
+            locked: false,
             pending: false,
         }
     }

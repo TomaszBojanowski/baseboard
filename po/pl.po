@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 08:10+0100\n"
+"POT-Creation-Date: 2026-12-25 11:56+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -627,70 +627,70 @@ msgstr "/pl/#jadro"
 msgid "Kernel status"
 msgstr "Stan w jądrze"
 
-#: crates/app/src/fans.rs:174
+#: crates/app/src/fans.rs:175
 msgid "Open a system fan to set its speed."
 msgstr "Otwórz wentylator systemowy, żeby ustawić jego obroty."
 
-#: crates/app/src/fans.rs:181
+#: crates/app/src/fans.rs:182
 msgid "Changes stay after you close Baseboard, until the computer restarts."
 msgstr ""
 "Zmiany pozostają po zamknięciu Baseboard, do ponownego uruchomienia "
 "komputera."
 
 #. Translators: a button; gives every fan back to the board.
-#: crates/app/src/fans.rs:184
+#: crates/app/src/fans.rs:185
 msgid "Restore Automatic BIOS"
 msgstr "Przywróć automat BIOS"
 
 #. Translators: in the legend of the fan charts, the hatched zone
 #. below the lowest duty cycle of a header.
-#: crates/app/src/fans.rs:213
+#: crates/app/src/fans.rs:214
 msgid "below the header's minimum"
 msgstr "poniżej minimum złącza"
 
 #. Translators: in the legend of the fan charts, the red dashed line.
-#: crates/app/src/fans.rs:215
+#: crates/app/src/fans.rs:216
 msgid "emergency threshold"
 msgstr "próg awaryjny"
 
 #. Translators: in the legend of the fan charts, the green dot.
-#: crates/app/src/fans.rs:217
+#: crates/app/src/fans.rs:218
 msgid "now: temperature and duty cycle"
 msgstr "teraz: temperatura i wypełnienie"
 
 #. Translators: in the legend of the fan charts, the dashed line of
 #. a curve before its first point and after its last one.
-#: crates/app/src/fans.rs:220
+#: crates/app/src/fans.rs:221
 msgid "curve extension"
 msgstr "przedłużenie krzywej"
 
-#: crates/app/src/fans.rs:566 crates/app/src/fans.rs:831
+#: crates/app/src/fans.rs:572 crates/app/src/fans.rs:838
 msgid "Fans are speeding up"
 msgstr "Wentylatory przyspieszają"
 
 #. Translators: read by screen readers for the list of fans.
-#: crates/app/src/fans.rs:608 crates/app/src/overview/summary.rs:583
+#: crates/app/src/fans.rs:614 crates/app/src/overview/summary.rs:583
 #: crates/app/src/overview/texts.rs:21 crates/app/src/window.rs:67
 #: crates/app/src/window.ui:63
 msgid "Fans"
 msgstr "Wentylatory"
 
 #. Translators: Baseboard cannot control the board's fans here.
-#: crates/app/src/fans.rs:864 crates/app/src/system/sections.rs:882
+#: crates/app/src/fans.rs:871 crates/app/src/system/sections.rs:882
 msgid "Fan control unavailable"
 msgstr "Sterowanie wentylatorami niedostępne"
 
 #. Translators: {} is the name of the board's chip, e.g. nct6687.
-#: crates/app/src/fans.rs:875 crates/app/src/system/sections.rs:889
+#: crates/app/src/fans.rs:882 crates/app/src/system/sections.rs:889
 #, rust-format
 msgid "The board's {} chip was not found"
 msgstr "Nie znaleziono układu płyty {}"
 
-#: crates/app/src/fans.rs:891 crates/app/src/overview.rs:574
+#: crates/app/src/fans.rs:898 crates/app/src/overview.rs:574
 msgid "All readings are hidden"
 msgstr "Wszystkie odczyty są ukryte"
 
-#: crates/app/src/fans.rs:892 crates/app/src/overview.rs:575
+#: crates/app/src/fans.rs:899 crates/app/src/overview.rs:575
 msgid "Turn them on again in Preferences."
 msgstr "Można je włączyć z powrotem w preferencjach."
 
@@ -705,81 +705,81 @@ msgstr "Odczyt czujników…"
 msgid "Details"
 msgstr "Szczegóły"
 
-#: crates/app/src/fans/controls.rs:76
+#: crates/app/src/fans/controls.rs:78
 msgid "The driver does not control this header."
 msgstr "Sterownik nie steruje tym złączem."
 
-#: crates/app/src/fans/controls.rs:85
+#: crates/app/src/fans/controls.rs:87
 msgid "Changing this fan has not been checked on this board."
 msgstr "Zmiany tego wentylatora nie sprawdzono na tej płycie."
 
-#: crates/app/src/fans/controls.rs:88
+#: crates/app/src/fans/controls.rs:90
 msgid "Changing this header has not been checked on this board."
 msgstr "Zmiany tego złącza nie sprawdzono na tej płycie."
 
-#: crates/app/src/fans/controls.rs:96
+#: crates/app/src/fans/controls.rs:98
 msgid "The fan keeps one speed whatever the temperature."
 msgstr "Wentylator trzyma stałe obroty niezależnie od temperatury."
 
-#: crates/app/src/fans/controls.rs:97
+#: crates/app/src/fans/controls.rs:99
 msgid "The board sets the speed from its own curve."
 msgstr "Obroty ustawia płyta według własnej krzywej."
 
-#: crates/app/src/fans/controls.rs:99
+#: crates/app/src/fans/controls.rs:101
 msgid "The board sets the speed. This driver does not show its curve."
 msgstr "Obroty ustawia płyta. Ten sterownik nie pokazuje jej krzywej."
 
-#: crates/app/src/fans/controls.rs:110
+#: crates/app/src/fans/controls.rs:112
 msgid "The fan is back in Automatic BIOS."
 msgstr "Wentylator wrócił do automatu BIOS."
 
-#: crates/app/src/fans/controls.rs:135
+#: crates/app/src/fans/controls.rs:137
 msgid "The board's controller did not accept the setting"
 msgstr "Kontroler płyty nie przyjął ustawienia"
 
-#: crates/app/src/fans/controls.rs:140
+#: crates/app/src/fans/controls.rs:143
+msgid "Baseboard stopped controlling it and does not overwrite the change."
+msgstr "Baseboard przestał nim sterować i nie nadpisuje tej zmiany."
+
+#: crates/app/src/fans/controls.rs:149
+msgid "Choose a mode to control it again."
+msgstr "Wybierz tryb, żeby znów nim sterować."
+
+#: crates/app/src/fans/controls.rs:152
 msgid "Another program changed this fan"
 msgstr "Inny program zmienił ten wentylator"
 
-#: crates/app/src/fans/controls.rs:142
-msgid ""
-"Baseboard stopped controlling it and does not overwrite the change. Choose a "
-"mode to control it again."
-msgstr ""
-"Baseboard przestał nim sterować i nie nadpisuje tej zmiany. Wybierz tryb, "
-"żeby znów nim sterować."
-
-#: crates/app/src/fans/controls.rs:148
+#: crates/app/src/fans/controls.rs:156
 msgid "The speed of a fan could not be read."
 msgstr "Nie udało się odczytać obrotów jednego z wentylatorów."
 
-#: crates/app/src/fans/controls.rs:149
+#: crates/app/src/fans/controls.rs:157
 msgid "A fan that has to turn stood still."
 msgstr "Wentylator, który musi się kręcić, stanął."
 
-#: crates/app/src/fans/controls.rs:150
+#: crates/app/src/fans/controls.rs:158
 msgid "The fan driver was loaded again."
 msgstr "Sterownik wentylatorów został załadowany ponownie."
 
-#: crates/app/src/fans/controls.rs:154
+#: crates/app/src/fans/controls.rs:162
 msgid "Baseboard stopped controlling this fan"
 msgstr "Baseboard przestał sterować tym wentylatorem"
 
 #. Translators: read by screen readers for the slider of a fan in
 #. manual mode.
-#: crates/app/src/fans/controls.rs:197
+#: crates/app/src/fans/controls.rs:205
 msgid "Fan speed"
 msgstr "Obroty wentylatora"
 
 #. Translators: under the slider of a fan in manual mode; {duty} is
 #. "0 %".
-#: crates/app/src/fans/controls.rs:209
+#: crates/app/src/fans/controls.rs:217
 #, rust-format
 msgid "{duty} stops this fan."
 msgstr "{duty} zatrzymuje ten wentylator."
 
 #. Translators: read by screen readers for the switch of a fan's mode.
-#: crates/app/src/fans/controls.rs:267 crates/app/src/fans/curve_page.rs:349
+#: crates/app/src/fans/controls.rs:275 crates/app/src/fans/curve_page.rs:349
 msgid "Mode"
 msgstr "Tryb"
 

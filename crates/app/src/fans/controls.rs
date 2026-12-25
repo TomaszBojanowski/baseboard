@@ -60,6 +60,8 @@ pub(super) struct View {
     /// Nothing can be chosen at the moment: another mode is on its way, or
     /// manual mode is locked.
     pub busy: bool,
+    /// Manual mode is locked, so no text asks for a mode (D159).
+    pub locked: bool,
     /// Some change is under way, so what the driver says may be late.
     pub pending: bool,
 }
@@ -136,13 +138,19 @@ fn notice(view: &View) -> Option<NoticeView> {
                 automatic(),
             )
         },
-        FanNotice::OtherProgram => warning(
-            gettext("Another program changed this fan"),
-            gettext(
-                "Baseboard stopped controlling it and does not overwrite the change. Choose a \
-                 mode to control it again.",
-            ),
-        ),
+        FanNotice::OtherProgram => {
+            let stopped =
+                gettext("Baseboard stopped controlling it and does not overwrite the change.");
+            let text = if view.locked {
+                stopped
+            } else {
+                format!(
+                    "{stopped} {}",
+                    gettext("Choose a mode to control it again.")
+                )
+            };
+            warning(gettext("Another program changed this fan"), text)
+        }
         FanNotice::Stopped(lost) => {
             let why = match lost {
                 Lost::SpeedError => gettext("The speed of a fan could not be read."),
@@ -447,6 +455,7 @@ mod tests {
             curve: true,
             notice: None,
             busy: false,
+            locked: false,
             pending: false,
         }
     }
@@ -532,6 +541,21 @@ mod tests {
         let other = said(FanNotice::OtherProgram, Mode::Manual);
         assert_eq!(other.title, "Another program changed this fan");
         assert!(other.button.is_none());
+        assert_eq!(
+            other.text,
+            "Baseboard stopped controlling it and does not overwrite the change. Choose a mode \
+             to control it again."
+        );
+        let locked = notice(&View {
+            notice: Some(FanNotice::OtherProgram),
+            busy: true,
+            locked: true,
+            ..view(SET, Some(Mode::Manual))
+        });
+        assert_eq!(
+            locked.unwrap().text,
+            "Baseboard stopped controlling it and does not overwrite the change."
+        );
         let stopped = said(FanNotice::Stopped(Lost::SpeedError), Mode::Auto);
         assert_eq!(
             stopped.text,

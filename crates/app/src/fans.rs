@@ -169,7 +169,8 @@ fn link_icon_place(label: &gtk::Label) -> Option<gdk::Rectangle> {
     ))
 }
 
-/// The footer of the list, when some system fan can be set (D94).
+/// The footer of the list, when some system fan can be set (D94) and manual
+/// mode is not locked (D159).
 fn footer_text() -> String {
     keep_last_words(&gettext("Open a system fan to set its speed."), 3)
 }
@@ -317,7 +318,7 @@ fn fan_line(
     let numbers = context.numbers;
     let name = overview::name(&fan.row.name, numbers);
     let state = control.and_then(|control| control.state(&fan.key));
-    let locked = control.is_some_and(|control| control.emergency.is_some());
+    let locked = locked(control);
     let overridden = state.is_some_and(|state| state.lost == Some(Lost::EmergencyOverridden));
     let has_mode = matches!(fan.kind, FanKind::Full { .. });
     let mode = fan_mode(fan).filter(|_| has_mode);
@@ -452,7 +453,12 @@ fn mode(session: &Session, model: Option<&Page>, key: &str) -> Option<Mode> {
 /// locked: the bar on top has what there is to do then.
 fn changes(session: &Session) -> bool {
     let control = session.control.as_ref();
-    control.is_some_and(|control| control.active() && control.emergency.is_none())
+    control.is_some_and(|control| control.active() && !locked(Some(control)))
+}
+
+/// Manual mode is locked after an emergency: nothing can be set.
+fn locked(control: Option<&Control>) -> bool {
+    control.is_some_and(|control| control.emergency.is_some())
 }
 
 /// The rows of the list are narrow in a narrow window, and beside the
@@ -739,7 +745,7 @@ impl FansPage {
         let under_way = changes.under_way.get(&fan.key);
         let control = session.control.as_ref();
         let state = control.and_then(|control| control.state(&fan.key));
-        let locked = control.is_some_and(|control| control.emergency.is_some());
+        let locked = locked(control);
         let switching = under_way.is_some_and(|(_, switching)| *switching);
         controls::View {
             key: fan.key.clone(),
@@ -752,6 +758,7 @@ impl FansPage {
             curve: fan.curve().is_some(),
             notice: fan_notice(state, changes.failed.get(&fan.key).copied()),
             busy: locked || switching || !session.may_call(),
+            locked,
             pending: under_way.is_some(),
         }
     }
@@ -1008,7 +1015,7 @@ impl FansPage {
             fan.role == FanRole::Sys && matches!(access, Access::Set { .. })
         };
         imp.footer
-            .set_visible(!no_control && model.fans.iter().any(can_set));
+            .set_visible(!no_control && !locked(control) && model.fans.iter().any(can_set));
         let speeding = !no_control && row::speeding_up(&lines);
         self.show_card(sample, speeding);
 

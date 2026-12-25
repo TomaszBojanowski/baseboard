@@ -585,8 +585,7 @@ impl Tour {
 
     /// With a helper (`tests/fake_helper.py`): the switch, the slider, the
     /// banner, what cannot be set and what goes wrong (`control_sys1`),
-    /// another program, and an emergency, on the list and on the pages of
-    /// the fans.
+    /// another program, and an `emergency`.
     async fn control(&self) {
         let name = |role, number| {
             let name = Name::Fan { role, number };
@@ -596,10 +595,14 @@ impl Tour {
         let (sys1, sys2) = (name(FanRole::Sys, 1), name(FanRole::Sys, 2));
         self.open(Page::Fans, |found| !found.is_empty()).await;
         let footer = gettext("Open a system fan to set its speed.");
-        self.until("the list says what opens the speed of a fan", move |tour| {
+        let says_open = move |tour: &Tour| {
             let labels = tour.mapped::<gtk::Label>();
             labels.iter().any(|label| simple(&label.label()) == footer)
-        })
+        };
+        self.until(
+            "the list says what opens the speed of a fan",
+            says_open.clone(),
+        )
         .await;
         let not_controlled = gettext("The driver does not control this header.");
         self.shows(
@@ -655,7 +658,21 @@ impl Tour {
         self.choose_mode("auto").await;
         self.until("another program has the fan again", taken).await;
 
-        self.open_fan(&sys1).await;
+        self.emergency(&cpu, &sys1, &sys2, says_open).await;
+    }
+
+    /// An emergency, on the list and on the pages of the fans; another
+    /// program has `sys2`. `says_open`: the list says what opens the speed
+    /// of a fan.
+    async fn emergency(
+        &self,
+        cpu: &str,
+        sys1: &str,
+        sys2: &str,
+        says_open: impl Fn(&Tour) -> bool + Clone + 'static,
+    ) {
+        let manual = |tour: &Tour| tour.mode_is("manual");
+        self.open_fan(sys1).await;
         self.choose_mode("manual").await;
         self.until("manual mode before an emergency", manual).await;
         self.move_slider(100.0).await;
@@ -673,6 +690,11 @@ impl Tour {
             })
         })
         .await;
+        let asks = says_open.clone();
+        self.shows("the list asks for no speed in an emergency", move |tour| {
+            !asks(tour)
+        })
+        .await;
         self.whole_texts("the Fans page, an emergency").await;
         self.clear_waits("on the list").await;
         let (width, height) = self.window.default_size();
@@ -688,15 +710,15 @@ impl Tour {
                 .await;
         }
 
-        self.open_fan(&cpu).await;
+        self.open_fan(cpu).await;
         self.shows(
             "the page of a read-only fan says the emergency",
             says_hot.clone(),
         )
         .await;
         self.whole_texts(&format!("{cpu}, an emergency")).await;
-        self.clear_waits(&cpu).await;
-        self.open_fan(&sys1).await;
+        self.clear_waits(cpu).await;
+        self.open_fan(sys1).await;
         let locked = {
             let says_hot = says_hot.clone();
             move |tour: &Tour| {
@@ -710,7 +732,21 @@ impl Tour {
         self.shows("the page of a locked fan says the emergency", locked)
             .await;
         self.whole_texts(&format!("{sys1}, an emergency")).await;
-        self.clear_waits(&sys1).await;
+        self.clear_waits(sys1).await;
+        let stopped =
+            gettext("Baseboard stopped controlling it and does not overwrite the change.");
+        let choose = format!(
+            "{stopped} {}",
+            gettext("Choose a mode to control it again.")
+        );
+        self.open_fan(sys2).await;
+        self.shows(
+            "the page of a fan that another program changed asks for no mode in an emergency",
+            move |tour| tour.says(&stopped),
+        )
+        .await;
+        self.whole_texts(&format!("{sys2}, an emergency")).await;
+        self.open_fan(sys1).await;
         // The processor of the fake helper cools down when it is asked.
         let asked = WidgetExt::activate_action(&self.window, "win.ask-helper", None);
         self.check(asked.is_ok(), "the helper is asked again");
@@ -725,6 +761,15 @@ impl Tour {
             move |tour| !says_hot(tour) && tour.mode_is("auto"),
         )
         .await;
+        self.open_fan(sys2).await;
+        self.shows(
+            "the page of a fan that another program changed asks for a mode again",
+            move |tour| tour.says(&choose),
+        )
+        .await;
+        self.open(Page::Fans, |found| !found.is_empty()).await;
+        self.shows("the list says again what opens the speed", says_open)
+            .await;
     }
 
     /// "Clear" is there, and cannot be clicked while it is too hot.
