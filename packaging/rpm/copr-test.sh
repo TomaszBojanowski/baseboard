@@ -9,7 +9,7 @@
 #
 #   sh packaging/rpm/copr-test.sh OWNER/PROJECT [FEDORA]
 #
-# FEDORA is the release of the container: 45 (the default) or rawhide.
+# FEDORA is the release of the container: 44, 45 (the default) or rawhide.
 # Needs podman and the network. Each check prints OK or FAILED; the exit
 # code is the number of checks that failed. What the installed helper does
 # on the bus is for container-test.sh.
