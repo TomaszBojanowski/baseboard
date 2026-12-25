@@ -61,7 +61,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </div>
 </header>
 
-<section class="shots" aria-label="Screenshots">
+<section class="shots" aria-label="Screenshots" data-sekcja="sekcja-zrzuty">
 <figure class="shot main-shot">
 <picture>
 <source srcset="screenshots/0.2.2/overview-dark-en.webp" media="(prefers-color-scheme: dark)">
@@ -107,7 +107,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </ul>
 </nav>
 <main id="main">
-<section id="today" aria-labelledby="today-title">
+<section id="today" aria-labelledby="today-title" data-sekcja="sekcja-funkcje">
 <h2 id="today-title">What it shows today</h2>
 <p>Baseboard shows readings, fan curves and system information, but does not change any settings yet. The current release is 0.2.2.</p>
 <ul>
@@ -120,13 +120,13 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </ul>
 </section>
 
-<section id="how" aria-labelledby="how-title">
+<section id="how" aria-labelledby="how-title" data-sekcja="sekcja-jak-dziala">
 <h2 id="how-title">How it works</h2>
 <p>For sensors and fans Baseboard relies only on the kernel drivers and their standard hwmon interface in sysfs, through libsensors where it is installed. It has no hardware access of its own: no I/O ports, no <code>/dev/port</code> or <code>/dev/mem</code>, and nothing in user space writes to the embedded controller (EC). It runs as a normal user.</p>
 <p>What belongs to one board, such as the names of its fan headers and the tolerances of its voltages, is kept in a board profile, a data file. Baseboard’s point of reference is the sensor and fan features of MSI Center on Windows.</p>
 </section>
 
-<section id="kernel" aria-labelledby="kernel-title">
+<section id="kernel" aria-labelledby="kernel-title" data-sekcja="sekcja-jadro">
 <h2 id="kernel-title">Fans and the kernel</h2>
 <p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them; the driver in Linux 7.4 or older does not, and it reports the duty cycle of only some fans. Fan control will come in a later version. From then on, each level below will unlock by itself once the kernel supports it, without a new Baseboard release.</p>
 <div class="table">
@@ -146,7 +146,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>These changes are in the mainline kernel and will be part of Linux 7.5, which is not out yet. Distributions will pick them up on their own schedule; until your kernel has them, fan control and the curve preview work only with a test build of the driver. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
 </section>
 
-<section id="kernel-work" aria-labelledby="kernel-work-title">
+<section id="kernel-work" aria-labelledby="kernel-work-title" data-sekcja="sekcja-praca-w-jadrze">
 <h2 id="kernel-work-title">Kernel work</h2>
 <p>Support for this board in the Linux kernel is being developed alongside the app, in the mainline kernel tree.</p>
 
@@ -192,7 +192,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </div>
 </section>
 
-<section id="boards" aria-labelledby="boards-title">
+<section id="boards" aria-labelledby="boards-title" data-sekcja="sekcja-zgodnosc">
 <h2 id="boards-title">Supported boards</h2>
 <p>One board is verified: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, PCB revision 1. On other computers Baseboard runs in a generic mode: you get the readings, but no header names and no fan control.</p>
 <p>Profiles for other boards will be based only on their manuals, public sources and tests on the hardware. Until the header mapping has been tested on a board, its profile provides readings and names, but no fan control.</p>
@@ -213,7 +213,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>It contains no serial numbers or MAC addresses.</p>
 </section>
 
-<section id="install" aria-labelledby="install-title">
+<section id="install" aria-labelledby="install-title" data-sekcja="sekcja-instalacja">
 <h2 id="install-title">Install</h2>
 <p>Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has fan control.</p>
 <h3>From the bojanowski.me repository (recommended)</h3>
@@ -241,7 +241,7 @@ meson devenv -C build ./crates/app/baseboard</code></pre>
 flatpak run me.bojanowski.Baseboard</code></pre>
 </section>
 
-<section id="plans" aria-labelledby="plans-title">
+<section id="plans" aria-labelledby="plans-title" data-sekcja="sekcja-plany">
 <h2 id="plans-title">Plans</h2>
 <h3>Next: fan control</h3>
 <p>The curve preview came in 0.2.0. Next comes a small system helper (D-Bus and polkit), the only part allowed to change fan settings, then manual mode and a curve editor. The helper cannot be part of a Flatpak and will come as a separate system package. It follows fixed safety rules:</p>
@@ -271,7 +271,7 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" data-licz="github">License: GPL-3.0-or-later</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" data-licz="kawa">Buy me a coffee</a></li>
 </ul>
-<p>This website is part of Baseboard and is licensed under GPL-3.0-or-later. It counts visits and clicks with self-hosted Umami, without cookies.</p>
+<p>This website is part of Baseboard and is licensed under GPL-3.0-or-later. This page counts visits, clicks and the sections people reach with self-hosted Umami, without cookies.</p>
 <p>MSI, MSI Center and MSI product names are trademarks of Micro-Star International Co., Ltd. Baseboard is an independent project and is not affiliated with or endorsed by MSI.</p>
 </footer>
 </div>
@@ -280,6 +280,17 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
   if (el && window.umami) umami.track(el.dataset.licz);
 }, true);
+const timers = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    clearTimeout(timers.get(e.target));
+    if (e.isIntersecting) timers.set(e.target, setTimeout(() => {
+      io.unobserve(e.target);
+      if (window.umami) umami.track(e.target.dataset.sekcja);
+    }, 2000));
+  }
+}, { rootMargin: "-50% 0px -50% 0px" });
+document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 </script>
 </body>
 </html>

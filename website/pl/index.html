@@ -61,7 +61,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </div>
 </header>
 
-<section class="shots" aria-label="Zrzuty ekranu">
+<section class="shots" aria-label="Zrzuty ekranu" data-sekcja="sekcja-zrzuty">
 <figure class="shot main-shot">
 <picture>
 <source srcset="../screenshots/0.2.2/overview-dark-pl.webp" media="(prefers-color-scheme: dark)">
@@ -107,7 +107,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </ul>
 </nav>
 <main id="main">
-<section id="dzis" aria-labelledby="dzis-tytul">
+<section id="dzis" aria-labelledby="dzis-tytul" data-sekcja="sekcja-funkcje">
 <h2 id="dzis-tytul">Co pokazuje dziś</h2>
 <p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, ale jeszcze nie zmienia żadnych ustawień. Obecne wydanie to 0.2.2.</p>
 <ul>
@@ -120,13 +120,13 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </ul>
 </section>
 
-<section id="jak" aria-labelledby="jak-tytul">
+<section id="jak" aria-labelledby="jak-tytul" data-sekcja="sekcja-jak-dziala">
 <h2 id="jak-tytul">Jak działa</h2>
 <p>Czujniki i wentylatory Baseboard czyta wyłącznie przez sterowniki jądra i ich standardowy interfejs hwmon w sysfs, a jeśli jest zainstalowana, przez bibliotekę libsensors. Nie ma własnego dostępu do sprzętu: żadnych portów I/O, <code>/dev/port</code> ani <code>/dev/mem</code>, a z przestrzeni użytkownika nic nie pisze do kontrolera wbudowanego (EC). Działa jako zwykły użytkownik.</p>
 <p>To, co dotyczy jednej płyty, czyli nazwy złączy wentylatorów i tolerancje napięć, leży w profilu płyty, w pliku danych. Punktem odniesienia jest część MSI Center dla Windows odpowiedzialna za czujniki i wentylatory.</p>
 </section>
 
-<section id="jadro" aria-labelledby="jadro-tytul">
+<section id="jadro" aria-labelledby="jadro-tytul" data-sekcja="sekcja-jadro">
 <h2 id="jadro-tytul">Wentylatory a jądro</h2>
 <p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać w „Diagnostyce”, którą otwiera wiersz stanu na górze strony System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; sterownik z Linuksa 7.4 lub starszego ich nie podaje, a wypełnienie podaje tylko dla części wentylatorów. Sterowanie przyjdzie w jednej z kolejnych wersji, a od tego momentu każdy poziom z tabeli odblokuje się sam, gdy jądro go udostępni, bez nowego wydania Baseboard.</p>
 <div class="table">
@@ -146,7 +146,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5, który jeszcze nie wyszedł. Dystrybucje przejmują je we własnym tempie; dopóki jądro w systemie ich nie ma, sterowanie wentylatorami i podgląd krzywych działają tylko z testową wersją sterownika. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
 </section>
 
-<section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul">
+<section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul" data-sekcja="sekcja-praca-w-jadrze">
 <h2 id="praca-w-jadrze-tytul">Praca w jądrze</h2>
 <p>Obsługa tej płyty w jądrze Linuksa powstaje równolegle z aplikacją, w głównym drzewie jądra.</p>
 
@@ -192,7 +192,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </div>
 </section>
 
-<section id="plyty" aria-labelledby="plyty-tytul">
+<section id="plyty" aria-labelledby="plyty-tytul" data-sekcja="sekcja-zgodnosc">
 <h2 id="plyty-tytul">Obsługiwane płyty</h2>
 <p>Sprawdzona jest jedna płyta: <strong>MAG B850M MORTAR WIFI (MS-7E61)</strong>, rewizja PCB 1. Na innych komputerach Baseboard działa w trybie ogólnym: odczyty są, ale bez nazw złączy płyty i bez sterowania wentylatorami.</p>
 <p>Profile kolejnych płyt powstaną wyłącznie z ich instrukcji, publicznych źródeł i testów na sprzęcie. Dopóki przypisanie złączy nie zostanie sprawdzone na danej płycie, jej profil daje odczyty i nazwy, ale nie steruje wentylatorami.</p>
@@ -213,7 +213,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Nie ma w nim numerów seryjnych ani adresów MAC. Ten tekst jest zawsze po angielsku, także przy polskim interfejsie.</p>
 </section>
 
-<section id="instalacja" aria-labelledby="instalacja-tytul">
+<section id="instalacja" aria-labelledby="instalacja-tytul" data-sekcja="sekcja-instalacja">
 <h2 id="instalacja-tytul">Instalacja</h2>
 <p>Baseboard jest dostępny jako Flatpak. Wydanie na Flathubie będzie rozważane, gdy pojawi się sterowanie wentylatorami.</p>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
@@ -241,7 +241,7 @@ meson devenv -C build ./crates/app/baseboard</code></pre>
 flatpak run me.bojanowski.Baseboard</code></pre>
 </section>
 
-<section id="plany" aria-labelledby="plany-tytul">
+<section id="plany" aria-labelledby="plany-tytul" data-sekcja="sekcja-plany">
 <h2 id="plany-tytul">Plany</h2>
 <h3>Najbliżej: sterowanie wentylatorami</h3>
 <p>Po podglądzie krzywych z 0.2.0 mały pomocnik systemowy (D-Bus i polkit), jedyny element, który może zmieniać ustawienia wentylatorów, a na końcu tryb ręczny i edytor krzywych. Pomocnik nie może być częścią Flatpaka, więc trafi do osobnego pakietu systemowego. Obowiązują go stałe zasady bezpieczeństwa:</p>
@@ -271,7 +271,7 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" hreflang="en" data-licz="github">Licencja: GPL-3.0-or-later</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" hreflang="en" data-licz="kawa">Postaw kawę</a></li>
 </ul>
-<p>Ta strona jest częścią projektu Baseboard i jest objęta licencją GPL-3.0-or-later. Liczy odwiedziny i kliknięcia własnym Umami, bez ciasteczek.</p>
+<p>Ta strona jest częścią projektu Baseboard i jest objęta licencją GPL-3.0-or-later. Ta strona liczy odwiedziny, kliknięcia i sekcje, do których ludzie docierają, za pomocą własnego Umami, bez ciasteczek.</p>
 <p>MSI, MSI Center i nazwy produktów MSI są znakami towarowymi Micro-Star International Co., Ltd. Baseboard jest niezależnym projektem, niezwiązanym z MSI i bez jej poparcia.</p>
 </footer>
 </div>
@@ -280,6 +280,17 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
   if (el && window.umami) umami.track(el.dataset.licz);
 }, true);
+const timers = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    clearTimeout(timers.get(e.target));
+    if (e.isIntersecting) timers.set(e.target, setTimeout(() => {
+      io.unobserve(e.target);
+      if (window.umami) umami.track(e.target.dataset.sekcja);
+    }, 2000));
+  }
+}, { rootMargin: "-50% 0px -50% 0px" });
+document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 </script>
 </body>
 </html>
