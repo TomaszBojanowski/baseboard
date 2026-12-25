@@ -115,5 +115,5 @@ fi
 
 
 %changelog
-* Sun Nov 29 2026 Tomasz Bojanowski <tomasz@bojanowski.me>
+* Sat Dec 26 2026 Tomasz Bojanowski <tomasz@bojanowski.me> - 0.3.0-1
 - First package

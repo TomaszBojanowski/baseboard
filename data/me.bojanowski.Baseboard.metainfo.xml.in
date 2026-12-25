@@ -37,29 +37,29 @@
        release gets its own folder. -->
   <screenshots>
     <screenshot type="default">
+      <caption>A fixed speed, or the board's own curve</caption>
+      <image>https://baseboard.bojanowski.me/screenshots/0.3.0/manual-en.png</image>
+      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.3.0/manual-pl.png</image>
+    </screenshot>
+    <screenshot>
       <caption>Temperatures over the last five minutes, fans, memory and disks</caption>
-      <image>https://baseboard.bojanowski.me/screenshots/0.2.2/overview-en.png</image>
-      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.2.2/overview-pl.png</image>
+      <image>https://baseboard.bojanowski.me/screenshots/0.3.0/overview-en.png</image>
+      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.3.0/overview-pl.png</image>
     </screenshot>
     <screenshot>
       <caption>Every fan with its speed and duty cycle, named after its header</caption>
-      <image>https://baseboard.bojanowski.me/screenshots/0.2.2/fans-en.png</image>
-      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.2.2/fans-pl.png</image>
-    </screenshot>
-    <screenshot>
-      <caption>The curve the board runs the CPU fan by</caption>
-      <image>https://baseboard.bojanowski.me/screenshots/0.2.2/fan-curve-en.png</image>
-      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.2.2/fan-curve-pl.png</image>
+      <image>https://baseboard.bojanowski.me/screenshots/0.3.0/fans-en.png</image>
+      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.3.0/fans-pl.png</image>
     </screenshot>
     <screenshot>
       <caption>The board, BIOS, processor, memory, graphics card and disks</caption>
-      <image>https://baseboard.bojanowski.me/screenshots/0.2.2/system-en.png</image>
-      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.2.2/system-pl.png</image>
+      <image>https://baseboard.bojanowski.me/screenshots/0.3.0/system-en.png</image>
+      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.3.0/system-pl.png</image>
     </screenshot>
     <screenshot>
       <caption>The Overview in the dark style</caption>
-      <image>https://baseboard.bojanowski.me/screenshots/0.2.2/overview-dark-en.png</image>
-      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.2.2/overview-dark-pl.png</image>
+      <image>https://baseboard.bojanowski.me/screenshots/0.3.0/overview-dark-en.png</image>
+      <image xml:lang="pl">https://baseboard.bojanowski.me/screenshots/0.3.0/overview-dark-pl.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -68,6 +68,19 @@
   </branding>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-26">
+      <description>
+        <p>Fan control needs Linux 7.5, which is not out yet. It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
+        <p>Manual mode: Baseboard can now set fan speeds.</p>
+        <ul>
+          <li>Run a system fan at a fixed speed, or return it to Automatic BIOS; for now only on the MAG B850M MORTAR WIFI, where the CPU fan, the pump and EZ Conn stay read only</li>
+          <li>Fan control also needs the system helper, a separate package for Fedora; the website shows how to install it</li>
+          <li>If it gets too hot, fans in manual mode run at full speed, and manual mode stays locked until you choose Clear Lock</li>
+          <li>Diagnostics shows the state of the system helper and, if the lm-sensors library is not used, the reason</li>
+          <li>Expanded rows stay open when the data changes</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.2" date="2026-11-27">
       <description>
         <p>New temperature charts. Baseboard still only reads: it does not change any setting.</p>

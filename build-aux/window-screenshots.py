@@ -11,7 +11,7 @@
 #   python3 -I build-aux/window-screenshots.py website/screenshots/<version> \
 #       --scale SCALE --edge PIXELS [--out DIR]
 #
-#   --scale  the scale the screenshots were taken at (0.2.0: 1.25)
+#   --scale  the scale the screenshots were taken at (0.3.0: 2)
 #   --edge   pixels to cut off each side of the window: the light edge that
 #            a window has without a compositor (0.2.0: 6; with one: 0)
 #   --out    where to write (default: the screenshots' own folder)
@@ -32,7 +32,7 @@ from PIL import Image, ImageDraw
 RADIUS = 15  # window corners at scale 1, as on the openExpress pictures
 SITE_WIDTH = 1400
 SITE_QUALITY = 90
-README_SHOTS = ("overview-en", "overview-dark-en", "fans-en", "fans-dark-en")
+README_SHOTS = ("manual-en", "manual-dark-en", "overview-en", "overview-dark-en")
 SUPERSAMPLE = 4
 
 
