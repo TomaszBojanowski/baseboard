@@ -227,6 +227,18 @@ fn row(line: &Line) -> adw::ActionRow {
         // Paths and commands can be selected and copied.
         row.set_subtitle_selectable(true);
     }
+    if let Some(paths) = &line.paths {
+        // Words, and under them paths in a monospace font, in one text.
+        let escape = glib::markup_escape_text;
+        row.set_use_markup(true);
+        row.set_title(&escape(&line.title));
+        row.set_subtitle(&format!(
+            "{}\n<tt>{}</tt>",
+            escape(&line.value),
+            escape(paths)
+        ));
+        row.set_subtitle_selectable(true);
+    }
     if let Some(status) = line.status {
         row.add_prefix(&status_image(status));
     }

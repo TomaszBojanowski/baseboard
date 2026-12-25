@@ -135,7 +135,13 @@ fn expander_header(expander: &adw::ExpanderRow) -> Option<adw::ActionRow> {
 /// The value of `row` and its subtitle, each where there is one.
 fn row_description(row: &adw::ActionRow, value: Option<&gtk::Label>) -> String {
     let value = value.map(|value| value.label().to_string());
-    let subtitle = row.subtitle().map(|subtitle| subtitle.to_string());
+    let subtitle = row.subtitle().map(|subtitle| {
+        let plain = row
+            .uses_markup()
+            .then(|| pango::parse_markup(&subtitle, '\0').ok())
+            .flatten();
+        plain.map_or(subtitle, |(_, text, _)| text).to_string()
+    });
     value
         .into_iter()
         .chain(subtitle)
@@ -192,6 +198,9 @@ mod tests {
                 row_description(&row, Some(&value)),
                 "The lowest duty cycle Baseboard allows"
             );
+            // The words of a subtitle with markup, not its tags.
+            row.set_subtitle("Found\n<tt>/etc/a&amp;b.conf</tt>");
+            assert_eq!(row_description(&row, None), "Found\n/etc/a&b.conf");
         });
     }
 

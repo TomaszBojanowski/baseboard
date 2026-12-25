@@ -54,6 +54,8 @@ pub struct Line {
     pub status: Option<Status>,
     /// A path or a command, set in a monospace font.
     pub monospace: bool,
+    /// Paths under a value in words, one in a line.
+    pub paths: Option<String>,
     /// The icon of a part of the computer in the short list (D67).
     pub icon: Option<&'static str>,
     /// What the row unfolds, if anything.
@@ -91,6 +93,7 @@ impl Line {
             style: Style::Property,
             status: None,
             monospace: false,
+            paths: None,
             icon: None,
             folded: Vec::new(),
         }
@@ -117,6 +120,7 @@ impl Line {
             style: Style::NoData,
             status: None,
             monospace: false,
+            paths: None,
             icon: None,
             folded: Vec::new(),
         }
@@ -822,16 +826,27 @@ fn sensors_and_fans(detection: &Detection, info: &SystemInfo, extras: Extras) ->
             // "chip" is a statement of the lm-sensors configuration.
             gettext("No file has a chip statement for {}").replace("{}", chip),
         ),
-        (Some(_), Some(files)) => Line::item(
-            gettext("lm-sensors configuration"),
-            files
+        (Some(_), Some(files)) => {
+            let title = gettext("lm-sensors configuration");
+            let paths = files
                 .iter()
                 .map(|path| host_path(path))
                 .collect::<Vec<_>>()
-                .join("\n"),
-        )
-        .status(Some(Status::Ok))
-        .monospace(),
+                .join("\n");
+            if matches!(extras.source, Some(Choice::Sysfs { .. })) {
+                Line {
+                    paths: Some(paths),
+                    // Translators: the lm-sensors configuration, whose files
+                    // are listed below, while the lm-sensors library is not
+                    // used.
+                    ..Line::item(title, gettext("Found, but not used"))
+                }
+            } else {
+                Line::item(title, paths)
+                    .status(Some(Status::Ok))
+                    .monospace()
+            }
+        }
     };
 
     let programs = match info.fan_programs.as_deref() {
@@ -1392,6 +1407,52 @@ mod tests {
             // Information, with its icon in line with the others (D64).
             assert_eq!(line.status, Some(Status::Info));
         }
+    }
+
+    /// The files of the lm-sensors configuration have a green tick only
+    /// while libsensors reads them; without it the row says that they are not
+    /// used, above the same paths (D162). Without files both say the same.
+    #[test]
+    fn configuration_line() {
+        let config = |source: &Choice, files: &[&str]| {
+            let info = SystemInfo {
+                sensors_config: Some(files.iter().map(Into::into).collect()),
+                ..SystemInfo::default()
+            };
+            let sections = sections(
+                &Dmi::default(),
+                &Detection::Supported(ms7e61()),
+                &info,
+                Extras {
+                    source: Some(source),
+                    ..Extras::default()
+                },
+            );
+            titled(
+                section(&sections, "Sensors and fans"),
+                "lm-sensors configuration",
+            )
+            .clone()
+        };
+        let used = Choice::Libsensors {
+            version: "3.6.2".into(),
+        };
+        let not_used = Choice::Sysfs {
+            error: libsensors::Error::Init(-4),
+        };
+        let files = ["/etc/sensors.d/a.conf", "/run/host/etc/sensors.d/b.conf"];
+        let paths = "/etc/sensors.d/a.conf\n/etc/sensors.d/b.conf";
+
+        let line = config(&used, &files);
+        assert_eq!((line.value.as_str(), line.paths), (paths, None));
+        assert_eq!((line.status, line.monospace), (Some(Status::Ok), true));
+
+        let line = config(&not_used, &files);
+        assert_eq!(line.value, "Found, but not used");
+        assert_eq!(line.paths.as_deref(), Some(paths));
+        assert_eq!(line.status, Some(Status::Info));
+
+        assert_eq!(config(&used, &[]), config(&not_used, &[]));
     }
 
     /// In a Flatpak sandbox (§10.3): the lm-sensors configuration row says

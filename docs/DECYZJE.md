@@ -168,6 +168,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D159 | 2026-12-25 | W czasie blokady awaryjnej (B4) aplikacja nie podpowiada tego, czego nie da się zrobić: znika stopka listy „Otwórz wentylator systemowy, żeby ustawić jego obroty.”, a na stronie wentylatora, który zmienił inny program, zdanie „Wybierz tryb, żeby znów nim sterować.”. Po zdjęciu blokady oba wracają. Uzupełnia D94 | §3.5.9, §5.5.3, §7 M2 (M2.4) |
 | D160 | 2026-12-25 | Wiersz „Biblioteka lm-sensors” mówi tylko to, co jest zawsze prawdą: „Nieużywana: nie udało się wczytać biblioteki” („Not used: the library could not be loaded”), „Nieużywana: zainstalowana wersja nie jest obsługiwana” („Not used: the installed version is not supported”), „Nieużywana: nie udało się uruchomić biblioteki” („Not used: the library failed to start”). Powód zmiany: biblioteka, której nie da się wczytać, może być zainstalowana, a brak funkcji nie musi znaczyć, że wersja jest za stara. Wiersz się rozwija i pokazuje oryginalny komunikat. Zastępuje D95 | §5.4, §7 M2 (M2.7) |
 | D161 | 2026-12-25 | Makiety edytora i arkusza stanów w układzie sprzed D62 usunięte, bez przerysowania: wzorem trybu ręcznego jest aplikacja, a edytora arkusze z rundy D87–D95 | §7 M2 (M2.4) |
+| D162 | 2026-12-25 | Gdy biblioteka lm-sensors nie jest używana, wiersz „Konfiguracja lm-sensors” ma ikonę informacji i mówi „Znaleziona, ale nieużywana” („Found, but not used”), a pod tym podaje te same ścieżki. Zielony znak tylko wtedy, gdy biblioteka czyta te pliki | §5.4 |
 
 ## Szczegóły decyzji
 
