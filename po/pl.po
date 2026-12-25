@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 13:07+0100\n"
+"POT-Creation-Date: 2026-12-25 21:24+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -1048,14 +1048,21 @@ msgstr ""
 msgid "Another program keeps changing {fan}"
 msgstr "Inny program wciąż zmienia {fan}"
 
-#. Translators: when an emergency can be cleared, e.g. "Can be
-#. cleared below 85 °C, now 91 °C."
-#: crates/app/src/fans/helper_bar.rs:174
-#, rust-format
-msgid "Can be cleared below {below}, now {now}."
-msgstr "Będzie można zdjąć poniżej {below}, teraz {now}."
+#: crates/app/src/fans/helper_bar.rs:173 crates/app/src/overview/summary.rs:59
+#: crates/app/src/overview/texts.rs:19 crates/app/src/system/sections.rs:243
+#: crates/app/src/system/sections.rs:588
+msgid "Processor"
+msgstr "Procesor"
 
-#: crates/app/src/fans/helper_bar.rs:182
+#. Translators: when the lock can be cleared, and a temperature
+#. that is still too high, e.g. "The lock can be cleared below
+#. 85 °C. Processor: now 91 °C."
+#: crates/app/src/fans/helper_bar.rs:179
+#, rust-format
+msgid "The lock can be cleared below {below}. {sensor}: now {now}."
+msgstr "Blokadę będzie można zdjąć poniżej {below}. {sensor}: teraz {now}."
+
+#: crates/app/src/fans/helper_bar.rs:188
 msgid ""
 "The lock cannot be cleared because a temperature cannot be read. You can "
 "clear it when all readings are back and every temperature is low enough. "
@@ -1065,46 +1072,46 @@ msgstr ""
 "Zdejmiesz ją, gdy wrócą wszystkie odczyty, a każda temperatura będzie dość "
 "niska. Blokadę usuwa też ponowne uruchomienie komputera."
 
-#: crates/app/src/fans/helper_bar.rs:192
+#: crates/app/src/fans/helper_bar.rs:198
 msgid "When you clear the lock, the fans go back to Automatic BIOS."
 msgstr "Po zdjęciu blokady wentylatory wrócą do automatu BIOS."
 
-#: crates/app/src/fans/helper_bar.rs:194
+#: crates/app/src/fans/helper_bar.rs:200
 msgid "Clear the lock to set fan speeds manually again."
 msgstr "Zdejmij blokadę, żeby znów ręcznie ustawiać obroty."
 
 #. Translators: a button; ends the lock after a temperature was
 #. too high.
-#: crates/app/src/fans/helper_bar.rs:206
+#: crates/app/src/fans/helper_bar.rs:212
 msgid "Clear Lock"
 msgstr "Zdejmij blokadę"
 
-#: crates/app/src/fans/helper_bar.rs:218
+#: crates/app/src/fans/helper_bar.rs:224
 msgid "A temperature was too high."
 msgstr "Jedna z temperatur była za wysoka."
 
-#: crates/app/src/fans/helper_bar.rs:221
+#: crates/app/src/fans/helper_bar.rs:227
 #, rust-format
 msgid "The processor reached {temperature}."
 msgstr "Procesor osiągnął {temperature}."
 
 #. Translators: {sensor} is the name of a temperature.
-#: crates/app/src/fans/helper_bar.rs:223
+#: crates/app/src/fans/helper_bar.rs:229
 #, rust-format
 msgid "{sensor} reached {temperature}."
 msgstr "{sensor}: osiągnięto {temperature}."
 
-#: crates/app/src/fans/helper_bar.rs:231
+#: crates/app/src/fans/helper_bar.rs:237
 #, rust-format
 msgid "The processor cooled down to {temperature}."
 msgstr "Procesor ostygł do {temperature}."
 
-#: crates/app/src/fans/helper_bar.rs:234
+#: crates/app/src/fans/helper_bar.rs:240
 #, rust-format
 msgid "{sensor} cooled down to {temperature}."
 msgstr "{sensor}: temperatura spadła do {temperature}."
 
-#: crates/app/src/fans/helper_bar.rs:236
+#: crates/app/src/fans/helper_bar.rs:242
 #, rust-format
 msgid "The temperature has dropped to {temperature}."
 msgstr "Temperatura spadła do {temperature}."
@@ -1353,11 +1360,6 @@ msgstr ""
 #: crates/app/src/overview.ui:75
 msgid "All Sensors"
 msgstr "Wszystkie czujniki"
-
-#: crates/app/src/overview/summary.rs:59 crates/app/src/overview/texts.rs:19
-#: crates/app/src/system/sections.rs:243 crates/app/src/system/sections.rs:588
-msgid "Processor"
-msgstr "Procesor"
 
 #: crates/app/src/overview/summary.rs:60 crates/app/src/system/sections.rs:256
 #: crates/app/src/system/sections.rs:260

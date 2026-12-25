@@ -167,12 +167,18 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
             )
         }
     };
-    let (text, more, clears) = match locked.clear {
-        Clear::TooHot { below, now } => {
-            // Translators: when an emergency can be cleared, e.g. "Can be
-            // cleared below 85 °C, now 91 °C."
-            let when = gettext("Can be cleared below {below}, now {now}.")
-                .replace("{below}", &units::degrees(below))
+    let (text, more, clears) = match &locked.clear {
+        Clear::TooHot { sensor, below, now } => {
+            let sensor = match (names.temp)(sensor) {
+                Temp::Processor => gettext("Processor"),
+                Temp::Named(name) => name,
+            };
+            // Translators: when the lock can be cleared, and a temperature
+            // that is still too high, e.g. "The lock can be cleared below
+            // 85 °C. Processor: now 91 °C."
+            let when = gettext("The lock can be cleared below {below}. {sensor}: now {now}.")
+                .replace("{sensor}", &sensor)
+                .replace("{below}", &units::degrees(*below))
                 .replace("{now}", &units::degrees(now.ceil()));
             (hot, when, false)
         }
@@ -186,7 +192,7 @@ fn locked_view(locked: &Locked, names: &Names) -> View {
             false,
         ),
         Clear::Now { now } => {
-            let cooled = cooled(locked, names, now);
+            let cooled = cooled(locked, names, *now);
             let then = match locked.fans {
                 LockedFans::FullSpeed => {
                     gettext("When you clear the lock, the fans go back to Automatic BIOS.")
@@ -283,10 +289,13 @@ mod tests {
         })
     }
 
-    const HOT: Clear = Clear::TooHot {
-        below: 85.0,
-        now: 91.0,
-    };
+    fn hot(sensor: &str) -> Clear {
+        Clear::TooHot {
+            sensor: sensor.into(),
+            below: 85.0,
+            now: 91.0,
+        }
+    }
     const COOL: Clear = Clear::Now { now: 82.0 };
 
     /// The bars of an emergency, as their sheets have them (A4.5, A4.5b,
@@ -295,33 +304,33 @@ mod tests {
     fn emergencies() {
         let cases = [
             (
-                locked(LockedFans::FullSpeed, HOT),
+                locked(LockedFans::FullSpeed, hot("cpu")),
                 "Fans in manual mode run at full speed",
                 "The processor reached 95 °C. Fans in manual mode run at 100 % until you \
                  clear the lock.",
-                "Can be cleared below 85 °C, now 91 °C.",
+                "The lock can be cleared below 85 °C. Processor: now 91 °C.",
                 false,
             ),
             (
-                locked(LockedFans::Automatic(true), HOT),
+                locked(LockedFans::Automatic(true), hot("cpu")),
                 "Manual mode is locked",
                 "The processor reached 95 °C. The fans are in Automatic BIOS.",
-                "Can be cleared below 85 °C, now 91 °C.",
+                "The lock can be cleared below 85 °C. Processor: now 91 °C.",
                 false,
             ),
             (
-                locked(LockedFans::Automatic(false), HOT),
+                locked(LockedFans::Automatic(false), hot("cpu")),
                 "Manual mode is locked",
                 "The processor reached 95 °C.",
-                "Can be cleared below 85 °C, now 91 °C.",
+                "The lock can be cleared below 85 °C. Processor: now 91 °C.",
                 false,
             ),
             (
-                locked(LockedFans::Taken("sys4".into()), HOT),
+                locked(LockedFans::Taken("sys4".into()), hot("cpu")),
                 "Another program keeps changing System fan 4",
                 "The processor reached 95 °C. While it is too hot, Baseboard keeps this fan in \
                  Automatic BIOS.",
-                "Can be cleared below 85 °C, now 91 °C.",
+                "The lock can be cleared below 85 °C. Processor: now 91 °C.",
                 false,
             ),
             (
@@ -357,11 +366,22 @@ mod tests {
         }
         // Above the limit by less than a degree is still above it.
         let close = Clear::TooHot {
+            sensor: "cpu".into(),
             below: 85.0,
             now: 85.2,
         };
         let more = said(&locked(LockedFans::FullSpeed, close)).2;
-        assert_eq!(more, "Can be cleared below 85 °C, now 86 °C.");
+        assert_eq!(
+            more,
+            "The lock can be cleared below 85 °C. Processor: now 86 °C."
+        );
+        // The processor has cooled down, another part has not.
+        let (_, text, more, _) = said(&locked(LockedFans::FullSpeed, hot("vrm")));
+        assert!(text.starts_with("The processor reached 95 °C. "));
+        assert_eq!(
+            more,
+            "The lock can be cleared below 85 °C. Sensor vrm: now 91 °C."
+        );
         // Another sensor, and one that nobody knows.
         let bar = |cause: Option<(&str, f64)>, clear| {
             said(&Bar::Locked(Locked {
@@ -372,9 +392,9 @@ mod tests {
             .1
         };
         let vrm = Some(("vrm", 90.0));
-        assert!(bar(vrm, HOT).starts_with("Sensor vrm reached 90 °C. "));
+        assert!(bar(vrm, hot("cpu")).starts_with("Sensor vrm reached 90 °C. "));
         assert!(bar(vrm, COOL).starts_with("Sensor vrm cooled down to 82 °C. "));
-        assert!(bar(None, HOT).starts_with("A temperature was too high. "));
+        assert!(bar(None, hot("cpu")).starts_with("A temperature was too high. "));
         assert!(bar(None, COOL).starts_with("The temperature has dropped to 82 °C. "));
     }
 

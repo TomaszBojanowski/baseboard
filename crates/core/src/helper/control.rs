@@ -344,8 +344,10 @@ pub enum LockedFans {
 pub enum Clear {
     /// A temperature cannot be read (D118).
     Unreadable,
-    /// Not yet.
+    /// Not yet: the key of a temperature that is still too high. It need not
+    /// be the one that was too high first (D102).
     TooHot {
+        sensor: String,
         below: f64,
         now: f64,
     },
@@ -419,17 +421,21 @@ fn locked(control: &Control, emergency: &Emergency, page: &Page) -> Locked {
         Some(cause) => cause.clear_below,
         None => clear_below(temp.threshold),
     };
-    let readings: Option<Vec<(f64, f64)>> = temps
+    let readings: Option<Vec<(&str, f64, f64)>> = temps
         .iter()
-        .map(|temp| Some((below(temp), temp.celsius?)))
+        .map(|temp| Some((temp.key.as_str(), below(temp), temp.celsius?)))
         .collect();
     let clear = match readings {
         Some(readings) if emergency.unreadable.is_empty() => {
-            match readings.iter().find(|(below, now)| now > below) {
-                Some(&(below, now)) => Clear::TooHot { below, now },
+            match readings.iter().find(|(_, below, now)| now > below) {
+                Some(&(sensor, below, now)) => Clear::TooHot {
+                    sensor: sensor.to_owned(),
+                    below,
+                    now,
+                },
                 None => readings
                     .first()
-                    .map_or(Clear::Unreadable, |&(_, now)| Clear::Now { now }),
+                    .map_or(Clear::Unreadable, |&(_, _, now)| Clear::Now { now }),
             }
         }
         _ => Clear::Unreadable,
@@ -750,6 +756,7 @@ mod tests {
             Some(Bar::Locked(Locked { fans, cause, clear }))
         };
         let hot = Clear::TooHot {
+            sensor: "cpu".into(),
             below: 85.0,
             now: 91.0,
         };
@@ -785,6 +792,7 @@ mod tests {
         );
         board.temps[0].celsius = Some(80.5);
         let other = Clear::TooHot {
+            sensor: "vrm".into(),
             below: 80.0,
             now: 80.5,
         };
