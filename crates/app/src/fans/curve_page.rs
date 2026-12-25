@@ -75,6 +75,7 @@ impl Curve {
             .subtitle(gettext("Not used in manual mode"))
             .expanded(true)
             .build();
+        crate::widgets::describe_expander(&expander);
         let row = gtk::ListBoxRow::builder().activatable(false).build();
         expander.add_row(&row);
         let folded = boxed_list();

@@ -113,6 +113,25 @@ pub fn describe_row(row: &adw::ActionRow, value: Option<&gtk::Label>) {
     }
 }
 
+/// The same for a row that unfolds: its header takes the keyboard focus.
+pub fn describe_expander(expander: &adw::ExpanderRow) {
+    if let Some(header) = expander_header(expander) {
+        describe_row(&header, None);
+    }
+}
+
+/// The row inside `expander` with its title and subtitle.
+fn expander_header(expander: &adw::ExpanderRow) -> Option<adw::ActionRow> {
+    let mut child = expander.first_child();
+    while let Some(widget) = child {
+        match widget.downcast::<adw::ActionRow>() {
+            Ok(header) => return Some(header),
+            Err(widget) => child = widget.first_child(),
+        }
+    }
+    None
+}
+
 /// The value of `row` and its subtitle, each where there is one.
 fn row_description(row: &adw::ActionRow, value: Option<&gtk::Label>) -> String {
     let value = value.map(|value| value.label().to_string());
@@ -173,6 +192,24 @@ mod tests {
                 row_description(&row, Some(&value)),
                 "The lowest duty cycle Baseboard allows"
             );
+        });
+    }
+
+    /// A row that unfolds is described by its subtitle, also a new one, not
+    /// by the rows under it. Needs a display.
+    #[test]
+    fn description_of_a_row_that_unfolds() {
+        crate::gtk_test::run("description_of_a_row_that_unfolds", || {
+            let expander = adw::ExpanderRow::builder()
+                .title("Auxiliary voltages")
+                .subtitle("CPU 1P8 1.80 V")
+                .build();
+            expander.add_row(&adw::ActionRow::builder().subtitle("Under it").build());
+            let header = expander_header(&expander).unwrap();
+            assert_eq!(header.title(), "Auxiliary voltages");
+            assert_eq!(row_description(&header, None), "CPU 1P8 1.80 V");
+            expander.set_subtitle("CPU 1P8 1.82 V");
+            assert_eq!(row_description(&header, None), "CPU 1P8 1.82 V");
         });
     }
 }

@@ -180,15 +180,7 @@ fn expander(line: &Line) -> adw::ExpanderRow {
     if let Some(status) = line.status {
         expander.add_prefix(&status_image(status));
     }
-    // The header takes the focus; a screen reader reads the value after it.
-    let mut header = expander.first_child();
-    while let Some(widget) = header {
-        if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
-            crate::widgets::describe_row(row, None);
-            break;
-        }
-        header = widget.first_child();
-    }
+    crate::widgets::describe_expander(&expander);
     for line in &line.folded {
         expander.add_row(&row(line));
     }
@@ -252,6 +244,20 @@ fn row(line: &Line) -> adw::ActionRow {
     // The title is the row's name; its value is read after it.
     crate::widgets::describe_row(&row, value_label.as_ref());
     row
+}
+
+/// The widgets under `widget` of the type `T`, in order.
+fn descendants<T: IsA<gtk::Widget>>(widget: &gtk::Widget) -> Vec<T> {
+    let mut found = Vec::new();
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        if let Some(wanted) = current.downcast_ref::<T>() {
+            found.push(wanted.clone());
+        }
+        found.extend(descendants::<T>(&current));
+        child = current.next_sibling();
+    }
+    found
 }
 
 mod imp {
@@ -536,11 +542,21 @@ impl SystemPage {
                 columns.push(&group_widget(section), section.place);
             }
         }
+        // A row that the user unfolded stays so when the data changes.
+        let expanders = || descendants::<adw::ExpanderRow>(imp.diagnostics.upcast_ref());
+        let unfolded: Vec<_> = expanders()
+            .iter()
+            .filter(|row| row.is_expanded())
+            .map(|row| row.title())
+            .collect();
         while let Some(old) = imp.diagnostics.first_child() {
             imp.diagnostics.remove(&old);
         }
         for section in &views.diagnostics {
             imp.diagnostics.append(&group_widget(section));
+        }
+        for row in expanders() {
+            row.set_expanded(unfolded.contains(&row.title()));
         }
         let details = adw::PreferencesGroup::new();
         details.add(&details_row());
@@ -557,20 +573,6 @@ mod tests {
     //! gettext without a translation gives the English text.
 
     use super::*;
-
-    /// The widgets under `widget` of the type `T`, in order.
-    fn descendants<T: IsA<gtk::Widget>>(widget: &gtk::Widget) -> Vec<T> {
-        let mut found = Vec::new();
-        let mut child = widget.first_child();
-        while let Some(current) = child {
-            if let Some(wanted) = current.downcast_ref::<T>() {
-                found.push(wanted.clone());
-            }
-            found.extend(descendants::<T>(&current));
-            child = current.next_sibling();
-        }
-        found
-    }
 
     /// "Diagnostics" is one list at any width (D76): in a wide window its
     /// groups stand one under another, as wide as a list of GNOME Settings.
@@ -618,6 +620,53 @@ mod tests {
                 "{middle} in {}",
                 row.height()
             );
+        });
+    }
+
+    /// The row of libsensors stays as the user left it, unfolded or folded,
+    /// whatever makes the page again: another state of the helper, a new
+    /// warning, new system data or another error. Needs a display.
+    #[test]
+    fn unfolded_row_stays_unfolded() {
+        crate::gtk_test::run("unfolded_row_stays_unfolded", || {
+            use crate::libsensors::Error;
+            crate::gtk_test::resources();
+            let page = glib::Object::new::<SystemPage>();
+            let imp = page.imp();
+            let _ = imp.board.set((Dmi::default(), Detection::Generic));
+            page.set_source(Choice::Sysfs {
+                error: Error::Init(-4),
+            });
+            page.show(SystemInfo::default());
+            let row = || descendants::<adw::ExpanderRow>(imp.diagnostics.upcast_ref())[0].clone();
+            let changes: [(&str, &dyn Fn()); 4] = [
+                ("helper", &|| page.set_helper(State::NotInstalled)),
+                ("warning", &|| {
+                    page.set_alerts(vec!["CPU fan stopped".into()])
+                }),
+                ("data", &|| {
+                    page.show(SystemInfo {
+                        hwmon: vec!["nct6687".into()],
+                        ..SystemInfo::default()
+                    });
+                }),
+                ("error", &|| {
+                    page.set_source(Choice::Sysfs {
+                        error: Error::Init(-5),
+                    });
+                }),
+            ];
+            assert!(!row().is_expanded());
+            for (what, change) in changes {
+                let before = row();
+                before.set_expanded(true);
+                change();
+                assert!(row() != before, "{what}: the page was not made again");
+                assert!(row().is_expanded(), "{what}");
+            }
+            row().set_expanded(false);
+            page.set_alerts(Vec::new());
+            assert!(!row().is_expanded());
         });
     }
 

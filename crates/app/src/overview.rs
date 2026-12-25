@@ -228,6 +228,7 @@ impl Auxiliary {
             .use_markup(false)
             .title(gettext("Auxiliary voltages"))
             .build();
+        crate::widgets::describe_expander(&expander);
         let rows = (0..count)
             .map(|_| {
                 let row = RowWidgets::new(false);
@@ -329,6 +330,9 @@ type StatusCallback = Box<dyn Fn(&Status)>;
 struct State {
     shape: Vec<Shape>,
     groups: Vec<GroupWidgets>,
+    /// The user unfolded the auxiliary voltages. Kept while the board's chip
+    /// is gone, e.g. until its driver is loaded again.
+    unfolded: bool,
     wide: bool,
 }
 
@@ -688,13 +692,20 @@ impl OverviewPage {
     fn rebuild(&self, groups: &[Group], shape: Vec<Shape>) {
         let imp = self.imp();
         {
-            let mut state = imp.state.borrow_mut();
+            let mut guard = imp.state.borrow_mut();
+            let state = &mut *guard;
             for old in state.groups.drain(..) {
+                if let Some(auxiliary) = &old.auxiliary {
+                    state.unfolded = auxiliary.expander.is_expanded();
+                }
                 if let Some(column) = old.widget.parent().and_downcast::<gtk::Box>() {
                     column.remove(&old.widget);
                 }
             }
             state.groups = groups.iter().map(GroupWidgets::new).collect();
+            for auxiliary in state.groups.iter().filter_map(|g| g.auxiliary.as_ref()) {
+                auxiliary.expander.set_expanded(state.unfolded);
+            }
             state.shape = shape;
         }
         self.layout();
@@ -918,6 +929,49 @@ mod tests {
             assert_eq!(disks.0, Some(GroupKind::Disks));
             assert!(disks.1 > 0.0, "scrolled to {}", disks.1);
             assert_eq!(top, (Some(GroupKind::Cpu), 0.0));
+        });
+    }
+
+    /// The auxiliary voltages stay as the user left them when a device comes
+    /// or goes, also when the board's chip itself was gone. Needs a display.
+    #[test]
+    fn unfolded_voltages_stay_unfolded() {
+        crate::gtk_test::run("unfolded_voltages_stay_unfolded", || {
+            let shown = Shown::new();
+            let state = &shown.page.imp().state;
+            let groups = shown.page.groups();
+            let without = |kind| {
+                let mut rest = groups.clone();
+                rest.retain(|group| group.kind != kind);
+                rest
+            };
+            let show = |groups: &[Group]| {
+                shown
+                    .page
+                    .rebuild(groups, groups.iter().map(Shape::of).collect());
+            };
+            let row = || {
+                let state = state.borrow();
+                let mut found = state.groups.iter().filter_map(|g| g.auxiliary.as_ref());
+                found.next().map(|auxiliary| auxiliary.expander.clone())
+            };
+            let mut seen = Vec::new();
+            for unfolded in [true, false] {
+                row().unwrap().set_expanded(unfolded);
+                for groups in [
+                    without(GroupKind::Disks),
+                    without(GroupKind::Other),
+                    groups.clone(),
+                ] {
+                    show(&groups);
+                    seen.push(row().map(|row| row.is_expanded()));
+                }
+            }
+            shown.window.destroy();
+            assert_eq!(
+                seen,
+                [Some(true), None, Some(true), Some(false), None, Some(false)]
+            );
         });
     }
 

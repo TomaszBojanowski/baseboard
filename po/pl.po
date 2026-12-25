@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 12:28+0100\n"
+"POT-Creation-Date: 2026-12-25 12:37+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -500,14 +500,14 @@ msgid "Temperature source: {source}."
 msgstr "Źródło temperatury: {source}."
 
 #. Translators: a point of a fan curve, e.g. "Point 3: 60 °C, 35 %."
-#: crates/app/src/fan_chart.rs:130 crates/app/src/fans/curve_page.rs:260
+#: crates/app/src/fan_chart.rs:130 crates/app/src/fans/curve_page.rs:261
 #, rust-format
 msgid "Point {number}: {temperature}, {duty}."
 msgstr "Punkt {number}: {temperature}, {duty}."
 
 #. Translators: read by screen readers for a row of equal points
 #. of a fan curve, e.g. "Points 4 to 7: 85 °C, 100 %.".
-#: crates/app/src/fan_chart.rs:134 crates/app/src/fans/curve_page.rs:253
+#: crates/app/src/fan_chart.rs:134 crates/app/src/fans/curve_page.rs:254
 #, rust-format
 msgid "Points {first} to {last}: {temperature}, {duty}."
 msgstr "Punkty od {first} do {last}: {temperature}, {duty}."
@@ -686,11 +686,11 @@ msgstr "Sterowanie wentylatorami niedostępne"
 msgid "The board's {} chip was not found"
 msgstr "Nie znaleziono układu płyty {}"
 
-#: crates/app/src/fans.rs:898 crates/app/src/overview.rs:574
+#: crates/app/src/fans.rs:898 crates/app/src/overview.rs:578
 msgid "All readings are hidden"
 msgstr "Wszystkie odczyty są ukryte"
 
-#: crates/app/src/fans.rs:899 crates/app/src/overview.rs:575
+#: crates/app/src/fans.rs:899 crates/app/src/overview.rs:579
 msgid "Turn them on again in Preferences."
 msgstr "Można je włączyć z powrotem w preferencjach."
 
@@ -701,7 +701,7 @@ msgstr "Odczyt czujników…"
 #. Translators: the title of the page "Technical Details" in
 #. a narrow window, where the whole one does not fit.
 #: crates/app/src/fans.ui:33 crates/app/src/overview.ui:21
-#: crates/app/src/system.rs:335 crates/app/src/window.rs:756
+#: crates/app/src/system.rs:341 crates/app/src/window.rs:756
 msgid "Details"
 msgstr "Szczegóły"
 
@@ -779,7 +779,7 @@ msgid "{duty} stops this fan."
 msgstr "{duty} zatrzymuje ten wentylator."
 
 #. Translators: read by screen readers for the switch of a fan's mode.
-#: crates/app/src/fans/controls.rs:275 crates/app/src/fans/curve_page.rs:349
+#: crates/app/src/fans/controls.rs:275 crates/app/src/fans/curve_page.rs:350
 msgid "Mode"
 msgstr "Tryb"
 
@@ -794,52 +794,52 @@ msgstr "Krzywa w kontrolerze płyty"
 msgid "Not used in manual mode"
 msgstr "Nieużywana w trybie ręcznym"
 
-#: crates/app/src/fans/curve_page.rs:236
+#: crates/app/src/fans/curve_page.rs:237
 msgid "Automatic BIOS"
 msgstr "Automat BIOS"
 
-#: crates/app/src/fans/curve_page.rs:237
+#: crates/app/src/fans/curve_page.rs:238
 msgid "Manual"
 msgstr "Ręczny"
 
 #. Translators: the mode of a fan when the kernel driver gives none.
-#: crates/app/src/fans/curve_page.rs:239
+#: crates/app/src/fans/curve_page.rs:240
 msgid "The mode could not be read"
 msgstr "Nie udało się odczytać trybu"
 
 #. Translators: read by screen readers for the legend under the large
 #. chart of a fan curve.
-#: crates/app/src/fans/curve_page.rs:306
+#: crates/app/src/fans/curve_page.rs:307
 msgid "Legend of the chart"
 msgstr "Legenda wykresu"
 
 #. Translators: on a fan's row and on its curve page when the
 #. board's controller did not give the curve.
-#: crates/app/src/fans/curve_page.rs:331 crates/app/src/fans/row.rs:113
+#: crates/app/src/fans/curve_page.rs:332 crates/app/src/fans/row.rs:113
 #: crates/app/src/fans/row.rs:194
 msgid "The curve could not be read"
 msgstr "Nie udało się odczytać krzywej"
 
-#: crates/app/src/fans/curve_page.rs:332
+#: crates/app/src/fans/curve_page.rs:333
 msgid "Baseboard tries again every 10 seconds."
 msgstr "Baseboard próbuje ponownie co 10 sekund."
 
 #. Translators: on the curve page, the group about the fan
 #. header of the board: its mode, minimum and notes.
-#: crates/app/src/fans/curve_page.rs:346
+#: crates/app/src/fans/curve_page.rs:347
 msgid "Header"
 msgstr "Złącze"
 
-#: crates/app/src/fans/curve_page.rs:350
+#: crates/app/src/fans/curve_page.rs:351
 msgid "Speed"
 msgstr "Obroty"
 
 #. Translators: on the curve page of a fan in manual mode.
-#: crates/app/src/fans/curve_page.rs:354
+#: crates/app/src/fans/curve_page.rs:355
 msgid "In manual mode the curve does not run"
 msgstr "W trybie ręcznym krzywa nie działa"
 
-#: crates/app/src/fans/curve_page.rs:356
+#: crates/app/src/fans/curve_page.rs:357
 msgid ""
 "The fan holds a fixed duty cycle, and the curve stays in the board's "
 "controller."
@@ -847,86 +847,86 @@ msgstr "Wentylator ma stałe wypełnienie, a krzywa zostaje w kontrolerze płyty
 
 #. Translators: on the curve page, the lowest duty cycle of a
 #. header.
-#: crates/app/src/fans/curve_page.rs:362
+#: crates/app/src/fans/curve_page.rs:363
 msgid "Minimum"
 msgstr "Minimum"
 
-#: crates/app/src/fans/curve_page.rs:363
+#: crates/app/src/fans/curve_page.rs:364
 msgid "The lowest duty cycle Baseboard allows"
 msgstr "Najniższe wypełnienie, jakie Baseboard dopuści"
 
 #. Translators: on the curve page of a fan header whose channel
 #. nobody has checked on this board.
-#: crates/app/src/fans/curve_page.rs:369 crates/app/src/fans/row.rs:187
+#: crates/app/src/fans/curve_page.rs:370 crates/app/src/fans/row.rs:187
 msgid "This header was not checked on this board"
 msgstr "Złącza nie sprawdzono na tej płycie"
 
-#: crates/app/src/fans/curve_page.rs:370
+#: crates/app/src/fans/curve_page.rs:371
 msgid "Nobody has confirmed yet that this reading belongs to this header."
 msgstr "Nikt jeszcze nie potwierdził, że ten odczyt należy do tego złącza."
 
 #. Translators: on the curve page of a fan that has not spun
 #. since Baseboard started.
-#: crates/app/src/fans/curve_page.rs:376 crates/app/src/fans/row.rs:190
+#: crates/app/src/fans/curve_page.rs:377 crates/app/src/fans/row.rs:190
 msgid "Not spinning since the app started"
 msgstr "Nie kręci się od uruchomienia aplikacji"
 
-#: crates/app/src/fans/curve_page.rs:377 crates/app/src/fans/row.rs:191
+#: crates/app/src/fans/curve_page.rs:378 crates/app/src/fans/row.rs:191
 msgid "The header may be empty."
 msgstr "Złącze może być puste."
 
-#: crates/app/src/fans/curve_page.rs:405
+#: crates/app/src/fans/curve_page.rs:406
 msgid "Temperature source"
 msgstr "Źródło temperatury"
 
 #. Translators: under "Temperature source" on the curve page; "it"
 #. is the temperature.
-#: crates/app/src/fans/curve_page.rs:408
+#: crates/app/src/fans/curve_page.rs:409
 msgid "The controller computes the duty cycle from it."
 msgstr "Według niej kontroler liczy wypełnienie."
 
-#: crates/app/src/fans/curve_page.rs:421
+#: crates/app/src/fans/curve_page.rs:422
 msgid "Cannot be changed"
 msgstr "Nie można zmienić"
 
-#: crates/app/src/fans/curve_page.rs:430
+#: crates/app/src/fans/curve_page.rs:431
 msgid "How the curve works"
 msgstr "Jak działa krzywa"
 
-#: crates/app/src/fans/curve_page.rs:433
+#: crates/app/src/fans/curve_page.rs:434
 msgid "The duty cycle changes linearly between the points"
 msgstr "Między punktami wypełnienie zmienia się liniowo"
 
-#: crates/app/src/fans/curve_page.rs:434
+#: crates/app/src/fans/curve_page.rs:435
 msgid "Below the first point and above the last one, their duty cycle applies."
 msgstr ""
 "Poniżej pierwszego punktu i powyżej ostatniego obowiązuje ich wypełnienie."
 
-#: crates/app/src/fans/curve_page.rs:438
+#: crates/app/src/fans/curve_page.rs:439
 msgid "The board's controller runs the curve"
 msgstr "Krzywą wykonuje kontroler płyty"
 
-#: crates/app/src/fans/curve_page.rs:439
+#: crates/app/src/fans/curve_page.rs:440
 msgid "Baseboard does not have to run for it."
 msgstr "Baseboard nie musi przy tym działać."
 
-#: crates/app/src/fans/curve_page.rs:522
+#: crates/app/src/fans/curve_page.rs:523
 msgid "Points"
 msgstr "Punkty"
 
 #. Translators: under "Points" on the curve page.
-#: crates/app/src/fans/curve_page.rs:524
+#: crates/app/src/fans/curve_page.rs:525
 msgid "Values read from the board's controller."
 msgstr "Wartości odczytane z kontrolera płyty."
 
 #. Translators: in the legend under a fan curve, the operating
 #. point, e.g. "Now: 46.0 °C, 38 %".
-#: crates/app/src/fans/curve_page.rs:706
+#: crates/app/src/fans/curve_page.rs:707
 #, rust-format
 msgid "Now: {temperature}, {duty}"
 msgstr "Teraz: {temperature}, {duty}"
 
-#: crates/app/src/fans/curve_page.rs:722
+#: crates/app/src/fans/curve_page.rs:723
 #, rust-format
 msgid "Target: {duty}"
 msgstr "Cel: {duty}"
@@ -1320,25 +1320,25 @@ msgstr "Poza tolerancją"
 msgid "Auxiliary voltages"
 msgstr "Napięcia pomocnicze"
 
-#: crates/app/src/overview.rs:273
+#: crates/app/src/overview.rs:274
 msgid "In the order of the headers on the board"
 msgstr "W kolejności złączy na płycie"
 
-#: crates/app/src/overview.rs:275
+#: crates/app/src/overview.rs:276
 msgid "Rated against the tolerances in the board profile"
 msgstr "Ocena względem tolerancji z profilu płyty"
 
 #. Translators: {} is the name of the board's chip, e.g. nct6687.
-#: crates/app/src/overview.rs:537
+#: crates/app/src/overview.rs:541
 #, rust-format
 msgid "No readings from the board: its {} chip was not found"
 msgstr "Brak odczytów płyty: nie znaleziono jej układu {}"
 
-#: crates/app/src/overview.rs:579 crates/app/src/preferences.rs:321
+#: crates/app/src/overview.rs:583 crates/app/src/preferences.rs:321
 msgid "No sensor readings"
 msgstr "Brak odczytów czujników"
 
-#: crates/app/src/overview.rs:581
+#: crates/app/src/overview.rs:585
 msgid ""
 "This computer reports no hardware sensors (hwmon), for example in a virtual "
 "machine."
