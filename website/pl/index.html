@@ -228,6 +228,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Flatpak czyta czujniki i informacje o systemie z dostępem tylko do odczytu do bazy udev. Nie widzi konfiguracji lm-sensors systemu, więc etykiety oraz instrukcje <code>ignore</code> i <code>compute</code> z <code>/etc/sensors.d</code> nie działają; odczyty płyty i tak są przeliczone i nazwane według profilu. Żeby korzystać z tej konfiguracji, daj aplikacji dostęp tylko do odczytu do całego <code>/etc</code>:</p>
 <pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>Z piaskownicy Baseboard nie widzi innych programów sterujących wentylatorami i „Diagnostyka”, otwierana ze strony System, mówi to wprost.</p>
+<div data-sekcja="sekcja-pomocnik">
 <h3 id="pomocnik">Pomocnik systemowy do sterowania wentylatorami</h3>
 <p>Pomocnik to mała usługa systemowa, która zmienia obroty wentylatorów dla Baseboard. Nie może być częścią Flatpaka, więc jest osobnym pakietem, na razie tylko dla Fedory. Przy ustawianiu obrotów trzeba podać hasło, które wystarcza na kilka minut. Gdy pomocnik kończy pracę, wentylatory wracają do automatu BIOS.</p>
 <p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5 lub nowszego.</strong> Na starszym jądrze pomocnika można zainstalować, ale nie zmieni on żadnego wentylatora.</p>
@@ -250,6 +251,7 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <li>pompa nigdy nie staje;</li>
 <li>krzywa pompy musi osiągać 100 % najpóźniej przy temperaturze awaryjnej.</li>
 </ul>
+</div>
 <h3>Ze źródeł</h3>
 <p>Potrzebne są Rust 1.92 lub nowszy, GTK 4.22, libadwaita 1.9 i Meson 1.1.</p>
 <pre><code>git clone https://github.com/TomaszBojanowski/baseboard.git
