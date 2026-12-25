@@ -53,7 +53,7 @@ if [ -n "$test" ]; then
     commit=$($git rev-parse --short=7 HEAD)
     release=0.$test.git$commit
     # The packager of the last entry, and the day of the commit.
-    packager=$(sed -n '/^%changelog/{n;s/^\* ... ... .. .... //p;q}' "$spec")
+    packager=$(sed -n '/^%changelog/{n;s/^\* ... ... .. .... \(.*>\).*/\1/p;q}' "$spec")
     day=$(LC_ALL=C date -u -d "@$date" '+%a %b %d %Y')
     sed -i -e "s/^Release:.*/Release:        $release%{?dist}/" \
         -e "/^%changelog/a * $day $packager - $version-$release\\
