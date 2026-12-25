@@ -466,14 +466,12 @@ pub fn no_profile() -> String {
 }
 
 // A driver without fan control (§5.5.3): on the Fans page, in the status
-// row of the System page and in Diagnostics. No kernel version before the
-// changes are in a released kernel (D41).
+// row of the System page and in Diagnostics (D165).
 pub fn read_only_fans() -> String {
     gettext(
         // Translators: on the Fans page, the System page and in Diagnostics
         // when the kernel driver can only read the fans.
-        "This system can only read the fans for now. Fan control is coming in a future Linux \
-         version.",
+        "This system can only read the fans. Fan control needs Linux 7.5 or newer.",
     )
 }
 
@@ -1599,8 +1597,6 @@ mod tests {
         assert_eq!(read_only.title, "Fan control unavailable");
         assert_eq!(read_only.status, None);
         assert_eq!(read_only.value, read_only_fans());
-        // No version number.
-        assert!(!read_only.value.chars().any(|c| c.is_ascii_digit()));
         // A missing chip is a problem.
         assert_eq!(line(None).value, "The board’s nct6687 chip was not found");
         assert_eq!(line(None).status, Some(Status::Warning));
@@ -1900,9 +1896,7 @@ mod tests {
         assert_eq!(
             health_of(&read_only, &[]),
             Health::Limited(
-                "This system can only read the fans for now. Fan control is coming in a future \
-                 Linux version."
-                    .into()
+                "This system can only read the fans. Fan control needs Linux 7.5 or newer.".into()
             )
         );
         let no_profile = health(&Detection::Generic, &fine, Extras::default(), &[]);
