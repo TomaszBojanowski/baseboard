@@ -877,6 +877,10 @@ impl Tour {
             section.set_expanded(true);
         }
         self.whole_texts(&title).await;
+        self.check(
+            texts(dialog.upcast_ref()).contains(&crate::helper_dialog::left_behind()),
+            &format!("{title:?} says what a removal leaves behind"),
+        );
         let buttons = {
             let dialog = dialog.clone();
             self.on_screen(move |_| {

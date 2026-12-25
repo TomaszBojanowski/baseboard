@@ -161,6 +161,7 @@ kolejny numer i datę. Paragrafy (§) w kolumnie „Skutek” to rozdziały `PRO
 | D152 | 2026-12-22 | B11 (zatrzymany wentylator) na sprzęcie nie sprawdzamy: kryterium trybu ręcznego o B11 (M2.8) opiera się tylko na testach. Decyzja właściciela z 2026-12-18 | §7 M2 (M2.3 krok 13, M2.5, M2.8) |
 | D153 | 2026-12-25 | Strona projektu (EN i PL) liczy wizyty i kliknięcia w wybrane linki i w rozwinięcie poleceń repozytorium własnym Umami właściciela (`licznik.bojanowski.me`), bez ciasteczek; stopka strony o tym mówi. Nazwy zdarzeń (atrybut `data-licz`) są te same w obu językach. Bez licznika strona działa tak samo. Zastępuje w D41 zdanie o stronie bez skryptów i analityki | §3.6 |
 | D154 | 2026-12-25 | Po trzeciej próbie: strona każdego wentylatora, także tylko do odczytu, ma u góry ten sam pasek stanu co lista, we wszystkich stanach (nie tylko przy blokadzie), z tego samego kodu. Wentylator dodatkowy nie dostaje strony: przy pomocniku zdanie „Sterownik nie steruje tym złączem.” stoi pod jego nazwą na liście. Decyzja właściciela | §3.5.9, §5.5.3, §7 M2 (M2.4, M2.5, M2.8) |
+| D155 | 2026-12-25 | Okno instalacji pomocnika (A5.1) mówi, co zostaje po całkowitym usunięciu: „Zostają tylko wpisy w dzienniku systemu, klucz podpisu repozytorium i profil płyty, jeśli dodano go w /etc.” Klucz jest w zdaniu, bo po `dnf copr remove` zostaje w RPM. Dopełnia D93. Decyzja właściciela | §3.5.8, §10.5 |
 
 ## Szczegóły decyzji
 

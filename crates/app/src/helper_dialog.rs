@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! How to install the system helper (D93): the command on top, removing it
-//! and an installation from source in folded sections. What a removal
-//! leaves behind is said only once it has been checked (docs/PROJEKT.md §7,
-//! M2.3, steps 7 and 9).
+//! How to install the system helper (D93): the command on top, removing it,
+//! with what that leaves behind (D155), and an installation from source in
+//! folded sections.
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -46,6 +45,7 @@ pub fn dialog() -> adw::Dialog {
     remove.add_row(&text_row(&gettext(
         "The fans go back to Automatic BIOS first.",
     )));
+    remove.add_row(&text_row(&left_behind()));
     sections.add(&remove);
     sections.add(&section(&gettext("Installed from source"), REMOVE_SOURCE));
     content.append(&sections);
@@ -66,6 +66,14 @@ pub fn dialog() -> adw::Dialog {
         .content_width(520)
         .child(&toasts)
         .build()
+}
+
+/// What stays in the system after the commands of the removal.
+pub fn left_behind() -> String {
+    gettext(
+        "Only its entries in the system log, the repository's signing key and any board profile \
+         you added in /etc are left behind.",
+    )
 }
 
 fn text(text: &str) -> gtk::Label {
