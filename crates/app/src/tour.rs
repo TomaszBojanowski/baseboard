@@ -138,6 +138,9 @@ pub fn start(app: &adw::Application, window: &BaseboardWindow) {
         tour.system().await;
         tour.menu().await;
         tour.copy().await;
+        if helper() {
+            tour.stopped_helper().await;
+        }
         tour.end();
     });
 }
@@ -582,7 +585,8 @@ impl Tour {
 
     /// With a helper (`tests/fake_helper.py`): the switch, the slider, the
     /// banner, what cannot be set and what goes wrong (`control_sys1`),
-    /// another program, and an emergency.
+    /// another program, and an emergency, on the list and on the pages of
+    /// the fans.
     async fn control(&self) {
         let name = |role, number| {
             let name = Name::Fan { role, number };
@@ -657,9 +661,80 @@ impl Tour {
         })
         .await;
         self.whole_texts("the Fans page, an emergency").await;
-        self.press(&gettext("Clear")).await;
-        self.until("the emergency is cleared", move |tour| !says_hot(tour))
+
+        self.open_fan(&cpu).await;
+        self.shows(
+            "the page of a read-only fan says the emergency",
+            says_hot.clone(),
+        )
+        .await;
+        self.whole_texts(&format!("{cpu}, an emergency")).await;
+        self.open_fan(&sys1).await;
+        let locked = {
+            let says_hot = says_hot.clone();
+            move |tour: &Tour| {
+                let switches = tour.mapped::<adw::ToggleGroup>();
+                says_hot(tour)
+                    && switches
+                        .first()
+                        .is_some_and(|switch| !switch.is_sensitive())
+            }
+        };
+        self.shows("the page of a locked fan says the emergency", locked)
             .await;
+        self.whole_texts(&format!("{sys1}, an emergency")).await;
+        self.press(&gettext("Clear")).await;
+        self.until(
+            "the emergency is cleared on the page of a fan",
+            move |tour| !says_hot(tour) && tour.mode_is("auto"),
+        )
+        .await;
+    }
+
+    /// The helper stops while a fan is in manual mode: the pages of the
+    /// fans say it as the list does, with "Try Again". The last part of the
+    /// tour, because the fake helper stays away.
+    async fn stopped_helper(&self) {
+        let name = |role, number| {
+            let name = Name::Fan { role, number };
+            simple(&overview::name(&name, &Numbers::new(".")))
+        };
+        // Not the first one, which is still at the 100 % of the emergency.
+        let (cpu, sys3) = (name(FanRole::Cpu, 1), name(FanRole::Sys, 3));
+        self.open_fan(&sys3).await;
+        self.choose_mode("manual").await;
+        self.until("manual mode before the helper stops", |tour| {
+            tour.mode_is("manual")
+        })
+        .await;
+        self.move_slider(96.0).await;
+        let title = gettext("The system helper stopped");
+        let stopped = move |tour: &Tour| tour.says(&title);
+        // The app waits five seconds for a restart of the helper first.
+        let said = self.wait_for(FIRST_READINGS, stopped.clone()).await;
+        self.check(
+            said,
+            "the page of a system fan says that the helper stopped",
+        );
+        self.whole_texts(&format!("{sys3}, the helper stopped"))
+            .await;
+        self.open_fan(&cpu).await;
+        self.shows(
+            "the page of a read-only fan says that the helper stopped",
+            stopped,
+        )
+        .await;
+        self.whole_texts(&format!("{cpu}, the helper stopped"))
+            .await;
+        let try_again = gettext("Try Again");
+        self.shows(
+            "the page of a fan can ask for the helper again",
+            move |tour| {
+                tour.button(&try_again)
+                    .is_some_and(|button| button.is_sensitive())
+            },
+        )
+        .await;
     }
 
     /// The first system fan: the switch and the slider, the banner, no

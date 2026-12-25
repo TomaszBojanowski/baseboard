@@ -9,7 +9,8 @@
 # sys1 to sys4 can be set. To set 100 % is an emergency, which can be
 # cleared at once; to set 99 % is refused by the controller, and 98 % by
 # polkit. Another program gets in between at 97 %, which the driver refuses
-# too, and after SetAuto of sys2.
+# too, and after SetAuto of sys2. After 96 % is set the helper stops: it gives
+# the fans back and has its name no more.
 #
 # Usage: fake_helper.py TREE PROFILE (on the bus of
 # DBUS_SYSTEM_BUS_ADDRESS); prints "ready" once it has its name.
@@ -147,7 +148,14 @@ class Helper(dbus.service.Object):
         if duty == 255:
             self.lock(True)
         self.changed(key)
+        if duty == 244:
+            GLib.idle_add(self.stop)
         return dbus.Byte(duty)
+
+    def stop(self):
+        for key in list(self.targets):
+            self.give_back(key)
+        self.connection.release_name(NAME)
 
     def give_back(self, key):
         self.targets.pop(key, None)

@@ -299,7 +299,7 @@ pub struct Reading {
     pub celsius: Option<f64>,
 }
 
-/// The bar above the list of fans (A3.6, A4).
+/// The bar on top of the list of fans and of the page of a fan (A3.6, A4).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Bar {
     /// A4.6; `back`: the driver says that the fans are automatic.
@@ -478,7 +478,7 @@ pub fn fan_notice(state: Option<&ChannelState>, failed: Option<u8>) -> Option<Fa
         (Some(lost @ (Lost::DriverReloaded | Lost::SpeedError | Lost::Stall)), None) => {
             Some(FanNotice::Stopped(lost))
         }
-        // The bar above the list says these losses.
+        // The bar on top says these losses.
         (None | Some(Lost::SensorError | Lost::EmergencyOverridden | Lost::ResumeFailed), None) => {
             None
         }

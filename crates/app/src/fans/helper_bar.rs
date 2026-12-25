@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The texts of the bar above the list of fans (docs/PROJEKT.md §3.5.6,
+//! The texts of the bar about the system helper (docs/PROJEKT.md §3.5.6,
 //! §3.5.8, §5.5.3): what `core::helper::control` says of the helper, in
 //! plain words.
 

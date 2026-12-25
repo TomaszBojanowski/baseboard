@@ -30,8 +30,8 @@ const REST: Duration = Duration::from_millis(200);
 /// Whether and how the fan can be changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Access {
-    /// Without a helper that can be used: nothing is said here, the bar
-    /// above the list does.
+    /// Nothing is said here, the bar on top does: without a helper that can
+    /// be used, or on a PCB revision that was not checked.
     Hidden,
     ReadOnly(ReadOnly),
     /// It can be set.

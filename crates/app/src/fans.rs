@@ -17,6 +17,7 @@ mod helper_bar;
 mod notice;
 mod row;
 mod spark;
+mod top_bar;
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
@@ -28,7 +29,7 @@ use baseboard_core::fans::driver::DriverLevel;
 use baseboard_core::fans::driver::{Mode, Source};
 use baseboard_core::fans::page::{self, Fan, FanKind, Page, SourceRow};
 use baseboard_core::helper;
-use baseboard_core::helper::control::{self, Control, Lost, Session, fan_notice};
+use baseboard_core::helper::control::{self, Bar, Control, Lost, ReadOnly, Session, fan_notice};
 use baseboard_core::history::Histories;
 use baseboard_core::profile::{FanRole, Profile, TempRole};
 use baseboard_core::readings::{Name, Row, RowId, Subtitle, Visibility};
@@ -37,7 +38,6 @@ use baseboard_core::units::Numbers;
 use gettextrs::gettext;
 use gtk::{gdk, gio, glib, pango};
 
-use crate::alert::{self, Alert};
 use crate::config;
 use crate::fan_chart::swatch::Mark;
 use crate::fan_chart::{self, ChartCurve, Reading};
@@ -48,8 +48,8 @@ use crate::part_card::PartCard;
 use crate::sampler::Sample;
 use controls::Access;
 use curve_page::{CurvePage, fan_mode};
-use notice::Notice;
 use row::{FanLine, FanRow};
+use top_bar::{Top, TopBar};
 
 /// What a row and the curve page need besides their fan.
 pub(crate) struct PageContext<'a> {
@@ -236,6 +236,17 @@ fn access(session: &Session, board: &str, key: &str) -> Access {
             },
         },
         None => Access::Hidden,
+    }
+}
+
+/// `access` on a page with `top`: a PCB revision that was not checked is
+/// said once, by the bar.
+fn access_under(top: Option<&Top>, access: Access) -> Access {
+    match (top, access) {
+        (Some(Top::Helper(Bar::Revision, _)), Access::ReadOnly(ReadOnly::Revision)) => {
+            Access::Hidden
+        }
+        _ => access,
     }
 }
 
@@ -435,7 +446,7 @@ fn mode(session: &Session, model: Option<&Page>, key: &str) -> Option<Mode> {
 }
 
 /// Whether the banner says that changes stay (D4). Not while manual mode is
-/// locked: the bar above the list has what there is to do then.
+/// locked: the bar on top has what there is to do then.
 fn changes(session: &Session) -> bool {
     let control = session.control.as_ref();
     control.is_some_and(|control| control.active() && control.emergency.is_none())
@@ -494,10 +505,9 @@ mod imp {
         /// The last five minutes of the temperatures, which the window
         /// keeps.
         pub(super) histories: OnceCell<Rc<RefCell<Histories>>>,
-        /// The warning about a stopped CPU fan (D65).
-        pub(super) alert: OnceCell<Alert>,
-        /// What there is to say of the system helper and of an emergency.
-        pub(super) helper_bar: OnceCell<Notice>,
+        /// A stopped CPU fan (D65), or what there is to say of the system
+        /// helper and of an emergency.
+        pub(super) top_bar: OnceCell<TopBar>,
         /// What is known of the system helper.
         pub(super) session: RefCell<Session>,
         pub(super) changes: RefCell<Changes>,
@@ -585,15 +595,12 @@ mod imp {
                 glib::Propagation::Stop
             });
             self.footer.set_label(&footer_text());
-            let bar = Notice::new();
+            let bar = TopBar::new();
             self.content.prepend(&bar.widget);
-            let _ = self.helper_bar.set(bar);
+            let _ = self.top_bar.set(bar);
             let banner = changes_banner();
             self.banner_box.prepend(&banner);
             let _ = self.banner.set(banner);
-            let alert = Alert::new();
-            self.content.prepend(&alert.widget);
-            let _ = self.alert.set(alert);
             // Translators: read by screen readers for the list of fans.
             let name = gettext("Fans");
             self.list
@@ -679,10 +686,12 @@ impl FansPage {
         let imp = self.imp();
         let model = imp.model.borrow();
         let model = model.as_ref()?;
+        let last = imp.last.borrow();
+        let top = self.top(&imp.session.borrow(), model, last.as_ref()?);
         let fan = model.fans.iter().find(|f| f.key == key && self.opens(f))?;
         let curve = CurvePage::new(key);
         curve.set_layout(imp.width.get().unwrap_or_default());
-        self.show_fan(&curve, fan, model);
+        self.show_fan(&curve, fan, model, top.as_ref());
         let page = curve.page.clone();
         // Gone back: the page is not updated any more.
         page.connect_hidden(glib::clone!(
@@ -707,14 +716,15 @@ impl FansPage {
     }
 
     /// The values of the page of a fan.
-    fn show_fan(&self, page: &CurvePage, fan: &Fan, model: &Page) {
+    fn show_fan(&self, page: &CurvePage, fan: &Fan, model: &Page, top: Option<&Top>) {
         let context = PageContext {
             numbers: self.numbers(),
             source: model.source.as_ref(),
         };
         let session = self.imp().session.borrow();
-        let view = self.controls(fan, &session, model);
-        page.update(fan, &context, &view, changes(&session));
+        let mut view = self.controls(fan, &session, model);
+        view.access = access_under(top, view.access);
+        page.update(fan, &context, &view, top, changes(&session));
     }
 
     /// What changes the fan, as it is now.
@@ -781,7 +791,7 @@ impl FansPage {
         if let Some(card) = imp.card.get() {
             card.set_width(width);
         }
-        if let Some(bar) = imp.helper_bar.get() {
+        if let Some(bar) = imp.top_bar.get() {
             bar.set_narrow(width == Width::Narrow);
         }
         let numbers = self.numbers();
@@ -888,9 +898,15 @@ impl FansPage {
         imp.model.replace(Some(model));
     }
 
-    /// The bar above the list, if there is something to say.
-    fn bar(&self, session: &Session, model: &Page, sample: &Sample) -> Option<notice::View> {
+    /// What the bar on top of the list and of the page of a fan says, if
+    /// anything: a stopped CPU fan first, as on the Overview and the System
+    /// page.
+    fn top(&self, session: &Session, model: &Page, sample: &Sample) -> Option<Top> {
         let imp = self.imp();
+        let stopped = |fan: &Fan| sample.stopped.contains(&fan.row.id);
+        if model.fans.iter().any(stopped) {
+            return Some(Top::CpuFanStopped);
+        }
         let numbers = self.numbers();
         let profile = imp.profile.borrow();
         let profile = profile.as_ref()?;
@@ -939,7 +955,8 @@ impl FansPage {
             },
         };
         let bar = control::bar(session, &page)?;
-        Some(helper_bar::view(&bar, &names))
+        let view = helper_bar::view(&bar, &names);
+        Some(Top::Helper(bar, Box::new(view)))
     }
 
     /// The page for `model` of `sample`.
@@ -951,17 +968,10 @@ impl FansPage {
             source: model.source.as_ref(),
         };
         let stopped = &sample.stopped;
-
-        // A stopped CPU fan: the warning on top, as on the Overview and the
-        // System page.
-        let alerted = model.fans.iter().any(|f| stopped.contains(&f.row.id));
-        if let Some(alert) = imp.alert.get() {
-            let (title, why) = (alert::cpu_fan_stopped(), alert::cpu_fan_stopped_why());
-            alert.set(alerted.then_some((title.as_str(), why.as_str())));
-        }
         let session = imp.session.borrow();
-        if let Some(bar) = imp.helper_bar.get() {
-            bar.set(self.bar(&session, model, sample).filter(|_| !alerted));
+        let top = self.top(&session, model, sample);
+        if let Some(bar) = imp.top_bar.get() {
+            bar.set(top.as_ref());
         }
         if let Some(banner) = imp.banner.get() {
             banner.set_revealed(changes(&session));
@@ -1030,7 +1040,7 @@ impl FansPage {
                 .find(|f| f.key == curve.key && self.opens(f))
             {
                 Some(fan) => {
-                    self.show_fan(curve, fan, model);
+                    self.show_fan(curve, fan, model, top.as_ref());
                     false
                 }
                 None => true,
@@ -1200,7 +1210,7 @@ mod tests {
             read_only,
             min_duty: 0,
         };
-        let untested = Some(control::ReadOnly::Untested);
+        let untested = Some(ReadOnly::Untested);
         let control = Control {
             board: "ms-7e61".into(),
             channels: vec![channel("sys1", None), channel("cpu1", untested)],
@@ -1215,7 +1225,7 @@ mod tests {
         ] {
             session.answered(state, Some(control.clone()));
             assert_eq!(of(&session, "sys1"), Access::Set { min_duty: 0 });
-            let read_only = Access::ReadOnly(control::ReadOnly::Untested);
+            let read_only = Access::ReadOnly(ReadOnly::Untested);
             assert_eq!(of(&session, "cpu1"), read_only);
             assert_eq!(of(&session, "sys9"), read_only);
             assert_eq!(access(&session, "other", "sys1"), read_only);
@@ -1227,6 +1237,28 @@ mod tests {
         ] {
             session.answered(state, Some(control.clone()));
             assert_eq!(of(&session, "sys1"), Access::Hidden);
+        }
+    }
+
+    /// A PCB revision that was not checked is said once on the page of a
+    /// fan; with another bar on top, or none, the page still says why.
+    #[test]
+    fn revision_is_said_once() {
+        let names = helper_bar::Names {
+            fan: &|key| key.to_owned(),
+            temp: &|_| helper_bar::Temp::Processor,
+        };
+        let top = |bar: Bar| {
+            let view = helper_bar::view(&bar, &names);
+            Top::Helper(bar, Box::new(view))
+        };
+        let revision = Access::ReadOnly(ReadOnly::Revision);
+        let untested = Access::ReadOnly(ReadOnly::Untested);
+        let on_top = top(Bar::Revision);
+        assert_eq!(access_under(Some(&on_top), revision), Access::Hidden);
+        assert_eq!(access_under(Some(&on_top), untested), untested);
+        for other in [Some(&Top::CpuFanStopped), Some(&top(Bar::NoResponse)), None] {
+            assert_eq!(access_under(other, revision), revision);
         }
     }
 

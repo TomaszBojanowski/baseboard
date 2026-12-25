@@ -22,6 +22,7 @@ use gettextrs::gettext;
 use gtk::{glib, pango};
 
 use super::controls::{self, Access, Controls};
+use super::top_bar::{Top, TopBar};
 use super::{PageContext, legend_items, source_name};
 use crate::fan_chart::swatch::Swatch;
 use crate::fan_chart::{ChartCurve, FanChart, Reading};
@@ -125,6 +126,7 @@ pub(super) struct CurvePage {
     subtitle: gtk::Label,
     /// That changes stay, with how to take them back (D4).
     banner: adw::Banner,
+    top_bar: TopBar,
     controls: Controls,
     /// Where the chart stands: by itself, or folded in manual mode.
     curve: Curve,
@@ -496,6 +498,9 @@ impl CurvePage {
         legend.append(&now_item);
         legend.append(&legend_target);
         chart_card.append(&legend);
+        let top_bar = TopBar::new();
+        top_bar.widget.set_margin_bottom(18);
+        content.append(&top_bar.widget);
         let controls = Controls::new();
         content.append(&controls.widget);
         let curve = Curve::new(&chart_card);
@@ -572,6 +577,7 @@ impl CurvePage {
             title,
             subtitle,
             banner,
+            top_bar,
             controls,
             curve,
             chart_card,
@@ -603,6 +609,7 @@ impl CurvePage {
     /// Two columns under the chart when the page has room for them
     /// (`layout`), one otherwise.
     pub(super) fn set_layout(&self, width: Width) {
+        self.top_bar.set_narrow(width == Width::Narrow);
         self.controls.set_narrow(width == Width::Narrow);
         let columns = &self.columns;
         let wide = width.columns();
@@ -637,15 +644,18 @@ impl CurvePage {
 
     /// The values of the header. In manual mode the curve the controller
     /// keeps, with the fixed duty cycle as the point now; a curve that
-    /// could not be read, in words. `changes` says that some fan was set.
+    /// could not be read, in words. `top` is what the list has on top too,
+    /// and `changes` says that some fan was set.
     pub(super) fn update(
         &self,
         fan: &Fan,
         context: &PageContext,
         view: &controls::View,
+        top: Option<&Top>,
         changes: bool,
     ) {
         let numbers = context.numbers;
+        self.top_bar.set(top);
         self.banner.set_revealed(changes);
         self.controls.update(view, numbers);
         let name = overview::name(&fan.row.name, numbers);
@@ -913,13 +923,13 @@ mod tests {
 
     /// Without a helper.
     fn show(page: &CurvePage, fan: &Fan, context: &PageContext) {
-        page.update(fan, context, &view(fan, Access::Hidden), false);
+        page.update(fan, context, &view(fan, Access::Hidden), None, false);
     }
 
     /// With a helper that lets the fan be set.
     fn show_set(page: &CurvePage, fan: &Fan, context: &PageContext, changes: bool) {
         let access = Access::Set { min_duty: 0 };
-        page.update(fan, context, &view(fan, access), changes);
+        page.update(fan, context, &view(fan, access), None, changes);
     }
 
     /// With a switch: in manual mode the chart is folded below it, and what

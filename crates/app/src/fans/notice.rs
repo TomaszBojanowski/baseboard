@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A bar with a title, a sentence or two and a button: above the list of
-//! fans (`helper_bar`), and on the page of a fan (`controls`).
+//! A bar with a title, a sentence or two and a button: about the system
+//! helper (`helper_bar`), and about one fan on its page (`controls`).
 
 use std::cell::{Cell, RefCell};
 
