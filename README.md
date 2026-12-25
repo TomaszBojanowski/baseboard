@@ -101,7 +101,7 @@ The helper follows fixed safety rules:
 
 - headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;
 - when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;
-- settings last until the next reboot;
+- settings last until the computer restarts;
 - fan control works only on a board that matches its profile, including the PCB revision, and only on headers where changing the fan has been tested on that board.
 
 Once Baseboard can also control the CPU fan and the pump, these rules will apply too:
