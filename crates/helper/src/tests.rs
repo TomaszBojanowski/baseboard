@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::UnixDatagram;
+use std::os::unix::net::{UnixDatagram, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use baseboard_core::fans::driver::SysfsDriver;
 use baseboard_core::helper::{API_VERSION, INTERFACE, NAME, PATH};
+use zbus::connection::Builder;
 use zbus::{Connection, OwnedVariant, Variant, fdo};
 use zruntime::mpmc;
 
@@ -956,6 +957,47 @@ fn ends_with_the_bus() {
     assert_eq!(running.join().unwrap(), End::BusGone);
     assert!(start.elapsed() < Duration::from_secs(30));
     assert!(calls.begin().is_err());
+}
+
+/// One message with a header field that nobody knows does not cut the helper
+/// off (RUSTSEC-2026-0724). dbus-broker passes such a field on, dbus-daemon
+/// does not, so the message gets in between the bus and the helper.
+#[test]
+fn unknown_header_field() {
+    let Some(bus) = Bus::session("unknown_header_field") else {
+        return;
+    };
+    let path = bus.address().split(['=', ',']).nth(1).unwrap();
+    let daemon = UnixStream::connect(path).unwrap();
+    let (mut between, stream) = UnixStream::pair().unwrap();
+    for (from, to) in [(&between, &daemon), (&daemon, &between)] {
+        let (mut from, mut to) = (from.try_clone().unwrap(), to.try_clone().unwrap());
+        std::thread::spawn(move || std::io::copy(&mut from, &mut to));
+    }
+    let tree = Tree::new(V1, &[]);
+    let calls = Calls::default();
+    let hardware = owner(control(&tree), &calls);
+    let served = service::serve(Builder::unix_stream(stream), hardware, calls.clone());
+    let running = live(
+        zbus::block_on(served).unwrap(),
+        calls,
+        Duration::from_secs(60),
+    );
+    let client = bus.builder().method_timeout(Duration::from_secs(5)).build();
+    let client = zbus::block_on(client).unwrap();
+    call(&client, INTERFACE, "GetState").unwrap();
+
+    let message = zbus::Message::signal(PATH, INTERFACE, "Unknown");
+    let message = message.destination(NAME).build(&()).unwrap();
+    let mut message = message.data().to_vec();
+    // The code of the destination, before its type, becomes an unknown one.
+    let destination = [6, 1, b's', 0];
+    let field = message.windows(4).position(|bytes| bytes == destination);
+    message[field.unwrap()] = 200;
+    between.write_all(&message).unwrap();
+
+    call(&client, INTERFACE, "GetState").expect("the helper is cut off");
+    assert!(!running.is_finished());
 }
 
 /// The policy file of the bus: only its user may be the helper; everybody

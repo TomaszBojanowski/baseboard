@@ -997,7 +997,7 @@ Domyślna krzywa CPU z BIOS-u łamie minimum B5. Krzywą pierwotną aplikacja pr
 
 **Stan prac** (zastępowany w commicie, który kończy krok; najwyżej 250 słów, bez przebiegu prac, który jest w historii gita):
 - **Wydane:** 0.1.0 (M1; Flatpak w repozytorium flatpak.bojanowski.me; strona projektu); 0.2.0 (2026-11-14, M2a, D70); 0.2.1 (2026-11-16, D76–D79); 0.2.2 (2026-11-27, wykresy historii w jednej skali, D80–D83); 0.3.0 (2026-12-26, tryb ręczny i pomocnik systemowy, przed Linuksem 7.5, D164, D166): podpisany tag `v0.3.0` na `08d8725`, wydanie na GitHubie z pakietem `.flatpak` (SHA-256 `66ba29686ef5bc016c64a2ff6ac12d0ae7a53f6ea10dde68e18f05996705356d`), w repozytorium Flatpak commit `176bbcde` (Baseboard `7aac30845346`), w COPR `baseboard-helper-0.3.0-1` dla Fedory 44, 45 i Rawhide (D168). CPU_FAN1 tylko do odczytu (D85).
-- **W toku:** nic.
+- **Czeka na wydanie:** poprawka luki RUSTSEC-2026-0724 (gałąź `poprawka-zbus`): jeden komunikat dowolnego użytkownika na magistrali kończył pomocnika, a wentylatory wracały do automatu. `zbus` 6.9.0 i `serde_json` 1.0.157 w programie i w pomocniku; potrzebne nowe wydanie obu, Flatpak i COPR.
 - **Otwarte na 0.3.1:** próba na Linuksie 7.5-rc1, porównana ze stanem zapisanym przed trzecią próbą, i ewentualne poprawki (D166); kropka na końcu polskiego paska „Zmiany pozostają po zamknięciu Baseboard…”; „Wszystkie czujniki” (M2.3).
 - **Po wydaniu Linuksa 7.5:** strona i README bez informacji, że jeszcze nie wyszedł, nowy opis COPR (§10.7 pkt 9).
 - **Później:** fokus klawiatury po przebudowie strony (§5); znak towarowy w bazach (D1, D79); `cargo deny` przy zgłoszeniu na Flathub (F3); test CPU_FAN1 (D53); edytor krzywych (0.4.0), M2c (czeka dowód sprzętowy), M3–M5.
