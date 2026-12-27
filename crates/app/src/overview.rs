@@ -24,7 +24,7 @@ use baseboard_core::sensors::Kind;
 use baseboard_core::summary::{self as top, Summary};
 use baseboard_core::units::Numbers;
 use gettextrs::gettext;
-use gtk::{glib, graphene};
+use gtk::{gdk, glib, graphene};
 
 use crate::layout;
 use crate::sampler::{Sample, Status};
@@ -320,6 +320,65 @@ impl GroupWidgets {
             self.kind,
             GroupKind::Voltages | GroupKind::Gpu | GroupKind::Disks | GroupKind::Other
         )
+    }
+}
+
+/// Scrolls "All Sensors" so that `target`, one of its groups, stands on top,
+/// or to its `top`; `place` is where that is, `None` before the first time,
+/// when the keyboard focus goes into the group too.
+fn put_on_top(
+    scrolled: &gtk::ScrolledWindow,
+    target: Option<&adw::PreferencesGroup>,
+    top: bool,
+    place: &Cell<Option<f64>>,
+) {
+    let y = match target {
+        Some(target) if !top => {
+            // The content under the viewport, which does not scroll.
+            let content = scrolled.child().and_then(|viewport| viewport.first_child());
+            content
+                .filter(|_| target.height() > 0)
+                .and_then(|content| target.compute_point(&content, &graphene::Point::zero()))
+                .map(|point| f64::from(point.y()))
+        }
+        // The top, or a group that is not there.
+        _ => Some(0.0),
+    };
+    let Some(y) = y else { return };
+    // The focus first: the viewport scrolls to it on its own, by less than
+    // the group needs.
+    if let (None, Some(target)) = (place.replace(Some(y)), target) {
+        target.child_focus(gtk::DirectionType::TabForward);
+    }
+    scrolled.vadjustment().set_value(y);
+}
+
+/// Calls a function after each layout of the frames of a clock, before they
+/// are drawn, until it is dropped.
+struct AfterLayout {
+    clock: gdk::FrameClock,
+    handler: Option<glib::SignalHandlerId>,
+}
+
+impl AfterLayout {
+    fn new(clock: &gdk::FrameClock, f: impl Fn() + 'static) -> Self {
+        // After the handler of GTK, which lays out the window.
+        let handler = clock.connect_local("layout", true, move |_| {
+            f();
+            None
+        });
+        Self {
+            clock: clock.clone(),
+            handler: Some(handler),
+        }
+    }
+}
+
+impl Drop for AfterLayout {
+    fn drop(&mut self) {
+        if let Some(handler) = self.handler.take() {
+            self.clock.disconnect(handler);
+        }
     }
 }
 
@@ -620,11 +679,15 @@ impl OverviewPage {
         self.imp().sensors_page.clone()
     }
 
-    /// Scrolls "All Sensors" so that the group of `kind` stands on top, once
-    /// it is laid out, or to the top for `None`, and moves the keyboard
-    /// focus where it scrolls: into that group, or into the first one
-    /// (D146). It replaces the focus that libadwaita gives the page back
-    /// from its last visit. A scroll that still waits goes.
+    /// Scrolls "All Sensors" so that the group of `kind` stands on top, or
+    /// to the top for `None`, and moves the keyboard focus where it scrolls:
+    /// into that group, or into the first one (D146). It replaces the focus
+    /// that libadwaita gives the page back from its last visit. A scroll
+    /// that still waits goes.
+    ///
+    /// The place of the group is known only once the page is laid out: every
+    /// layout until the group stays in place for a frame puts the list there
+    /// again, before the frame is drawn.
     fn scroll_to_group(&self, kind: Option<GroupKind>) {
         let imp = self.imp();
         self.cancel_scroll();
@@ -636,48 +699,41 @@ impl OverviewPage {
             }
             .map(|g| g.widget.clone())
         };
-        // Where the group was in the frame before, and the frames so far.
+        let top = kind.is_none();
+        // Where the last layout put the group, and where it was in the frame
+        // before; the frames so far.
+        let place = Rc::new(Cell::new(None));
         let last = Cell::new(None);
         let frames = Cell::new(0);
+        let layouts = OnceCell::new();
         let page = self.downgrade();
-        let scroll = imp.sensors_scrolled.add_tick_callback(move |scrolled, _| {
-            let y = match (&target, kind) {
-                (Some(target), Some(_)) => {
-                    // The content under the viewport, which does not scroll.
-                    let content = scrolled.child().and_then(|viewport| viewport.first_child());
-                    let y = content
-                        .and_then(|content| {
-                            target.compute_point(&content, &graphene::Point::zero())
-                        })
-                        .map(|point| f64::from(point.y()));
-                    // A frame runs this before its layout. The first one
-                    // after the page is pushed still has the layout from
-                    // when it was last shown, before the readings since then
-                    // changed its rows: the group must stay in place for a
-                    // frame (at most a second).
-                    frames.set(frames.get() + 1);
-                    let settled = target.height() > 0 && y.is_some() && last.replace(y) == y;
-                    if !settled && frames.get() < 60 {
-                        return glib::ControlFlow::Continue;
-                    }
-                    y
+        let scroll = imp
+            .sensors_scrolled
+            .add_tick_callback(move |scrolled, clock| {
+                // A frame runs this before its layout.
+                layouts.get_or_init(|| {
+                    clock.request_phase(gdk::FrameClockPhase::LAYOUT);
+                    AfterLayout::new(clock, {
+                        let (scrolled, target, place) =
+                            (scrolled.downgrade(), target.clone(), place.clone());
+                        move || {
+                            if let Some(scrolled) = scrolled.upgrade() {
+                                put_on_top(&scrolled, target.as_ref(), top, &place);
+                            }
+                        }
+                    })
+                });
+                frames.set(frames.get() + 1);
+                let settled = place.get().is_some() && last.replace(place.get()) == place.get();
+                // At most a second.
+                if !settled && frames.get() < 60 {
+                    return glib::ControlFlow::Continue;
                 }
-                // The top, or a group that is not there: at once.
-                _ => Some(0.0),
-            };
-            // The focus first: the viewport scrolls to it on its own, by
-            // less than the group needs.
-            if let Some(target) = &target {
-                target.child_focus(gtk::DirectionType::TabForward);
-            }
-            if let Some(y) = y {
-                scrolled.vadjustment().set_value(y);
-            }
-            if let Some(page) = page.upgrade() {
-                page.imp().scroll.take();
-            }
-            glib::ControlFlow::Break
-        });
+                if let Some(page) = page.upgrade() {
+                    page.imp().scroll.take();
+                }
+                glib::ControlFlow::Break
+            });
         imp.scroll.replace(Some(scroll));
     }
 
@@ -928,6 +984,41 @@ mod tests {
             assert_eq!(disks.0, Some(GroupKind::Disks));
             assert!(disks.1 > 0.0, "scrolled to {}", disks.1);
             assert_eq!(top, (Some(GroupKind::Cpu), 0.0));
+        });
+    }
+
+    /// "All Sensors" stands where it was opened from the first frame it is
+    /// drawn in: neither where it was scrolled to on the last visit nor where
+    /// the focus was that libadwaita gives it back. Needs a display.
+    #[test]
+    fn list_is_drawn_in_place_at_once() {
+        crate::gtk_test::run("list_is_drawn_in_place_at_once", || {
+            let shown = Shown::new();
+            let adjustment = shown.page.imp().sensors_scrolled.vadjustment();
+            let drawn = Rc::new(RefCell::new(Vec::new()));
+            let clock = shown.window.frame_clock().unwrap();
+            let handler = clock.connect_paint({
+                let drawn = drawn.clone();
+                move |_| drawn.borrow_mut().push(adjustment.value())
+            });
+            let mut visits = Vec::new();
+            for key in ["disks", "board", "disks", ""] {
+                drawn.borrow_mut().clear();
+                shown.open(key);
+                let place = shown.seen().1;
+                visits.push((key, place, drawn.take()));
+                shown.view.pop();
+                crate::gtk_test::draw(&shown.window, 2);
+            }
+            clock.disconnect(handler);
+            shown.window.destroy();
+            assert!(visits[0].1 > visits[1].1 && visits[1].1 > 0.0, "{visits:?}");
+            for (key, place, drawn) in &visits {
+                assert!(
+                    !drawn.is_empty() && drawn.iter().all(|value| value == place),
+                    "{key:?} stands at {place}, drawn at {drawn:?}"
+                );
+            }
         });
     }
 
