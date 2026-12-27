@@ -714,7 +714,7 @@ msgid ""
 "Changes stay in effect after you close Baseboard, until the computer restarts"
 msgstr ""
 "Zmiany pozostają po zamknięciu Baseboard, do ponownego uruchomienia "
-"komputera."
+"komputera"
 
 #. Translators: a button; gives every fan back to the board.
 #: crates/app/src/fans.rs:185
