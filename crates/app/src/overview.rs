@@ -190,30 +190,29 @@ fn alerts(state: &top::State, summary: &Summary, numbers: &Numbers) -> Vec<Strin
 
 /// The rating as an icon next to the value, never by color alone: the
 /// text is in the subtitle. Unrated rails keep the space empty, so that
-/// the values stay aligned.
+/// the values stay aligned; screen readers find that icon too, so it has a
+/// name as well.
 fn set_rating_icon(icon: &gtk::Image, rating: Option<Rating>) {
-    match rating {
-        Some(Rating::Rated { within: true, .. }) => {
-            icon.set_icon_name(Some("baseboard-ok-symbolic"));
-            icon.set_css_classes(&["success"]);
-            icon.set_opacity(1.0);
-            icon.set_tooltip_text(Some(&gettext("Within tolerance")));
-            icon.update_state(&[gtk::accessible::State::Hidden(false)]);
-        }
-        Some(Rating::Rated { within: false, .. }) => {
-            icon.set_icon_name(Some("dialog-warning-symbolic"));
-            icon.set_css_classes(&["warning"]);
-            icon.set_opacity(1.0);
-            icon.set_tooltip_text(Some(&gettext("Outside tolerance")));
-            icon.update_state(&[gtk::accessible::State::Hidden(false)]);
-        }
-        _ => {
-            icon.set_icon_name(Some("baseboard-ok-symbolic"));
-            icon.set_opacity(0.0);
-            icon.set_tooltip_text(None);
-            icon.update_state(&[gtk::accessible::State::Hidden(true)]);
-        }
-    }
+    let (name, class, label) = match rating {
+        Some(Rating::Rated { within: true, .. }) => (
+            "baseboard-ok-symbolic",
+            Some("success"),
+            gettext("Within tolerance"),
+        ),
+        Some(Rating::Rated { within: false, .. }) => (
+            "dialog-warning-symbolic",
+            Some("warning"),
+            gettext("Outside tolerance"),
+        ),
+        // Translators: read by screen readers next to a voltage for which
+        // the board profile has no tolerance.
+        _ => ("baseboard-ok-symbolic", None, gettext("Not rated")),
+    };
+    icon.set_icon_name(Some(name));
+    icon.set_css_classes(class.as_slice());
+    icon.set_opacity(if class.is_some() { 1.0 } else { 0.0 });
+    icon.set_tooltip_text(class.map(|_| label.as_str()));
+    icon.update_property(&[gtk::accessible::Property::Label(&label)]);
 }
 
 /// The folded row of the board's auxiliary voltages.

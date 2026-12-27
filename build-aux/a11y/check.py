@@ -23,7 +23,7 @@ import re
 import sys
 
 PO = pathlib.Path(__file__).resolve().parents[2] / "po" / "pl.po"
-PAGES = ["overview", "fans", "curve", "system", "hot"]
+PAGES = ["overview", "sensors", "fans", "curve", "system", "hot"]
 # Roles that say nothing about an element Tab reaches.
 VAGUE = {"filler", "panel", "unknown", "invalid", "redundant object", "section"}
 WARNING = re.compile(r"-(WARNING|CRITICAL|ERROR) \*\*")

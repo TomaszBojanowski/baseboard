@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 00:55+0100\n"
+"POT-Creation-Date: 2026-12-27 20:28+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -713,8 +713,7 @@ msgstr "Otwórz wentylator systemowy, żeby ustawić jego obroty."
 msgid ""
 "Changes stay in effect after you close Baseboard, until the computer restarts"
 msgstr ""
-"Zmiany pozostają po zamknięciu Baseboard, do ponownego uruchomienia "
-"komputera"
+"Zmiany pozostają po zamknięciu Baseboard, do ponownego uruchomienia komputera"
 
 #. Translators: a button; gives every fan back to the board.
 #: crates/app/src/fans.rs:185
@@ -765,11 +764,11 @@ msgstr "Sterowanie wentylatorami niedostępne"
 msgid "The board’s {} chip was not found"
 msgstr "Nie znaleziono układu płyty {}"
 
-#: crates/app/src/fans.rs:898 crates/app/src/overview.rs:578
+#: crates/app/src/fans.rs:898 crates/app/src/overview.rs:577
 msgid "All readings are hidden"
 msgstr "Wszystkie odczyty są ukryte"
 
-#: crates/app/src/fans.rs:899 crates/app/src/overview.rs:579
+#: crates/app/src/fans.rs:899 crates/app/src/overview.rs:578
 msgid "Turn them on again in Preferences."
 msgstr "Można je włączyć z powrotem w preferencjach."
 
@@ -1400,33 +1399,39 @@ msgstr "{subtitle}. Teraz {value}, od uruchomienia aplikacji {range}"
 msgid "Within tolerance"
 msgstr "W tolerancji"
 
-#: crates/app/src/overview.rs:207
+#: crates/app/src/overview.rs:205
 msgid "Outside tolerance"
 msgstr "Poza tolerancją"
 
-#: crates/app/src/overview.rs:229
+#. Translators: read by screen readers next to a voltage for which
+#. the board profile has no tolerance.
+#: crates/app/src/overview.rs:209
+msgid "Not rated"
+msgstr "Bez oceny"
+
+#: crates/app/src/overview.rs:228
 msgid "Auxiliary voltages"
 msgstr "Napięcia pomocnicze"
 
-#: crates/app/src/overview.rs:274
+#: crates/app/src/overview.rs:273
 msgid "In the order of the headers on the board"
 msgstr "W kolejności złączy na płycie"
 
-#: crates/app/src/overview.rs:276
+#: crates/app/src/overview.rs:275
 msgid "Rated against the tolerances in the board profile"
 msgstr "Ocena względem tolerancji z profilu płyty"
 
 #. Translators: {} is the name of the board's chip, e.g. nct6687.
-#: crates/app/src/overview.rs:541
+#: crates/app/src/overview.rs:540
 #, rust-format
 msgid "No readings from the board: its {} chip was not found"
 msgstr "Brak odczytów płyty: nie znaleziono jej układu {}"
 
-#: crates/app/src/overview.rs:583 crates/app/src/preferences.rs:320
+#: crates/app/src/overview.rs:582 crates/app/src/preferences.rs:320
 msgid "No sensor readings"
 msgstr "Brak odczytów czujników"
 
-#: crates/app/src/overview.rs:585
+#: crates/app/src/overview.rs:584
 msgid ""
 "This computer reports no hardware sensors (hwmon). This can happen in a "
 "virtual machine, for example."

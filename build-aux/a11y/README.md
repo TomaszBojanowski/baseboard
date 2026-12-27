@@ -11,10 +11,10 @@ sh build-aux/a11y/run.sh        # results in build/a11y/
 
 `run.sh` starts the debug build on the v1 test tree, on an invisible X
 server, with a private session bus without services and a private
-accessibility bus, nine times in parallel (X displays 261–269):
+accessibility bus, eleven times in parallel (X displays 261–271):
 
-- the Overview, the Fans page, the curve details of SYS 1 and the System
-  page, in English and in Polish;
+- the Overview, "All Sensors", the Fans page, the curve details of SYS 1
+  and the System page, in English and in Polish;
 - the Overview while the processor goes to 93 °C, so that the status
   sentence turns into a warning.
 

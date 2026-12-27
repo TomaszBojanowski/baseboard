@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The accessibility check (docs/PROJEKT.md §10.7, M2.8, D79): what a
-# screen reader gets from the Overview, the Fans page, the curve details of
-# SYS 1 and the System page, in English and Polish, on the v1 tree, and
-# from the Overview while the processor gets hot. Each run is the debug
+# screen reader gets from the Overview, "All Sensors", the Fans page, the
+# curve details of SYS 1 and the System page, in English and Polish, on the
+# v1 tree, and from the Overview while the processor gets hot. Each run is the debug
 # build on an invisible X server with a private session bus without
 # services and a private accessibility bus; check.py then reports. See
 # README.md.
@@ -78,6 +78,8 @@ run pl pl_PL.UTF-8 curve 266 BASEBOARD_DEBUG_PAGE=fans BASEBOARD_DEBUG_CURVE=sys
 run en C.UTF-8 system 267 BASEBOARD_DEBUG_PAGE=system &
 run pl pl_PL.UTF-8 system 268 BASEBOARD_DEBUG_PAGE=system &
 run en C.UTF-8 hot 269 BASEBOARD_SYSFS_ROOT="$tree" A11Y_HOT="$temp" &
+run en C.UTF-8 sensors 270 BASEBOARD_DEBUG_SENSORS=all &
+run pl pl_PL.UTF-8 sensors 271 BASEBOARD_DEBUG_SENSORS=all &
 wait
 rm -r "$tree"
 python3 -I "$here/check.py" "$out"
