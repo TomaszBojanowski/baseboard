@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: baseboard\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 23:08+0100\n"
+"POT-Creation-Date: 2026-12-26 00:55+0100\n"
 "PO-Revision-Date: 2026-11-11 20:30+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: \n"
@@ -172,6 +172,7 @@ msgid "The Overview in the dark style"
 msgstr "Przegląd w ciemnym stylu"
 
 #: data/me.bojanowski.Baseboard.metainfo.xml.in:73
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:83
 msgid ""
 "Fan control needs Linux 7.5, which is not out yet. It has been tested on "
 "Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor "
@@ -182,10 +183,36 @@ msgstr ""
 "samym 7.5. Odczyty czujników działają już na obecnych jądrach."
 
 #: data/me.bojanowski.Baseboard.metainfo.xml.in:74
+msgid ""
+"This release fixes a security problem. Please update both Baseboard and the "
+"system helper, which is a separate package."
+msgstr ""
+"To wydanie usuwa lukę w zabezpieczeniach. Zaktualizuj i Baseboard, i "
+"pomocnika systemowego, który jest osobnym pakietem."
+
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:76
+msgid ""
+"Any user of the same computer could stop the system helper, and fans in "
+"manual mode then went back to Automatic BIOS. The problem was in the zbus "
+"library (RUSTSEC-2026-0724)"
+msgstr ""
+"Każdy użytkownik tego samego komputera mógł zatrzymać pomocnika systemowego, "
+"a wentylatory w trybie ręcznym wracały wtedy do automatu BIOS. Błąd był w "
+"bibliotece zbus (RUSTSEC-2026-0724)"
+
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:77
+msgid ""
+"The serde_json library is updated too; its known problems "
+"(RUSTSEC-2026-0649, 0650 and 0659) did not affect Baseboard"
+msgstr ""
+"Zaktualizowana jest też biblioteka serde_json; jej znane błędy "
+"(RUSTSEC-2026-0649, 0650 i 0659) nie dotyczyły Baseboard"
+
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:84
 msgid "Manual mode: Baseboard can now set fan speeds."
 msgstr "Tryb ręczny: Baseboard może teraz ustawiać obroty wentylatorów."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:76
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:86
 msgid ""
 "Run a system fan at a fixed speed, or return it to Automatic BIOS; for now "
 "only on the MAG B850M MORTAR WIFI, where the CPU fan, the pump and EZ Conn "
@@ -195,7 +222,7 @@ msgstr ""
 "tylko na płycie MAG B850M MORTAR WIFI, gdzie wentylator procesora, pompa i "
 "EZ Conn są tylko do odczytu"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:77
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:87
 msgid ""
 "Fan control also needs the system helper, a separate package for Fedora; the "
 "website shows how to install it"
@@ -203,7 +230,7 @@ msgstr ""
 "Sterowanie wymaga też pomocnika systemowego, osobnego pakietu dla Fedory; "
 "strona projektu pokazuje, jak go zainstalować"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:78
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:88
 msgid ""
 "If it gets too hot, fans in manual mode run at full speed, and manual mode "
 "stays locked until you choose Clear Lock"
@@ -212,7 +239,7 @@ msgstr ""
 "obrotach, a tryb ręczny pozostaje zablokowany, dopóki nie wybierzesz "
 "„Zdejmij blokadę”"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:79
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:89
 msgid ""
 "Diagnostics shows the state of the system helper and, if the lm-sensors "
 "library is not used, the reason"
@@ -220,11 +247,11 @@ msgstr ""
 "„Diagnostyka” pokazuje stan pomocnika systemowego, a gdy biblioteka lm-"
 "sensors nie jest używana, także powód"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:80
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:90
 msgid "Expanded rows stay open when the data changes"
 msgstr "Rozwinięte wiersze nie zwijają się, gdy zmieniają się dane"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:86
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:96
 msgid ""
 "New temperature charts. Baseboard still only reads: it does not change any "
 "setting."
@@ -232,7 +259,7 @@ msgstr ""
 "Nowe wykresy temperatur. Baseboard nadal tylko odczytuje: nie zmienia "
 "żadnych ustawień."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:88
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:98
 msgid ""
 "The five-minute charts use one scale of 0 to 100 °C on every card, with "
 "degree labels and the limit of each part where it is known, so the same "
@@ -242,7 +269,7 @@ msgstr ""
 "°C, z podpisami stopni i limitem danej części, jeśli jest znany, więc ta "
 "sama temperatura stoi na tej samej wysokości"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:89
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:99
 msgid ""
 "A clearer line and fill, with the range of the last five minutes beside the "
 "temperature"
@@ -250,7 +277,7 @@ msgstr ""
 "Wyraźniejsza linia i wypełnienie, a zakres z ostatnich 5 minut stoi obok "
 "temperatury"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:90
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:100
 msgid ""
 "In a larger window the charts grow with it, within limits, and stay wider "
 "than tall"
@@ -258,7 +285,7 @@ msgstr ""
 "W większym oknie wykresy rosną razem z nim, w rozsądnych granicach, i "
 "pozostają szersze niż wyższe"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:91
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:101
 msgid ""
 "On AMD processors the processor's chart no longer has gaps for the time the "
 "window was hidden"
@@ -266,17 +293,17 @@ msgstr ""
 "Na procesorach AMD wykres procesora nie ma już przerw z czasu, gdy okno było "
 "ukryte"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:92
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:102
 msgid "The range of fan speeds on the Fans tile stays on one line"
 msgstr "Zakres obrotów na kafelku Wentylatory mieści się w jednym wierszu"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:94
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:107
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:119
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:104
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:117
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:129
 msgid "Fan control comes in a later version."
 msgstr "Sterowanie wentylatorami pojawi się w jednej z kolejnych wersji."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:99
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:109
 msgid ""
 "Small improvements after 0.2.0. Baseboard still only reads: it does not "
 "change any setting."
@@ -284,7 +311,7 @@ msgstr ""
 "Drobne poprawki po wersji 0.2.0. Baseboard nadal tylko odczytuje: nie "
 "zmienia żadnych ustawień."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:101
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:111
 msgid ""
 "In a large window, the five-minute charts on the Overview and Fans pages "
 "grow to fill the free space, up to a square, instead of leaving the bottom "
@@ -294,20 +321,20 @@ msgstr ""
 "wypełniają wolne miejsce, najwyżej do kwadratu, zamiast zostawiać pusty dół "
 "okna; okna 1200 × 800 i mniejsze wyglądają jak dotąd"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:102
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:112
 msgid "Diagnostics is now a single list, like in GNOME Settings"
 msgstr "„Diagnostyka” to teraz jedna lista, jak w Ustawieniach GNOME"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:103
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:113
 msgid "Icons for disks, wired and Wi-Fi network cards on the System page"
 msgstr ""
 "Ikony dysków, przewodowych kart sieciowych i kart Wi-Fi na stronie System"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:104
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:114
 msgid "The status icon is now centred in its row"
 msgstr "Znak stanu jest teraz wyśrodkowany w swoim wierszu"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:105
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:115
 msgid ""
 "Screen readers now read the value and subtitle of each row and announce each "
 "new warning once"
@@ -315,7 +342,7 @@ msgstr ""
 "Czytniki ekranu podają teraz wartość i podtytuł każdego wiersza i raz "
 "ogłaszają każde nowe ostrzeżenie"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:112
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:122
 msgid ""
 "A new look and a Fans page. Baseboard still only reads: it does not change "
 "any setting."
@@ -323,7 +350,7 @@ msgstr ""
 "Nowy wygląd i strona Wentylatory. Baseboard nadal tylko odczytuje: nie "
 "zmienia żadnych ustawień."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:114
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:124
 msgid ""
 "A new Overview: the processor, graphics card and board with their "
 "temperature over the last five minutes, and the fans, memory and disks at a "
@@ -332,7 +359,7 @@ msgstr ""
 "Nowy Przegląd: procesor, karta graficzna i płyta z temperaturą z ostatnich 5 "
 "minut oraz wentylatory, pamięć i dyski w skrócie"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:115
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:125
 msgid ""
 "A Fans page with the speed and duty cycle of every fan and, where the kernel "
 "driver reports them, the curves the board runs the fans by"
@@ -340,7 +367,7 @@ msgstr ""
 "Strona Wentylatory z obrotami i wypełnieniem każdego wentylatora oraz, gdy "
 "sterownik jądra je podaje, krzywymi, według których płyta nimi steruje"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:116
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:126
 msgid ""
 "A new System page, short like About in GNOME Settings, with the details one "
 "click away"
@@ -348,7 +375,7 @@ msgstr ""
 "Nowa strona System, krótka jak „O systemie” w Ustawieniach GNOME, ze "
 "szczegółami o jedno kliknięcie dalej"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:117
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:127
 msgid ""
 "Warnings when the processor gets very hot, when the CPU fan stops and when a "
 "voltage is outside its tolerance"
@@ -356,7 +383,7 @@ msgstr ""
 "Ostrzeżenia, gdy procesor jest bardzo gorący, gdy stanie wentylator "
 "procesora i gdy napięcie wyjdzie poza tolerancję"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:124
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:134
 msgid ""
 "The first release. Baseboard reads the sensors of a motherboard and shows "
 "information about the system; it does not control anything yet."
@@ -364,7 +391,7 @@ msgstr ""
 "Pierwsze wydanie. Baseboard odczytuje czujniki płyty głównej i pokazuje "
 "informacje o systemie; jeszcze niczym nie steruje."
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:126
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:136
 msgid ""
 "Temperatures, fan speeds and voltages; on a board with a profile, named "
 "after its fan headers and voltage rails"
@@ -372,7 +399,7 @@ msgstr ""
 "Temperatury, obroty wentylatorów i napięcia; na płycie z profilem nazwane "
 "według jej złączy wentylatorów i szyn napięć"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:127
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:137
 msgid ""
 "Voltages rated against their tolerance, with the lowest and highest value "
 "since the app started"
@@ -380,7 +407,7 @@ msgstr ""
 "Ocena napięć względem tolerancji, z najniższą i najwyższą wartością od "
 "uruchomienia aplikacji"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:128
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:138
 msgid ""
 "A System page with the board, BIOS, processor, memory, graphics card, disks "
 "and the fan driver, which can be copied as text for bug reports"
@@ -389,11 +416,11 @@ msgstr ""
 "dyskami i sterownikiem wentylatorów, którą można skopiować jako tekst do "
 "zgłoszeń błędów"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:129
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:139
 msgid "English and Polish"
 msgstr "Interfejs po angielsku i po polsku"
 
-#: data/me.bojanowski.Baseboard.metainfo.xml.in:131
+#: data/me.bojanowski.Baseboard.metainfo.xml.in:141
 msgid "Fan control, onboard RGB lighting and power profiles are not there yet."
 msgstr ""
 "Sterowania wentylatorami, podświetlenia RGB płyty i profili energii jeszcze "

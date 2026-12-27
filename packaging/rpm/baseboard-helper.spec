@@ -115,5 +115,10 @@ fi
 
 
 %changelog
+* Sun Dec 27 2026 Tomasz Bojanowski <tomasz@bojanowski.me> - 0.3.1-1
+- Update zbus to 6.9.0: any user of the computer could stop the helper
+  (RUSTSEC-2026-0724)
+- Update serde_json to 1.0.157
+
 * Sat Dec 26 2026 Tomasz Bojanowski <tomasz@bojanowski.me> - 0.3.0-1
 - First package
