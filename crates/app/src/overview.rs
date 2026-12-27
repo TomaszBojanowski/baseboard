@@ -511,9 +511,11 @@ mod imp {
                 }
             });
             // A scroll of a page that was closed is not done when it opens
-            // again for something else.
+            // again for something else. Not at `hidden`: that comes only once
+            // the page slid away, or when it opens again before, after its
+            // new scroll was set.
             let page = obj.downgrade();
-            self.sensors_page.connect_hidden(move |_| {
+            self.sensors_page.connect_hiding(move |_| {
                 if let Some(page) = page.upgrade() {
                     page.cancel_scroll();
                 }
@@ -989,7 +991,8 @@ mod tests {
 
     /// "All Sensors" stands where it was opened from the first frame it is
     /// drawn in: neither where it was scrolled to on the last visit nor where
-    /// the focus was that libadwaita gives it back. Needs a display.
+    /// the focus was that libadwaita gives it back. Also when it is opened
+    /// again while it still slides away. Needs a display.
     #[test]
     fn list_is_drawn_in_place_at_once() {
         crate::gtk_test::run("list_is_drawn_in_place_at_once", || {
@@ -1010,6 +1013,15 @@ mod tests {
                 shown.view.pop();
                 crate::gtk_test::draw(&shown.window, 2);
             }
+            shown.open("disks");
+            shown.seen();
+            shown.view.set_animate_transitions(true);
+            shown.view.pop();
+            crate::gtk_test::draw(&shown.window, 2);
+            drawn.borrow_mut().clear();
+            shown.open("board");
+            shown.seen();
+            let again = drawn.take();
             clock.disconnect(handler);
             shown.window.destroy();
             assert!(visits[0].1 > visits[1].1 && visits[1].1 > 0.0, "{visits:?}");
@@ -1019,6 +1031,11 @@ mod tests {
                     "{key:?} stands at {place}, drawn at {drawn:?}"
                 );
             }
+            let place = visits[1].1;
+            assert!(
+                !again.is_empty() && again.iter().all(|value| *value == place),
+                "opened again: \"board\" stands at {place}, drawn at {again:?}"
+            );
         });
     }
 
