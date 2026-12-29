@@ -68,6 +68,15 @@
   </branding>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.2" date="2026-12-29">
+      <description>
+        <p>Fan control needs Linux 7.5, which is not out yet. It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
+        <p>This release fixes a security problem. Please update both Baseboard and the system helper, which is a separate package.</p>
+        <ul>
+          <li>Any user of the same computer could stop the system helper or make it use a lot of memory. When the helper stopped, fans in manual mode went back to Automatic BIOS. The problem was in the zbus library (GHSA-v9rf-3vmw-55xv)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-27">
       <description>
         <p>Fan control needs Linux 7.5, which is not out yet. It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>

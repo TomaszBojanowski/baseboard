@@ -115,6 +115,10 @@ fi
 
 
 %changelog
+* Tue Dec 29 2026 Tomasz Bojanowski <tomasz@bojanowski.me> - 0.3.2-1
+- Update zbus to 6.11.0: any user of the computer could stop the helper
+  or make it use a lot of memory (GHSA-v9rf-3vmw-55xv)
+
 * Sun Dec 27 2026 Tomasz Bojanowski <tomasz@bojanowski.me> - 0.3.1-1
 - Update zbus to 6.9.0: any user of the computer could stop the helper
   (RUSTSEC-2026-0724)
