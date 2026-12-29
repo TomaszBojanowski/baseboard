@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use baseboard_core::helper::{INTERFACE, NAME, PATH};
 use zbus::names::OwnedUniqueName;
-use zruntime::mpmc;
+use zruntime::sync::mpmc;
 
 use super::{Fields, Helper, Tree, V1, call, control, live, owned, shown};
 use crate::calls::Calls;

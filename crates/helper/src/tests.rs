@@ -32,7 +32,7 @@ use baseboard_core::fans::driver::SysfsDriver;
 use baseboard_core::helper::{API_VERSION, INTERFACE, NAME, PATH};
 use zbus::connection::Builder;
 use zbus::{Connection, OwnedVariant, Variant, fdo};
-use zruntime::mpmc;
+use zruntime::sync::mpmc;
 
 use crate::board::{Board, ReadOnly, Roots};
 use crate::calls::Calls;
@@ -959,12 +959,13 @@ fn ends_with_the_bus() {
     assert!(calls.begin().is_err());
 }
 
-/// One message with a header field that nobody knows does not cut the helper
-/// off (RUSTSEC-2026-0724). dbus-broker passes such a field on, dbus-daemon
-/// does not, so the message gets in between the bus and the helper.
+/// One message that zbus does not expect does not cut the helper off: with a
+/// header field that nobody knows (RUSTSEC-2026-0724), of an unknown type, or
+/// with an invalid name (GHSA-v9rf-3vmw-55xv). Which of them a bus passes on
+/// depends on the bus, so they get in between it and the helper.
 #[test]
-fn unknown_header_field() {
-    let Some(bus) = Bus::session("unknown_header_field") else {
+fn unexpected_messages() {
+    let Some(bus) = Bus::session("unexpected_messages") else {
         return;
     };
     let path = bus.address().split(['=', ',']).nth(1).unwrap();
@@ -989,14 +990,23 @@ fn unknown_header_field() {
 
     let message = zbus::Message::signal(PATH, INTERFACE, "Unknown");
     let message = message.destination(NAME).build(&()).unwrap();
-    let mut message = message.data().to_vec();
-    // The code of the destination, before its type, becomes an unknown one.
-    let destination = [6, 1, b's', 0];
-    let field = message.windows(4).position(|bytes| bytes == destination);
-    message[field.unwrap()] = 200;
-    between.write_all(&message).unwrap();
-
-    call(&client, INTERFACE, "GetState").expect("the helper is cut off");
+    let find = |part: &[u8]| {
+        let mut parts = message.data().windows(part.len());
+        parts.position(|bytes| bytes == part).unwrap()
+    };
+    let changes = [
+        // The code of the destination, before its type.
+        ("header field", find(&[6, 1, b's', 0]), 200),
+        ("type", 1, 200),
+        ("name", find(b"Unknown"), b'.'),
+    ];
+    for (what, place, byte) in changes {
+        let mut message = message.data().to_vec();
+        message[place] = byte;
+        between.write_all(&message).unwrap();
+        let answer = call(&client, INTERFACE, "GetState");
+        answer.unwrap_or_else(|error| panic!("cut off by the {what}: {error}"));
+    }
     assert!(!running.is_finished());
 }
 

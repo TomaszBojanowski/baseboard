@@ -16,7 +16,7 @@ use zbus::connection::{Builder, Connection};
 use zbus::message::Header;
 use zbus::object_server::SignalEmitter;
 use zbus::{DBusError, Variant, interface};
-use zruntime::mpmc;
+use zruntime::sync::mpmc;
 
 use crate::board::{Channel, ReadOnly};
 use crate::calls::{Calls, Ending};
