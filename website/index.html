@@ -51,11 +51,11 @@
 <p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
 <p class="unofficial">Unofficial and independent: not affiliated with, endorsed by or supported by MSI.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Install</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Install with Flatpak</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/baseboard" data-licz="github">Source on GitHub</a>
 </div>
-<p class="hint">“Install” downloads a file that opens in GNOME Software. You can also install from a terminal:</p>
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
 <details class="repository">
 <summary data-licz="instalacja-repozytorium">Or add the repository</summary>
 <pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -224,6 +224,9 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has a curve editor.</p>
 <h3>From the bojanowski.me repository (recommended)</h3>
 <p>The repository is signed and shared with the author’s other apps. Updates come with a regular <code>flatpak update</code>; the GNOME runtime comes from Flathub.</p>
+<p>“Install with Flatpak” at the top downloads a file that opens in GNOME Software. Or in a terminal:</p>
+<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p>Or add the repository once and install from it:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
@@ -290,6 +293,7 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li><a href="https://github.com/TomaszBojanowski/baseboard" data-licz="github">Source code on GitHub</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/issues" data-licz="zgloszenia">Report a problem</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" data-licz="github">License: GPL-3.0-or-later</a></li>
+<li><a href="https://flatpak.bojanowski.me/">Flatpak repository</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" data-licz="kawa">Buy me a coffee</a></li>
 </ul>
 <p>This website is part of Baseboard and is licensed under GPL-3.0-or-later. This page counts visits, clicks and the sections people reach with self-hosted Umami, without cookies.</p>

@@ -51,11 +51,11 @@
 <p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
 <p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
 <div class="actions">
-<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Zainstaluj</a>
+<a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Zainstaluj z&nbsp;Flatpaka</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/baseboard" hreflang="en" data-licz="github">Kod na GitHubie</a>
 </div>
-<p class="hint">„Zainstaluj” pobiera plik, który otwiera się w Oprogramowaniu GNOME. Albo w terminalu:</p>
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p class="hint">Z&nbsp;<a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w&nbsp;GNOME Software.</p>
 <details class="repository">
 <summary data-licz="instalacja-repozytorium">Albo dodaj repozytorium</summary>
 <pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -224,6 +224,9 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard jest dostępny jako Flatpak. Wydanie na Flathubie będzie rozważane, gdy pojawi się edytor krzywych.</p>
 <h3>Z repozytorium bojanowski.me (zalecane)</h3>
 <p>Repozytorium jest podpisane i wspólne z innymi aplikacjami autora. Aktualizacje przychodzą ze zwykłym <code>flatpak update</code>, a środowisko GNOME pochodzi z Flathuba.</p>
+<p>Przycisk „Zainstaluj z&nbsp;Flatpaka” u&nbsp;góry pobiera plik, który otwiera się w&nbsp;Oprogramowaniu GNOME. Albo w&nbsp;terminalu:</p>
+<pre><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p>Albo z&nbsp;repozytorium dodanym raz:</p>
 <pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
@@ -290,6 +293,7 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li><a href="https://github.com/TomaszBojanowski/baseboard" hreflang="en" data-licz="github">Kod źródłowy na GitHubie</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/issues" hreflang="en" data-licz="zgloszenia">Zgłoś problem</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard/blob/main/LICENSE" hreflang="en" data-licz="github">Licencja: GPL-3.0-or-later</a></li>
+<li><a href="https://flatpak.bojanowski.me/" hreflang="en">Repozytorium Flatpak</a></li>
 <li><a href="https://buymeacoffee.com/sojer2005" hreflang="en" data-licz="kawa">Postaw kawę</a></li>
 </ul>
 <p>Ta strona jest częścią projektu Baseboard i jest objęta licencją GPL-3.0-or-later. Ta strona liczy odwiedziny, kliknięcia i sekcje, do których ludzie docierają, za pomocą własnego Umami, bez ciasteczek.</p>
