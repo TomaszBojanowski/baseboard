@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use zbus::{Connection, OwnedVariant};
-use zruntime::mpmc;
+use zruntime::sync::mpmc;
 
 use super::bus::{Bus, skip};
 use super::{connect, owned};

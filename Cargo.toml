@@ -5,7 +5,7 @@ members = ["crates/core", "crates/app", "crates/helper"]
 resolver = "3"
 
 [workspace.package]
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-or-later"
@@ -29,10 +29,10 @@ serde_json = { version = "1.0.157", default-features = false, features = ["std"]
 sha2 = { version = "0.11.2", default-features = false }
 # The helper's D-Bus service and the app's call of it, on the runtime of
 # zbus itself.
-zbus = { version = "6.9.0", default-features = false, features = ["default-rt", "service"] }
+zbus = { version = "6.11.0", default-features = false, features = ["default-rt", "service"] }
 # That runtime, which zbus brings along: how the helper's calls wait for the
 # thread that has the hardware, and how it notices SIGTERM.
-zruntime = { version = "0.2.4", default-features = false, features = ["helper", "mpmc", "signal"] }
+zruntime = { version = "0.3.1", default-features = false, features = ["helper", "mpmc", "signal"] }
 
 [workspace.lints.rust]
 # Unsafe code is allowed only in FFI modules, each of which opts in with

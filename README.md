@@ -26,13 +26,13 @@
   </picture>
 </p>
 
-> **Early version.** The current release is 0.3.1 (see [Install](#install)). It shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. The design document, in Polish, is [docs/PROJEKT.md](docs/PROJEKT.md).
+> **Early version.** The current release is 0.3.2 (see [Install](#install)). It shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. The design document, in Polish, is [docs/PROJEKT.md](docs/PROJEKT.md).
 
 ## What it does
 
 - A native GNOME app (GTK 4, libadwaita) for MSI motherboards on Linux. Its point of reference is the sensor and fan features of MSI Center on Windows.
 - For sensors and fans it relies only on the kernel drivers and their standard hwmon interface in sysfs. It has no hardware access of its own: no I/O ports, `/dev/port` or `/dev/mem`, and nothing in user space writes to the embedded controller (EC). The app runs as a normal user. Only the system helper changes fan settings, and it does so through the same kernel driver.
-- What it does today (0.3.1):
+- What it does today (0.3.2):
   - an Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine; it warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance;
   - a Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see [Roadmap and kernel support](#roadmap-and-kernel-support)); the driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans;
   - manual mode for the system fans of the verified board: set a fixed speed in percent, or go back to Automatic BIOS; this needs the system helper (see [System helper for fan control](#system-helper-for-fan-control));

@@ -16,7 +16,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use baseboard_core::fans::driver::DriverLevel;
-use zruntime::mpmc;
+use zruntime::sync::mpmc;
 
 use crate::calls::{Call, Calls};
 use crate::control::{Control, Event, Lost, Reason, State};
