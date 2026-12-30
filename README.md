@@ -53,7 +53,7 @@
 
 Baseboard comes as a Flatpak. A Flathub release will be considered once Baseboard has a curve editor.
 
-1. **From the bojanowski.me repository (recommended).** It is signed and shared with the author's other apps. Updates come with a regular `flatpak update` or in GNOME Software; the GNOME runtime comes from Flathub.
+1. **From the bojanowski.me repository (recommended).** It is signed and shared with the author's other apps. Updates come with `flatpak update` or in GNOME Software; the GNOME runtime comes from Flathub.
 
    ```sh
    flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref
