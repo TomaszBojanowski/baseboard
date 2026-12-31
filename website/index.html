@@ -63,9 +63,6 @@
 <figcaption>Fans: a fixed speed, or the board’s own curve</figcaption>
 </figure>
 <div class="start">
-<p class="badge">Early version</p>
-<p><strong>Fan control needs Linux 7.5, which is not out yet.</strong> It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
-<p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
 <div class="command-row">
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
 </div>
@@ -77,6 +74,18 @@ flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </details>
 </div>
+<nav class="toc" aria-label="Contents">
+<ul>
+<li><a href="#today">What it does</a></li>
+<li><a href="#how">How it works</a></li>
+<li><a href="#kernel">Fans and the kernel</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" data-licz="github">Kernel work</a></li>
+<li><a href="#boards">Boards</a></li>
+<li><a href="#install">Install</a></li>
+<li><a href="#plans">Plans</a></li>
+</ul>
+</nav>
+
 <div class="shot-row">
 <figure class="shot">
 <picture>
@@ -103,21 +112,10 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </section>
 
 <div class="wrap">
-<nav class="toc" aria-label="Contents">
-<ul>
-<li><a href="#today">What it does</a></li>
-<li><a href="#how">How it works</a></li>
-<li><a href="#kernel">Fans and the kernel</a></li>
-<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" data-licz="github">Kernel work</a></li>
-<li><a href="#boards">Boards</a></li>
-<li><a href="#install">Install</a></li>
-<li><a href="#plans">Plans</a></li>
-</ul>
-</nav>
 <main id="main">
 <section id="today" aria-labelledby="today-title" data-sekcja="sekcja-funkcje">
 <h2 id="today-title">What it does today</h2>
-<p>Baseboard shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. The current release is 0.3.2.</p>
+<p>Baseboard shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. Sensor readings already work on current kernels. The current release is 0.3.2.</p>
 <ul>
 <li>An Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine. It warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance.</li>
 <li>A Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see <a href="#kernel">Fans and the kernel</a>). The driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans.</li>
@@ -153,7 +151,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </tbody>
 </table>
 </div>
-<p>These changes are in the mainline kernel and will be part of Linux 7.5. Distributions will pick them up on their own schedule; until yours has them, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
+<p>These changes are in the mainline kernel and will be part of Linux 7.5. Distributions will pick them up on their own schedule; until yours has them, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver. Fan control has been tested on Linux 7.3 with these same changes.</p>
 </details>
 </section>
 

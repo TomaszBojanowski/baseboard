@@ -63,9 +63,6 @@
 <figcaption>Wentylatory: stałe obroty albo krzywa płyty</figcaption>
 </figure>
 <div class="start">
-<p class="badge">Wczesna wersja</p>
-<p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5, który jeszcze nie wyszedł.</strong> Sprawdzono je na Linuksie 7.3 z tymi samymi zmianami sterowania, ale nie na samym 7.5. Odczyty czujników działają już na obecnych jądrach.</p>
-<p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
 <div class="command-row">
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
 </div>
@@ -77,6 +74,18 @@ flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.
 flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </details>
 </div>
+<nav class="toc" aria-label="Spis treści">
+<ul>
+<li><a href="#dzis">Co robi</a></li>
+<li><a href="#jak">Jak działa</a></li>
+<li><a href="#jadro">Wentylatory a jądro</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" hreflang="en" data-licz="github">Praca w jądrze</a></li>
+<li><a href="#plyty">Płyty</a></li>
+<li><a href="#instalacja">Instalacja</a></li>
+<li><a href="#plany">Plany</a></li>
+</ul>
+</nav>
+
 <div class="shot-row">
 <figure class="shot">
 <picture>
@@ -103,21 +112,10 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </section>
 
 <div class="wrap">
-<nav class="toc" aria-label="Spis treści">
-<ul>
-<li><a href="#dzis">Co robi</a></li>
-<li><a href="#jak">Jak działa</a></li>
-<li><a href="#jadro">Wentylatory a jądro</a></li>
-<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" hreflang="en" data-licz="github">Praca w jądrze</a></li>
-<li><a href="#plyty">Płyty</a></li>
-<li><a href="#instalacja">Instalacja</a></li>
-<li><a href="#plany">Plany</a></li>
-</ul>
-</nav>
 <main id="main">
 <section id="dzis" aria-labelledby="dzis-tytul" data-sekcja="sekcja-funkcje">
 <h2 id="dzis-tytul">Co robi dziś</h2>
-<p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, a na sprawdzonej płycie może ustawić wentylatorom systemowym stałe obroty. Obecne wydanie to 0.3.2.</p>
+<p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, a na sprawdzonej płycie może ustawić wentylatorom systemowym stałe obroty. Odczyty czujników działają już na obecnych jądrach. Obecne wydanie to 0.3.2.</p>
 <ul>
 <li>Przegląd: procesor, kartę graficzną i płytę, każde z temperaturą z ostatnich 5 minut, wentylatory, pamięć i dyski oraz jedno zdanie, czy wszystko jest w normie. Ostrzega, gdy procesor jest bardzo gorący, gdy stanie wentylator procesora i gdy napięcie wyjdzie poza tolerancję.</li>
 <li>Stronę Wentylatory: obroty każdego wentylatora, nazwanego tak jak złącze na płycie, a gdy podaje je sterownik jądra, także wypełnienie i krzywą, według której płyta nim steruje (zob. <a href="#jadro">Wentylatory a jądro</a>). Sterownik z Linuksa 7.4 lub starszego nie podaje krzywych, a wypełnienie tylko dla części wentylatorów.</li>
@@ -153,7 +151,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </tbody>
 </table>
 </div>
-<p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5. Dystrybucje wprowadzają nowe jądra we własnym tempie; dopóki jądro w systemie nie ma tych zmian, Baseboard pokazuje wentylatory, ale nie może nimi sterować ani pokazać ich krzywych. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
+<p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5. Dystrybucje wprowadzają nowe jądra we własnym tempie; dopóki jądro w systemie nie ma tych zmian, Baseboard pokazuje wentylatory, ale nie może nimi sterować ani pokazać ich krzywych. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika. Sterowanie wentylatorami sprawdzono na Linuksie 7.3 z tymi samymi zmianami.</p>
 </details>
 </section>
 
