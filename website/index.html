@@ -10,10 +10,11 @@
 <meta property="og:url" content="https://baseboard.bojanowski.me/">
 <meta property="og:title" content="Baseboard: sensors and fans of MSI motherboards on Linux">
 <meta property="og:description" content="A native GNOME app for the sensors and fans of MSI motherboards on Linux. Early version. Fan control supports one verified board.">
-<meta property="og:image" content="https://baseboard.bojanowski.me/screenshots/0.3.0/manual-en.png">
-<meta property="og:image:width" content="2100">
-<meta property="og:image:height" content="1500">
-<meta property="og:image:alt" content="The page of a system fan in manual mode: a switch between Automatic BIOS and Manual, a slider set to 60 % with the fan’s speed beside it, and below it the curve in the board’s controller, marked as not used in manual mode.">
+<meta property="og:image" content="https://baseboard.bojanowski.me/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Baseboard icon, and the page of a system fan in manual mode, with a slider set to 60 % and the board’s curve below it.">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:locale" content="en_US">
 <meta property="og:locale:alternate" content="pl_PL">
 <meta name="color-scheme" content="light dark">
@@ -31,10 +32,6 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<aside class="notice" aria-label="Fan control and Linux 7.5">
-<p><strong>Fan control needs Linux 7.5, which is not out yet.</strong> It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
-</aside>
-
 <header class="hero">
 <div class="wrap">
 <div class="top">
@@ -45,23 +42,14 @@
 </div>
 <div class="intro">
 <div class="icon"><img src="icon.svg" alt="" width="128" height="128"></div>
-<p class="badge">Early version</p>
 <h1>Baseboard</h1>
 <p class="lead">A native GNOME app for the sensors and fans of MSI motherboards on Linux.</p>
-<p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
-<p class="unofficial">Unofficial and independent: not affiliated with, endorsed by or supported by MSI.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Install with Flatpak</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/baseboard" data-licz="github">Source on GitHub</a>
 </div>
-<pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
-<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
-<details class="repository">
-<summary data-licz="instalacja-repozytorium">Or add the repository</summary>
-<pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
-flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
-</details>
+<p class="unofficial">Unofficial and independent: not affiliated with, endorsed by or supported by MSI.</p>
+<p class="notice"><strong>Early version.</strong> Fan control needs Linux 7.5, which is not out yet, and has not been tested on 7.5 itself.</p>
 </div>
 </div>
 </header>
@@ -74,6 +62,19 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </picture>
 <figcaption>Fans: a fixed speed, or the board’s own curve</figcaption>
 </figure>
+<div class="start">
+<p class="badge">Early version</p>
+<p><strong>Fan control needs Linux 7.5, which is not out yet.</strong> It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
+<p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
+<pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
+<details class="repository">
+<summary data-licz="instalacja-repozytorium">Or add the repository</summary>
+<pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
+</details>
+</div>
 <div class="shot-row">
 <figure class="shot">
 <picture>
@@ -105,7 +106,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <li><a href="#today">What it does</a></li>
 <li><a href="#how">How it works</a></li>
 <li><a href="#kernel">Fans and the kernel</a></li>
-<li><a href="#kernel-work">Kernel work</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" data-licz="github">Kernel work</a></li>
 <li><a href="#boards">Boards</a></li>
 <li><a href="#install">Install</a></li>
 <li><a href="#plans">Plans</a></li>
@@ -133,7 +134,8 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </section>
 
 <section id="kernel" aria-labelledby="kernel-title" data-sekcja="sekcja-jadro">
-<h2 id="kernel-title">Fans and the kernel</h2>
+<details class="fold">
+<summary><h2 id="kernel-title">Fans and the kernel</h2></summary>
 <p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them; the driver in Linux 7.4 or older does not, and it reports the duty cycle of only some fans. Manual mode was added in 0.3.0 and needs the system helper. Manual mode and the curve preview unlock by themselves once the kernel supports them, without a new Baseboard release. Curve editing and the choice of temperature source will come in later versions.</p>
 <div class="table">
 <table>
@@ -150,52 +152,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </table>
 </div>
 <p>These changes are in the mainline kernel and will be part of Linux 7.5. Distributions will pick them up on their own schedule; until yours has them, Baseboard shows the fans, but cannot control them or show their curves. The kernel cannot control the extra fan header EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, at all yet. Writing fan curves, manual mode and the return to automatic control have been tested on the MAG B850M MORTAR WIFI with test builds of the driver.</p>
-</section>
-
-<section id="kernel-work" aria-labelledby="kernel-work-title" data-sekcja="sekcja-praca-w-jadrze">
-<h2 id="kernel-work-title">Kernel work</h2>
-<p>Support for this board in the Linux kernel is being developed alongside the app, in the mainline kernel tree.</p>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-released">In released kernels</span></h3>
-<p class="subsys">Sound</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a" data-licz="jadro">ALSA: usb-audio: Add mixer mapping for MSI MAG B850M MORTAR WIFI</a></span><code class="hash">7b457ae8cf71</code></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-released">In released kernels</span></h3>
-<p class="subsys">hwmon (sensors and fans)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text">Documentation: <a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881" data-licz="jadro">hwmon: (nct6683) Add MSI B850M to list of tested boards</a></span><code class="hash">f9c5d495e22f</code></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-mainline">In the mainline tree</span><span class="vh">,</span> <span class="head-note">coming in Linux 7.5</span></h3>
-<p class="subsys">hwmon (sensors and fans)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: Add driver for MSI Mystic Light controller voltage sensors</a><span class="row-note">with documentation and a MAINTAINERS entry</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Remove the 32 mV voltage scale</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Report the fan curves of MSI boards with NCT6687D-R</a><span class="row-note">with documentation</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Restore manual fan control after resume</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">with documentation</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/" data-licz="jadro">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" data-licz="jadro">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" data-licz="jadro">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">with documentation</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">with documentation</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me" data-licz="jadro">hwmon: (nct6683) Keep the manual duty cycle if manual mode is set again</a></span></li>
-<li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/" data-licz="jadro">four changes to the <code>msi_mystic_light</code> driver</a><span class="row-note">tested on this board</span></span></li>
-</ul>
-</div>
+</details>
 </section>
 
 <section id="boards" aria-labelledby="boards-title" data-sekcja="sekcja-zgodnosc">
@@ -246,7 +203,8 @@ sudo dnf install baseboard-helper</code></pre>
 <pre><code>sudo dnf remove baseboard-helper
 sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <p>The fans go back to Automatic BIOS first. Only the helper’s entries in the system log, the repository’s signing key and any board profile you added in <code>/etc</code> are left behind.</p>
-<p>The helper follows fixed safety rules:</p>
+<details class="fold">
+<summary>The helper follows fixed safety rules</summary>
 <ul>
 <li>headers in manual mode go back to Automatic BIOS when the helper exits or crashes, and before shutdown;</li>
 <li>when a temperature reaches its emergency threshold (and, for the processor, stays there for a minute), headers in manual mode run at 100 % and manual mode is locked; once every temperature is at least 10 °C below its threshold you can clear the lock in Baseboard, and the headers go back to Automatic BIOS;</li>
@@ -259,19 +217,9 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <li>the pump never stops;</li>
 <li>the pump’s curve must reach 100 % at or below the emergency temperature.</li>
 </ul>
+</details>
 </div>
-<h3>From source</h3>
-<p>Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1.</p>
-<pre><code>git clone https://github.com/TomaszBojanowski/baseboard.git
-cd baseboard
-meson setup build
-meson compile -C build
-meson devenv -C build ./crates/app/baseboard</code></pre>
-<h3>Building the Flatpak yourself</h3>
-<p>The manifest uses the GNOME 51 runtime, and the Rust dependencies are built without network access.</p>
-<pre><code>flatpak-builder --user --install --install-deps-from=flathub --force-clean \
-    build/flatpak build-aux/flatpak/me.bojanowski.Baseboard.json
-flatpak run me.bojanowski.Baseboard</code></pre>
+<p><a href="https://github.com/TomaszBojanowski/baseboard#building" data-licz="github">From source</a> · <a href="https://github.com/TomaszBojanowski/baseboard#flatpak" data-licz="github">Building the Flatpak yourself</a></p>
 </section>
 
 <section id="plans" aria-labelledby="plans-title" data-sekcja="sekcja-plany">
@@ -284,6 +232,18 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li>onboard RGB lighting;</li>
 <li>power profiles and restarting into the firmware setup;</li>
 <li>help with BIOS updates, but no flashing from the running system.</li>
+</ul>
+</section>
+
+<section class="more-apps" aria-labelledby="more-apps-title" data-sekcja="sekcja-inne-programy">
+<h2 id="more-apps-title">More apps</h2>
+<ul>
+<li><a href="https://openexpress.bojanowski.me/" data-licz="program-openexpress"><img src="apps/openexpress.webp" width="48" height="48" loading="lazy" alt=""><span><strong>openExpress</strong> Syncs and updates Garmin watches and bike computers.</span></a></li>
+<li><a href="https://vumi.bojanowski.me/" data-licz="program-vumi"><img src="apps/vumi.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Vumi</strong> Plays music from your own Navidrome or Subsonic server.</span></a></li>
+<li><a href="https://harvest.bojanowski.me/" data-licz="program-harvest"><img src="apps/harvest.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Harvest</strong> Imports photos from camera cards and verifies every copy.</span></a></li>
+<li><a href="https://beam.bojanowski.me/" data-licz="program-beam"><img src="apps/beam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Beam</strong> Sends files between devices on the same network.</span></a></li>
+<li><a href="https://gpxfilm.bojanowski.me/" data-licz="program-gpxfilm"><img src="apps/gpxfilm.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxfilm</strong> Turns GPX tracks into films, with the route drawn on a map.</span></a></li>
+<li><a href="https://gpxcam.bojanowski.me/" data-licz="program-gpxcam"><img src="apps/gpxcam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxcam</strong> Firmware for the SenseCAP T1000-E card that gives a Panasonic LUMIX camera its GPS position.</span></a></li>
 </ul>
 </section>
 </main>
@@ -300,6 +260,15 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <p>MSI, MSI Center and MSI product names are trademarks of Micro-Star International Co., Ltd. Baseboard is an independent project and is not affiliated with or endorsed by MSI.</p>
 </footer>
 </div>
+<script>
+// A link to a folded section opens it.
+const unfold = () => {
+  const fold = document.getElementById(location.hash.slice(1))?.querySelector(":scope > .fold");
+  if (fold) fold.open = true;
+};
+addEventListener("hashchange", unfold);
+unfold();
+</script>
 <script>
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");

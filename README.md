@@ -154,12 +154,24 @@ Support for this board in the Linux kernel is being developed alongside the app,
 
 hwmon (sensors and fans):
 
-- In released kernels: the board added to the [list of tested boards](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881) in the `nct6683` documentation (`f9c5d495e22f`).
-- In the mainline tree, coming in Linux 7.5: a [driver for the voltage sensors of the RGB controller](https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me) (`msi_mystic_light`) with documentation and a MAINTAINERS entry; in `nct6683`, the [32 mV voltage scale removed](https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me), the [fan curves reported](https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me) with documentation and [manual fan control restored after resume](https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me), the [fan configuration transaction factored out](https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me) and the [fan curves made writable](https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me) with documentation, the [temperature source of the fan curves made writable](https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/) (v2), [Document manual mode on unload and MSI-only fan curves](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/), [Report the step up and step down times of NCT6687D-R fans](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/) with documentation, [Return -EBUSY if a fan curve is no longer supported](https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me) with documentation, and [Keep the manual duty cycle if manual mode is set again](https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me); Tested-by on [four changes to the `msi_mystic_light` driver](https://patchwork.kernel.org/series/1205153/).
+- In released kernels: [hwmon: (nct6683) Add MSI B850M to list of tested boards](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881) in the documentation (`f9c5d495e22f`).
+- In the mainline tree, coming in Linux 7.5:
+  - [hwmon: Add driver for MSI Mystic Light controller voltage sensors](https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me) (the RGB controller, `msi_mystic_light`; with documentation and a MAINTAINERS entry)
+  - [hwmon: (nct6683) Remove the 32 mV voltage scale](https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me)
+  - [hwmon: (nct6683) Report the fan curves of MSI boards with NCT6687D-R](https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me) (with documentation)
+  - [hwmon: (nct6683) Restore manual fan control after resume](https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me)
+  - [hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction](https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me)
+  - [hwmon: (nct6683) Make the fan curves of NCT6687D-R writable](https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me) (with documentation)
+  - [hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable](https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/) (v2)
+  - [hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/)
+  - [hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans](https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/) (with documentation)
+  - [hwmon: (nct6683) Return -EBUSY if a fan curve is no longer supported](https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me) (with documentation)
+  - [hwmon: (nct6683) Keep the manual duty cycle if manual mode is set again](https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me)
+  - Tested-by: [four changes to the `msi_mystic_light` driver](https://patchwork.kernel.org/series/1205153/) (tested on this board)
 
 Sound:
 
-- In released kernels: a [usb-audio mixer mapping](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a) for this board (`7b457ae8cf71`).
+- In released kernels: [ALSA: usb-audio: Add mixer mapping for MSI MAG B850M MORTAR WIFI](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a) (`7b457ae8cf71`).
 
 ## Report your board
 
@@ -183,6 +195,8 @@ It contains no serial numbers or MAC addresses.
 Requires Rust 1.92 or newer, GTK 4.22, libadwaita 1.9 and Meson 1.1. `meson test` also needs `xvfb-run` and `xauth` (on Fedora `xorg-x11-server-Xvfb` and `xorg-x11-xauth`): the widget tests and the app tour run on an invisible X server, never on your desktop. Without these packages, `meson test` fails and tells you what to install; a plain `cargo test` skips the widget tests.
 
 ```sh
+git clone https://github.com/TomaszBojanowski/baseboard.git
+cd baseboard
 meson setup build
 meson compile -C build
 meson test -C build

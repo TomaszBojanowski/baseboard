@@ -10,10 +10,11 @@
 <meta property="og:url" content="https://baseboard.bojanowski.me/pl/">
 <meta property="og:title" content="Baseboard: czujniki i wentylatory płyt głównych MSI w Linuksie">
 <meta property="og:description" content="Natywna aplikacja GNOME do czujników i wentylatorów płyt głównych MSI w Linuksie. Wczesna wersja. Sterowanie wentylatorami obsługuje jedną sprawdzoną płytę.">
-<meta property="og:image" content="https://baseboard.bojanowski.me/screenshots/0.3.0/manual-pl.png">
-<meta property="og:image:width" content="2100">
-<meta property="og:image:height" content="1500">
-<meta property="og:image:alt" content="Strona wentylatora systemowego w trybie ręcznym: przełącznik Automat BIOS i Ręczny, suwak ustawiony na 60 % z obrotami wentylatora obok, a pod nim krzywa w kontrolerze płyty z dopiskiem, że w trybie ręcznym nie jest używana.">
+<meta property="og:image" content="https://baseboard.bojanowski.me/pl/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Ikona Baseboard i strona wentylatora systemowego w trybie ręcznym, z suwakiem ustawionym na 60 % i krzywą płyty pod nim.">
+<meta name="twitter:card" content="summary_large_image">
 <meta property="og:locale" content="pl_PL">
 <meta property="og:locale:alternate" content="en_US">
 <meta name="color-scheme" content="light dark">
@@ -31,10 +32,6 @@
 <body>
 <a class="skip" href="#main">Przejdź do treści</a>
 
-<aside class="notice" aria-label="Sterowanie wentylatorami a Linux 7.5">
-<p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5, który jeszcze nie wyszedł.</strong> Sprawdzono je na Linuksie 7.3 z tymi samymi zmianami sterowania, ale nie na samym 7.5. Odczyty czujników działają już na obecnych jądrach.</p>
-</aside>
-
 <header class="hero">
 <div class="wrap">
 <div class="top">
@@ -45,23 +42,14 @@
 </div>
 <div class="intro">
 <div class="icon"><img src="../icon.svg" alt="" width="128" height="128"></div>
-<p class="badge">Wczesna wersja</p>
 <h1>Baseboard</h1>
 <p class="lead">Natywna aplikacja GNOME do czujników i&nbsp;wentylatorów płyt głównych MSI w Linuksie.</p>
-<p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
-<p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
 <div class="actions">
 <a class="button install" href="https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref" data-licz="instalacja">Zainstaluj z&nbsp;Flatpaka</a>
 <a class="button source" href="https://github.com/TomaszBojanowski/baseboard" hreflang="en" data-licz="github">Kod na GitHubie</a>
 </div>
-<pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
-<p class="hint">Z&nbsp;<a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w&nbsp;aplikacji Oprogramowanie.</p>
-<details class="repository">
-<summary data-licz="instalacja-repozytorium">Albo dodaj repozytorium</summary>
-<pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
-flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
-</details>
+<p class="unofficial">Nieoficjalna i niezależna: niezwiązana z MSI, niepopierana ani niewspierana przez MSI.</p>
+<p class="notice"><strong>Wczesna wersja.</strong> Sterowanie wentylatorami wymaga Linuksa&nbsp;7.5, który jeszcze nie wyszedł, i&nbsp;nie było na nim sprawdzone.</p>
 </div>
 </div>
 </header>
@@ -74,6 +62,19 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </picture>
 <figcaption>Wentylatory: stałe obroty albo krzywa płyty</figcaption>
 </figure>
+<div class="start">
+<p class="badge">Wczesna wersja</p>
+<p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5, który jeszcze nie wyszedł.</strong> Sprawdzono je na Linuksie 7.3 z tymi samymi zmianami sterowania, ale nie na samym 7.5. Odczyty czujników działają już na obecnych jądrach.</p>
+<p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
+<pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+<p class="hint">Z&nbsp;<a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w&nbsp;aplikacji Oprogramowanie.</p>
+<details class="repository">
+<summary data-licz="instalacja-repozytorium">Albo dodaj repozytorium</summary>
+<pre class="command" tabindex="0"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
+</details>
+</div>
 <div class="shot-row">
 <figure class="shot">
 <picture>
@@ -105,7 +106,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <li><a href="#dzis">Co robi</a></li>
 <li><a href="#jak">Jak działa</a></li>
 <li><a href="#jadro">Wentylatory a jądro</a></li>
-<li><a href="#praca-w-jadrze">Praca w jądrze</a></li>
+<li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" hreflang="en" data-licz="github">Praca w jądrze</a></li>
 <li><a href="#plyty">Płyty</a></li>
 <li><a href="#instalacja">Instalacja</a></li>
 <li><a href="#plany">Plany</a></li>
@@ -133,7 +134,8 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </section>
 
 <section id="jadro" aria-labelledby="jadro-tytul" data-sekcja="sekcja-jadro">
-<h2 id="jadro-tytul">Wentylatory a jądro</h2>
+<details class="fold">
+<summary><h2 id="jadro-tytul">Wentylatory a jądro</h2></summary>
 <p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać w „Diagnostyce”, którą otwiera wiersz stanu na górze strony System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; sterownik z Linuksa 7.4 lub starszego ich nie podaje, a wypełnienie podaje tylko dla części wentylatorów. Tryb ręczny jest dostępny od wersji 0.3.0 i wymaga pomocnika systemowego. Tryb ręczny i podgląd krzywych odblokują się same, gdy jądro je udostępni, bez nowego wydania Baseboard. Edycja krzywych i wybór temperatury pojawią się w kolejnych wersjach.</p>
 <div class="table">
 <table>
@@ -150,52 +152,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 </table>
 </div>
 <p>Te zmiany są w głównym drzewie jądra i wejdą w Linuksie 7.5. Dystrybucje wprowadzają nowe jądra we własnym tempie; dopóki jądro w systemie nie ma tych zmian, Baseboard pokazuje wentylatory, ale nie może nimi sterować ani pokazać ich krzywych. Sterowania dodatkowym złączem wentylatora EZ&nbsp;Conn&nbsp;(JAF_1), <code>pwm4</code>, w jądrze jeszcze w ogóle nie ma. Zapis krzywych, tryb ręczny i powrót do sterowania automatycznego sprawdzono na MAG B850M MORTAR WIFI z testowymi wersjami sterownika.</p>
-</section>
-
-<section id="praca-w-jadrze" aria-labelledby="praca-w-jadrze-tytul" data-sekcja="sekcja-praca-w-jadrze">
-<h2 id="praca-w-jadrze-tytul">Praca w jądrze</h2>
-<p>Obsługa tej płyty w jądrze Linuksa powstaje równolegle z aplikacją, w głównym drzewie jądra.</p>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-released">W wydanych jądrach</span></h3>
-<p class="subsys">Dźwięk</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=7b457ae8cf711831f19d20963f5ed2fdf4842d3a" hreflang="en" lang="en" data-licz="jadro">ALSA: usb-audio: Add mixer mapping for MSI MAG B850M MORTAR WIFI</a></span><code class="hash">7b457ae8cf71</code></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-released">W wydanych jądrach</span></h3>
-<p class="subsys">hwmon (czujniki i wentylatory)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text">Dokumentacja: <a href="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=f9c5d495e22f77c0455dacfca627e06219f05881" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Add MSI B850M to list of tested boards</a></span><code class="hash">f9c5d495e22f</code></li>
-</ul>
-</div>
-
-<div class="card">
-<div class="card-head">
-<h3><span class="pill pill-mainline">W głównym drzewie</span><span class="vh">,</span> <span class="head-note">wejdą w Linuksie 7.5</span></h3>
-<p class="subsys">hwmon (czujniki i wentylatory)</p>
-</div>
-<ul class="rows">
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107082821.8257-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: Add driver for MSI Mystic Light controller voltage sensors</a><span class="row-note">z dokumentacją i wpisem w MAINTAINERS</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261107150619.297999-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Remove the 32 mV voltage scale</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109015759.24284-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Report the fan curves of MSI boards with NCT6687D-R</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109163328.61787-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Restore manual fan control after resume</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-2-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Factor out the NCT6687D-R fan configuration transaction</a></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261109223442.509238-3-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Make the fan curves of NCT6687D-R writable</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261117071645.587863-1-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Make pwmN_auto_channels_temp of NCT6687D-R writable</a><span class="row-note">v2</span></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-2-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Document manual mode on unload and MSI-only fan curves</a></span></li>
-<li><span class="row-text"><a href="https://patchwork.kernel.org/project/linux-hwmon/patch/20261128205511.177514-3-tomasz@bojanowski.me/" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Report the step up and step down times of NCT6687D-R fans</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261129174305.813063-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Return -EBUSY if a fan curve is no longer supported</a><span class="row-note">z dokumentacją</span></span></li>
-<li><span class="row-text"><a href="https://patch.msgid.link/20261208000115.37425-1-tomasz@bojanowski.me" hreflang="en" lang="en" data-licz="jadro">hwmon: (nct6683) Keep the manual duty cycle if manual mode is set again</a></span></li>
-<li><span class="row-text">Tested-by: <a href="https://patchwork.kernel.org/series/1205153/" hreflang="en" data-licz="jadro">cztery zmiany w sterowniku <code>msi_mystic_light</code></a><span class="row-note">przetestowane na tej płycie</span></span></li>
-</ul>
-</div>
+</details>
 </section>
 
 <section id="plyty" aria-labelledby="plyty-tytul" data-sekcja="sekcja-zgodnosc">
@@ -246,7 +203,8 @@ sudo dnf install baseboard-helper</code></pre>
 <pre><code>sudo dnf remove baseboard-helper
 sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <p>Wentylatory najpierw wracają do automatu BIOS. Zostają tylko wpisy w dzienniku systemu, klucz podpisu repozytorium i profil płyty, jeśli dodano go w <code>/etc</code>.</p>
-<p>Pomocnika obowiązują stałe zasady bezpieczeństwa:</p>
+<details class="fold">
+<summary>Pomocnika obowiązują stałe zasady bezpieczeństwa</summary>
 <ul>
 <li>złącza w trybie ręcznym wracają do trybu Automat BIOS, gdy pomocnik się zakończy albo ulegnie awarii, i przed wyłączeniem komputera;</li>
 <li>gdy temperatura dojdzie do progu awaryjnego (a w przypadku procesora utrzyma się przez minutę), złącza w trybie ręcznym pracują na 100 %, a tryb ręczny zostaje zablokowany; gdy każda temperatura spadnie co najmniej 10 °C poniżej swojego progu, blokadę można zdjąć w Baseboard, a złącza wracają do trybu Automat BIOS;</li>
@@ -259,19 +217,9 @@ sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <li>pompa nigdy nie staje;</li>
 <li>krzywa pompy musi osiągać 100 % najpóźniej przy temperaturze awaryjnej.</li>
 </ul>
+</details>
 </div>
-<h3>Ze źródeł</h3>
-<p>Potrzebne są Rust 1.92 lub nowszy, GTK 4.22, libadwaita 1.9 i Meson 1.1.</p>
-<pre><code>git clone https://github.com/TomaszBojanowski/baseboard.git
-cd baseboard
-meson setup build
-meson compile -C build
-meson devenv -C build ./crates/app/baseboard</code></pre>
-<h3>Własne budowanie Flatpaka</h3>
-<p>Manifest korzysta ze środowiska GNOME 51, a zależności Rusta buduje bez dostępu do sieci.</p>
-<pre><code>flatpak-builder --user --install --install-deps-from=flathub --force-clean \
-    build/flatpak build-aux/flatpak/me.bojanowski.Baseboard.json
-flatpak run me.bojanowski.Baseboard</code></pre>
+<p><a href="https://github.com/TomaszBojanowski/baseboard#building" hreflang="en" data-licz="github">Ze źródeł</a> · <a href="https://github.com/TomaszBojanowski/baseboard#flatpak" hreflang="en" data-licz="github">Własne budowanie Flatpaka</a></p>
 </section>
 
 <section id="plany" aria-labelledby="plany-tytul" data-sekcja="sekcja-plany">
@@ -284,6 +232,18 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <li>podświetlenie RGB płyty;</li>
 <li>profile energii i restart do ustawień firmware;</li>
 <li>pomoc przy aktualizacji BIOS-u, bez flashowania z działającego systemu.</li>
+</ul>
+</section>
+
+<section class="more-apps" aria-labelledby="more-apps-title" data-sekcja="sekcja-inne-programy">
+<h2 id="more-apps-title">Inne programy</h2>
+<ul>
+<li><a href="https://openexpress.bojanowski.me/" hreflang="en" data-licz="program-openexpress"><img src="../apps/openexpress.webp" width="48" height="48" loading="lazy" alt=""><span><strong>openExpress</strong> Synchronizuje i aktualizuje zegarki i liczniki rowerowe Garmina.</span></a></li>
+<li><a href="https://vumi.bojanowski.me/" hreflang="en" data-licz="program-vumi"><img src="../apps/vumi.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Vumi</strong> Odtwarza muzykę z Twojego serwera Navidrome lub Subsonic.</span></a></li>
+<li><a href="https://harvest.bojanowski.me/pl/" data-licz="program-harvest"><img src="../apps/harvest.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Harvest</strong> Importuje zdjęcia z kart aparatu i sprawdza każdą kopię.</span></a></li>
+<li><a href="https://beam.bojanowski.me/pl/" data-licz="program-beam"><img src="../apps/beam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>Beam</strong> Przesyła pliki między urządzeniami w tej samej sieci.</span></a></li>
+<li><a href="https://gpxfilm.bojanowski.me/pl/" data-licz="program-gpxfilm"><img src="../apps/gpxfilm.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxfilm</strong> Zamienia trasy GPX w filmy z trasą rysowaną na mapie.</span></a></li>
+<li><a href="https://gpxcam.bojanowski.me/" hreflang="en" data-licz="program-gpxcam"><img src="../apps/gpxcam.webp" width="48" height="48" loading="lazy" alt=""><span><strong>gpxcam</strong> Oprogramowanie karty SenseCAP T1000-E, które daje aparatowi Panasonic LUMIX pozycję GPS.</span></a></li>
 </ul>
 </section>
 </main>
@@ -300,6 +260,15 @@ flatpak run me.bojanowski.Baseboard</code></pre>
 <p>MSI, MSI Center i nazwy produktów MSI są znakami towarowymi Micro-Star International Co., Ltd. Baseboard jest niezależnym projektem, niezwiązanym z MSI i bez jej poparcia.</p>
 </footer>
 </div>
+<script>
+// A link to a folded section opens it.
+const unfold = () => {
+  const fold = document.getElementById(location.hash.slice(1))?.querySelector(":scope > .fold");
+  if (fold) fold.open = true;
+};
+addEventListener("hashchange", unfold);
+unfold();
+</script>
 <script>
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
