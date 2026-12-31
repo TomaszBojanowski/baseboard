@@ -289,10 +289,6 @@ h1 {
     text-wrap: balance;
 }
 
-.actions + .command {
-    margin-top: 22px;
-}
-
 .hint {
     margin: 10px 0 0;
     color: var(--muted);
