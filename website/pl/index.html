@@ -66,7 +66,9 @@
 <p class="badge">Wczesna wersja</p>
 <p><strong>Sterowanie wentylatorami wymaga Linuksa 7.5, który jeszcze nie wyszedł.</strong> Sprawdzono je na Linuksie 7.3 z tymi samymi zmianami sterowania, ale nie na samym 7.5. Odczyty czujników działają już na obecnych jądrach.</p>
 <p class="lead-note">Odczyty czujników działają na każdej płycie. Nazwy złączy wentylatorów i sterowanie wentylatorami wymagają profilu płyty; dziś jest jeden sprawdzony: MAG B850M MORTAR WIFI. Do sterowania potrzebny jest też pomocnik systemowy, osobny pakiet.</p>
+<div class="command-row">
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+</div>
 <p class="hint">Z&nbsp;<a href="https://flatpak.bojanowski.me/" hreflang="en">repozytorium Flatpak</a> bojanowski.me. Aktualizacje przez <code>flatpak update</code> lub w&nbsp;aplikacji Oprogramowanie.</p>
 <details class="repository">
 <summary data-licz="instalacja-repozytorium">Albo dodaj repozytorium</summary>
@@ -191,7 +193,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Pobierz <code>me.bojanowski.Baseboard.flatpak</code> z <a href="https://github.com/TomaszBojanowski/baseboard/releases/latest" hreflang="en" data-licz="wydanie">najnowszego wydania na GitHubie</a> i zainstaluj go. Środowisko GNOME Flatpak pobierze z Flathuba. Pakiet zainstalowany w ten sposób nie aktualizuje się sam; nowsze wydanie instaluje się tak samo.</p>
 <pre><code>flatpak install --user me.bojanowski.Baseboard.flatpak</code></pre>
 <p>Flatpak czyta czujniki i informacje o systemie z dostępem tylko do odczytu do bazy udev. Nie widzi konfiguracji lm-sensors systemu, więc etykiety oraz instrukcje <code>ignore</code> i <code>compute</code> z <code>/etc/sensors.d</code> nie działają; odczyty płyty i tak są przeliczone i nazwane według profilu. Żeby korzystać z tej konfiguracji, daj aplikacji dostęp tylko do odczytu do całego <code>/etc</code>:</p>
-<pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
+<pre data-licz="uprawnienia"><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>Z piaskownicy Baseboard nie widzi innych programów sterujących wentylatorami i „Diagnostyka”, otwierana ze strony System, mówi to wprost.</p>
 <div data-sekcja="sekcja-pomocnik">
 <h3 id="pomocnik">Pomocnik systemowy do sterowania wentylatorami</h3>
@@ -200,7 +202,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <pre><code>sudo dnf copr enable tbojanowski/baseboard
 sudo dnf install baseboard-helper</code></pre>
 <p>Baseboard sam zauważy pomocnika. Żeby usunąć go całkowicie:</p>
-<pre><code>sudo dnf remove baseboard-helper
+<pre data-licz="odinstalowanie"><code>sudo dnf remove baseboard-helper
 sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <p>Wentylatory najpierw wracają do automatu BIOS. Zostają tylko wpisy w dzienniku systemu, klucz podpisu repozytorium i profil płyty, jeśli dodano go w <code>/etc</code>.</p>
 <details class="fold">
@@ -285,6 +287,22 @@ const io = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: "-50% 0px -50% 0px" });
 document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
+
+// Each command gets a button that copies it. A click counts as one on its command.
+if (navigator.clipboard) document.querySelectorAll("pre").forEach((command) => {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Kopiuj";
+  copy.setAttribute("aria-label", "Kopiuj polecenie");
+  copy.dataset.licz = command.dataset.licz || "instalacja";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(command.textContent).then(() => {
+      copy.textContent = "Skopiowano";
+      setTimeout(() => { copy.textContent = "Kopiuj"; }, 2000);
+    });
+  });
+  command.after(copy);
+});
 </script>
 </body>
 </html>

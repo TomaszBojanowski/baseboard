@@ -66,7 +66,9 @@
 <p class="badge">Early version</p>
 <p><strong>Fan control needs Linux 7.5, which is not out yet.</strong> It has been tested on Linux 7.3 with the same fan control changes, but not on 7.5 itself. Sensor readings already work on current kernels.</p>
 <p class="lead-note">Sensor readings work on any board. Fan header names and fan control need a board profile; one is verified today: MAG B850M MORTAR WIFI. Fan control also needs the system helper, a separate package.</p>
+<div class="command-row">
 <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/me.bojanowski.Baseboard.flatpakref</code></pre>
+</div>
 <p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
 <details class="repository">
 <summary data-licz="instalacja-repozytorium">Or add the repository</summary>
@@ -191,7 +193,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Download <code>me.bojanowski.Baseboard.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/baseboard/releases/latest" data-licz="wydanie">latest release on GitHub</a> and install it. Flatpak gets the GNOME runtime from Flathub. A package installed this way does not update itself; install newer releases the same way.</p>
 <pre><code>flatpak install --user me.bojanowski.Baseboard.flatpak</code></pre>
 <p>To read the sensors and system information, the Flatpak has read-only access to the udev database. It cannot see the system’s lm-sensors configuration, so the labels and the <code>ignore</code> and <code>compute</code> statements from <code>/etc/sensors.d</code> do not apply; the board’s readings are still scaled and named according to its profile. To use that configuration, give the app read-only access to all of <code>/etc</code>:</p>
-<pre><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
+<pre data-licz="uprawnienia"><code>flatpak override --user --filesystem=host-etc:ro me.bojanowski.Baseboard</code></pre>
 <p>From inside the sandbox, Baseboard cannot see other programs that control fans, and Diagnostics, opened from the System page, says so.</p>
 <div data-sekcja="sekcja-pomocnik">
 <h3 id="helper">System helper for fan control</h3>
@@ -200,7 +202,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <pre><code>sudo dnf copr enable tbojanowski/baseboard
 sudo dnf install baseboard-helper</code></pre>
 <p>Baseboard detects the helper automatically. To remove it completely:</p>
-<pre><code>sudo dnf remove baseboard-helper
+<pre data-licz="odinstalowanie"><code>sudo dnf remove baseboard-helper
 sudo dnf copr remove tbojanowski/baseboard</code></pre>
 <p>The fans go back to Automatic BIOS first. Only the helper’s entries in the system log, the repository’s signing key and any board profile you added in <code>/etc</code> are left behind.</p>
 <details class="fold">
@@ -285,6 +287,22 @@ const io = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: "-50% 0px -50% 0px" });
 document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
+
+// Each command gets a button that copies it. A click counts as one on its command.
+if (navigator.clipboard) document.querySelectorAll("pre").forEach((command) => {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy";
+  copy.setAttribute("aria-label", "Copy the command");
+  copy.dataset.licz = command.dataset.licz || "instalacja";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(command.textContent).then(() => {
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+    });
+  });
+  command.after(copy);
+});
 </script>
 </body>
 </html>
