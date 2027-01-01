@@ -78,7 +78,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <ul>
 <li><a href="#dzis">Co robi</a></li>
 <li><a href="#jak">Jak działa</a></li>
-<li><a href="#jadro">Wentylatory a jądro</a></li>
+<li><a href="#jadro">Sterowanie wentylatorami a jądro</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" hreflang="en" data-licz="github">Praca w jądrze</a></li>
 <li><a href="#plyty">Płyty</a></li>
 <li><a href="#instalacja">Instalacja</a></li>
@@ -118,7 +118,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard pokazuje odczyty, krzywe wentylatorów i informacje o systemie, a na sprawdzonej płycie może ustawić wentylatorom systemowym stałe obroty. Odczyty czujników działają już na obecnych jądrach. Obecne wydanie to 0.3.2.</p>
 <ul>
 <li>Przegląd: procesor, kartę graficzną i płytę, każde z temperaturą z ostatnich 5 minut, wentylatory, pamięć i dyski oraz jedno zdanie, czy wszystko jest w normie. Ostrzega, gdy procesor jest bardzo gorący, gdy stanie wentylator procesora i gdy napięcie wyjdzie poza tolerancję.</li>
-<li>Stronę Wentylatory: obroty każdego wentylatora, nazwanego tak jak złącze na płycie, a gdy podaje je sterownik jądra, także wypełnienie i krzywą, według której płyta nim steruje (zob. <a href="#jadro">Wentylatory a jądro</a>). Sterownik z Linuksa 7.4 lub starszego nie podaje krzywych, a wypełnienie tylko dla części wentylatorów.</li>
+<li>Stronę Wentylatory: obroty każdego wentylatora, nazwanego tak jak złącze na płycie, a gdy podaje je sterownik jądra, także wypełnienie i krzywą, według której płyta nim steruje (zob. <a href="#jadro">Sterowanie wentylatorami a jądro</a>). Sterownik z Linuksa 7.4 lub starszego nie podaje krzywych, a wypełnienie tylko dla części wentylatorów.</li>
 <li>Tryb ręczny wentylatorów systemowych na sprawdzonej płycie: stałe obroty w procentach albo powrót do trybu Automat BIOS. Wymaga pomocnika systemowego (zob. <a href="#pomocnik">Pomocnik systemowy do sterowania wentylatorami</a>).</li>
 <li>Wszystkie czujniki: każdą temperaturę, obroty i napięcie ze źródłem i zakresem od uruchomienia aplikacji, napięcia z oceną względem tolerancji.</li>
 <li>Stronę System: płytę, BIOS, procesor, pamięć, kartę graficzną i dyski, a szczegóły i stan sterownika wentylatorów o jedno kliknięcie dalej.</li>
@@ -135,7 +135,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="jadro" aria-labelledby="jadro-tytul" data-sekcja="sekcja-jadro">
 <details class="fold">
-<summary><h2 id="jadro-tytul">Wentylatory a jądro</h2></summary>
+<summary><h2 id="jadro-tytul">Sterowanie wentylatorami a jądro</h2></summary>
 <p>Sterowanie wentylatorami na tych płytach zależy od sterownika jądra <code>nct6683</code>. Baseboard nie sprawdza wersji jądra. Czyta atrybuty sysfs każdego kanału wentylatora i z nich wnioskuje, na co pozwala sterownik; ten poziom widać w „Diagnostyce”, którą otwiera wiersz stanu na górze strony System. Od 0.2.0 Baseboard pokazuje krzywe wentylatorów tam, gdzie podaje je sterownik; sterownik z Linuksa 7.4 lub starszego ich nie podaje, a wypełnienie podaje tylko dla części wentylatorów. Tryb ręczny jest dostępny od wersji 0.3.0 i wymaga pomocnika systemowego. Tryb ręczny i podgląd krzywych odblokują się same, gdy jądro je udostępni, bez nowego wydania Baseboard. Edycja krzywych i wybór temperatury pojawią się w kolejnych wersjach.</p>
 <div class="table">
 <table>

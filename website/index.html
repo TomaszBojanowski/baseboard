@@ -78,7 +78,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <ul>
 <li><a href="#today">What it does</a></li>
 <li><a href="#how">How it works</a></li>
-<li><a href="#kernel">Fans and the kernel</a></li>
+<li><a href="#kernel">Fan control and the kernel</a></li>
 <li><a href="https://github.com/TomaszBojanowski/baseboard#kernel-work" data-licz="github">Kernel work</a></li>
 <li><a href="#boards">Boards</a></li>
 <li><a href="#install">Install</a></li>
@@ -118,7 +118,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 <p>Baseboard shows readings, fan curves and system information, and can run the system fans of the verified board at a fixed speed. Sensor readings already work on current kernels. The current release is 0.3.2.</p>
 <ul>
 <li>An Overview page with the temperatures of the processor, graphics card and board over the last five minutes, the fans, memory and disks, and a single sentence that tells you whether everything is fine. It warns you when the processor gets very hot, the CPU fan stops or a voltage is outside its tolerance.</li>
-<li>A Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see <a href="#kernel">Fans and the kernel</a>). The driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans.</li>
+<li>A Fans page with every fan, named after the header printed on the board: its speed and, if the kernel driver reports them, its duty cycle and the curve the board uses for it (see <a href="#kernel">Fan control and the kernel</a>). The driver in Linux 7.4 or older reports no curves, and the duty cycle of only some fans.</li>
 <li>Manual mode for the system fans of the verified board: set a fixed speed in percent, or go back to Automatic BIOS; this needs the system helper (see <a href="#helper">System helper for fan control</a>).</li>
 <li>An All Sensors page with every temperature, fan speed and voltage, its source, its range since the app started and, for voltages, how it compares with the tolerance.</li>
 <li>A System page with the board, BIOS, processor, memory, graphics card and disks, with technical details and the state of the fan driver one click away.</li>
@@ -135,7 +135,7 @@ flatpak install --user bojanowski me.bojanowski.Baseboard</code></pre>
 
 <section id="kernel" aria-labelledby="kernel-title" data-sekcja="sekcja-jadro">
 <details class="fold">
-<summary><h2 id="kernel-title">Fans and the kernel</h2></summary>
+<summary><h2 id="kernel-title">Fan control and the kernel</h2></summary>
 <p>Fan control on these boards depends on the <code>nct6683</code> kernel driver. Baseboard does not check the kernel version. Instead, it reads the sysfs attributes of each fan channel to work out what the driver allows, and shows this level in Diagnostics, opened from the status row at the top of the System page. Baseboard has shown fan curves since 0.2.0, if the driver reports them; the driver in Linux 7.4 or older does not, and it reports the duty cycle of only some fans. Manual mode was added in 0.3.0 and needs the system helper. Manual mode and the curve preview unlock by themselves once the kernel supports them, without a new Baseboard release. Curve editing and the choice of temperature source will come in later versions.</p>
 <div class="table">
 <table>

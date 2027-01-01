@@ -1344,7 +1344,7 @@ Pomocnik, pakiety, zgodność wersji, brak pomocnika, polkit z Flatpaka i odinst
 | 0.3.1 | poprawka luki RUSTSEC-2026-0724 w programie i w pomocniku, bez innych zmian (D169) | stary pomocnik kończy pracę po takim komunikacie, nowy nie; program i pomocnik ze starą i nową biblioteką działają ze sobą, także w blokadzie awaryjnej | nowy `<release>` w metainfo i notatki wydania; pomocnik w COPR; zrzuty 0.3.0 bez zmian |
 | 0.3.2 | poprawka luki GHSA-v9rf-3vmw-55xv w programie i w pomocniku, bez innych zmian, z gałęzi od tagu `v0.3.1` (D170) | pomocnik działa dalej po komunikatach, których `zbus` się nie spodziewa (test `unexpected_messages`) | nowy `<release>` w metainfo i notatki wydania; pomocnik w COPR; zrzuty 0.3.0 bez zmian |
 | 0.3.3 | `zbus` 6.12.0 (GHSA-jpqc-cvpm-8cx4, D172); poprawki po próbie na Linuksie 7.5-rc1, jeśli pokaże błąd (D166); polski pasek o zmianach bez kropki; „Wszystkie czujniki”: nazwa ikony napięć bez oceny dla czytnika ekranu i lista od pierwszej klatki na swoim miejscu (§5.1) | próba na 7.5-rc1 | nowy `<release>` w metainfo i notatki wydania; pomocnik w COPR; nowe polskie zrzuty z paskiem o zmianach (`fans-pl`, `fans-dark-pl`, `manual-pl`, `manual-dark-pl`), bo na zrzutach 0.3.0 na stronie i w metainfo ma on jeszcze kropkę |
-| 0.4.0 | edytor krzywych | kryteria krzywych i zapis krzywych w `hwmon-next` (D47) | zrzuty edytora; tabela „Fans and the kernel” i karta na stronie (stan łatek z drzewa jądra, D41) |
+| 0.4.0 | edytor krzywych | kryteria krzywych i zapis krzywych w `hwmon-next` (D47) | zrzuty edytora; tabela „Fan control and the kernel” i karta na stronie (stan łatek z drzewa jądra, D41) |
 | później | M2c (wybór źródła) | łatka 5 i dowód sprzętowy | jak wyżej |
 
 Każde wydanie według procedury z §10.7.
