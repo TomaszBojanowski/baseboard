@@ -66,17 +66,17 @@ Linuksowy odpowiednik tych funkcji oprogramowania producenta, które dotyczą sa
 | Skanowanie wersji sterowników i narzędzi oraz ich aktualizacja | Sterowniki są w jądrze, a programy aktualizuje menedżer pakietów dystrybucji. Skan wersji firmware jak w oprogramowaniu producenta wymagałby jego narzędzi i dostępu do kontrolerów poza ABI jądra. |
 | Konto, telemetria, połączenia z siecią bez żądania użytkownika | Domyślnie aplikacja działa offline. Jedyny wyjątek to sprawdzenie i pobranie BIOS-u (M5, §5.6). Wymaga ono włączenia opcji w ustawieniach (domyślnie wyłączonej) i odbywa się tylko po kliknięciu, nigdy w tle ani przy starcie. Poza samym zapytaniem o listę i plik nic nie wysyłamy. Stronę pomocy producenta otwiera przeglądarka. |
 
-### 1.4 Platforma docelowa (sprawdzona 2026-11-06, jądro 2026-11-10)
+### 1.4 Platforma docelowa (sprawdzona 2026-11-06, jądro 2027-01-01, BIOS 2026-12-31)
 
 | Element | Wartość |
 |---|---|
-| Płyta | `board_name` = „MAG B850M MORTAR WIFI (MS-7E61)”, `board_version` = 1.0, BIOS 1.A6A (11/18/2026) |
+| Płyta | `board_name` = „MAG B850M MORTAR WIFI (MS-7E61)”, `board_version` = 1.0, BIOS 1.A70 (12/02/2026) |
 | CPU | AMD Ryzen 7 9700X, `amd-pstate-epp` |
-| System | Fedora 45, jądro 7.3.6-300.fc45, systemd 262, polkit 127 |
+| System | Fedora 45, jądro 7.3.11-300.fc45, systemd 262, polkit 127 |
 | Biblioteki | GTK 4.24.1, libadwaita 1.10.0, lm_sensors-libs 3.6.0 |
 | Narzędzia | Rust 1.99.1, meson 1.12.1, gettext 1.0 |
 | Usługi | tuned-ppd 2.28 (udostępnia `org.freedesktop.UPower.PowerProfiles`), logind: `CanRebootToFirmwareSetup` = yes |
-| Sterowanie wentylatorami w jądrze | Sterownik z jądra Fedory 7.3.6: `pwm1–4` tylko do odczytu (0444), brak `pwmN_enable` i krzywych. Seria łatek do `nct6683`, od 2026-12-21 w drzewie Linusa, wejdzie w Linuksie 7.5 (aplikacja nie podaje wersji jądra, dopóki zmiany nie są w wydanym jądrze, D60; strona i README ją podają, D151); daje na tej płycie `pwm1`, `pwm2`, `pwm13–16` z `pwmN_enable`; płyta ma customer ID 0x20D, które ta seria obejmuje. Sprawdzone modułem testowym 2026-11-06, łącznie z zapisem na `pwm16`. |
+| Sterowanie wentylatorami w jądrze | Sterownik z jądra Fedory 7.3.11: `pwm1–4` tylko do odczytu (0444), brak `pwmN_enable` i krzywych. Seria łatek do `nct6683`, od 2026-12-21 w drzewie Linusa, wejdzie w Linuksie 7.5 (aplikacja nie podaje wersji jądra, dopóki zmiany nie są w wydanym jądrze, D60; strona i README ją podają, D151); daje na tej płycie `pwm1`, `pwm2`, `pwm13–16` z `pwmN_enable`; płyta ma customer ID 0x20D, które ta seria obejmuje. Sprawdzone modułem testowym 2026-11-06, łącznie z zapisem na `pwm16`. |
 | Sterownik z naszymi łatkami (moduł testowy) | Kod przyjęty do `hwmon-next` aż do łatki 7, bez łatek 8 i 9, zbudowany pod 7.3.6: `pwm1`, `pwm2`, `pwm13–16` z `_enable`, `pwmN_auto_point[1-7]_{temp,pwm}` i `pwmN_auto_channels_temp` 0644, `pwmN_step_{up,down}_time` 0444; przy wyładowaniu przywraca automat na kanałach przełączonych przez sysfs na tryb ręczny. Zapis krzywych i powrót do automatu sprawdzone starszym modułem pod 7.3.3 2026-11-15. Budowanie, podpisywanie i ładowanie modułu spoza drzewa jądra do testów opisują notatki lokalne właściciela, poza repozytorium. |
 
 ---
@@ -1408,7 +1408,7 @@ Każde wydanie według procedury z §10.7.
 | R11 | koszt CPU wykresów ponad D29 | kryterium M2a niespełnione | pamięć podręczna węzłów, odczyt krzywych co 10 s, bez animacji ciągłych, pomiar w krokach 3 i 4 |
 | R12 | własny widżet słabo dostępny dla czytnika ekranu | gorsza obsługa z Orca | lista punktów jako pełna droga, ogłaszanie zmian, test z Orca w krokach 4 i 17 |
 | R13 | inne programy sterujące wentylatorami (fancontrol, CoolerControl) | wzajemne nadpisywanie | B10 bez nadpisywania, poza kanałami na 100 % w czasie blokady (D117); we Flatpaku procesów nie widać (§10.3) |
-| R14 | aktualizacja BIOS-u zmienia domyślne krzywe albo zachowanie EC | inne krzywe pierwotne, inne przypisania | zasady nie zależą od wersji BIOS-u, B18 bierze migawkę od nowa; test właściciela po aktualizacji (M5) |
+| R14 | aktualizacja BIOS-u zmienia domyślne krzywe albo zachowanie EC | inne krzywe pierwotne, inne przypisania | zasady nie zależą od wersji BIOS-u, B18 bierze migawkę od nowa; test właściciela po aktualizacji (M5); 1.A6A → 1.A70: tryby, krzywe i przypisanie kanałów bez zmian (2027-01-01) |
 | R15 | czas właściciela na testy na sprzęcie, każdy za zgodą | wydania się przesuwają | testy zebrane w krokach 13 i 18, z gotowymi poleceniami |
 
 ### M3 – RGB
